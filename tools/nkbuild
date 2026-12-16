@@ -10,6 +10,10 @@
 #    -f, --force             rebuild everything even if up to date
 #    --single                build FILE alone even inside a project
 #    --out-path              print the output binary path and exit
+#    --static                link everything into the program, so it runs on
+#                            other Linux machines without the libraries
+#                            (libc and ncurses programs; _start programs
+#                            always are; GTK and SDL2 cannot be)
 #
 #  nkproject (key = value lines, # comments; all optional):
 #    name    = myapp         output name            (default: directory name)
@@ -19,6 +23,7 @@
 #                            if it exists)
 #    libs    = -lm           extra linker flags
 #    pkgs    = libpng        extra pkg-config packages
+#    static  = yes           always link statically (as --static)
 #
 #  Link rules, decided by reading the sources (all of them for a project):
 #    * global main                        -> link with gcc (libc, C startup)
@@ -40,18 +45,19 @@ SELF="$(readlink -f "$0")"
 ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
 LIB="$ROOT/build/libnasmkit.a"
 
-out_only=0; force=0; single=0
+out_only=0; force=0; single=0; static=0
 while [[ "${1:-}" == -* ]]; do
     case "$1" in
         --out-path) out_only=1 ;;
         -f|--force) force=1 ;;
         --single)   single=1 ;;
+        --static)   static=1 ;;
         *) echo "nkbuild: unknown option $1" >&2; exit 2 ;;
     esac
     shift
 done
 if [[ $# -ne 1 ]]; then
-    echo "usage: nkbuild [-f] [--single] [--out-path] FILE.asm|PROJECT-DIR" >&2
+    echo "usage: nkbuild [-f] [--single] [--static] [--out-path] FILE.asm|PROJECT-DIR" >&2
     exit 2
 fi
 target="$(readlink -f "$1")"
@@ -100,6 +106,7 @@ if [[ -n "$project" ]]; then
     for i in "${incs[@]}"; do incdirs+=(-I "$project/$i/"); done
     extra_libs="$(cfg libs)"
     extra_pkgs="$(cfg pkgs)"
+    case "$(cfg static)" in yes|true|1) static=1 ;; esac
     outdir="$project/build"
     objdir="$outdir/obj"
     basedir="$project"
@@ -124,12 +131,30 @@ if (( out_only )); then echo "$bin"; exit 0; fi
 
 # ---- link mode, from all sources ----------------------------------------------
 use_c=0; pkgs=($extra_pkgs)
+want_pkg() {    # want_pkg NAME - link with pkg-config package NAME (once)
+    local p
+    for p in "${pkgs[@]}"; do [[ "$p" == "$1" ]] && return; done
+    pkgs+=("$1"); use_c=1
+}
+check_static() {
+    (( static && use_c )) || return 0
+    local p
+    for p in "${pkgs[@]}"; do
+        case "$p" in gtk*|sdl2)
+            echo "nkbuild: --static: $p programs cannot be linked statically: the library loads" >&2
+            echo "  its video/audio drivers and themes at run time. Give people the normal build;" >&2
+            echo "  they need the library installed (Debian: apt install libsdl2-2.0-0 / libgtk-3-0)." >&2
+            exit 2 ;;
+        esac
+    done
+}
 has() { grep -Eq "$1" "${sources[@]}"; }
 has '^[[:space:]]*global[[:space:]]+([^;]*,[[:space:]]*)?main\b' && use_c=1
-if has '^[[:space:]]*%include[[:space:]]+"ncurses\.inc"'; then use_c=1; pkgs+=(ncursesw); fi
-if has '^[[:space:]]*%include[[:space:]]+"gtk\.inc"';     then use_c=1; pkgs+=(gtk+-3.0); fi
-if has '^[[:space:]]*%include[[:space:]]+"(sdl2|game)\.inc"'; then use_c=1; pkgs+=(sdl2); fi
+has '^[[:space:]]*%include[[:space:]]+"ncurses\.inc"' && want_pkg ncursesw
+has '^[[:space:]]*%include[[:space:]]+"gtk\.inc"' && want_pkg gtk+-3.0
+has '^[[:space:]]*%include[[:space:]]+"(sdl2|game)\.inc"' && want_pkg sdl2
 (( ${#pkgs[@]} )) && use_c=1
+check_static
 extra="$extra_libs $(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.*)$/\1/p' "${sources[@]}" | tr '\n' ' ')"
 
 run() { echo "+ $*"; "$@"; }
@@ -147,16 +172,20 @@ obj_for() {
 }
 
 # is OBJ older than anything in its .d file (or nkbuild itself)?
+# deps_of FILE.d - the files listed in a dependency file, one per line.
+# Make syntax: "obj : src inc1 inc2 \"; paths relative to the source's
+# directory (where nasm ran); a space in a name is written "\ ", the target
+# before " : " is written unescaped (so it is dropped first)
+deps_of() {
+    sed -e '1s/^.* : //' -e 's/\\$//' "$1" | sed -e 's/\\ /\x01/g' \
+        | tr -s ' \t' '\n' | grep -v '^$' | tr '\001' ' '
+}
+
 stale() {
     local obj="$1" dep="${1%.o}.d" f
     [[ -f "$obj" && -f "$dep" ]] || return 0
-    # dependency file: "obj: src inc1 inc2 \" (make syntax); paths relative
-    # to the source's directory, which is where nasm ran
-    # make syntax escapes spaces in names as "\ ": split on the others only
     local deps=()
-    # (the target before " : " is written unescaped: drop it first)
-    mapfile -t deps < <(sed -e '1s/^.* : //' -e 's/\\$//' "$dep" | sed -e 's/\\ /\x01/g' \
-                        | tr -s ' \t' '\n' | grep -v '^$' | tr '\001' ' ')
+    mapfile -t deps < <(deps_of "$dep")
     for f in "${deps[@]}" "$SELF"; do
         [[ "$f" == /* ]] || f="$2/$f"
         [[ -e "$f" && ! "$f" -nt "$obj" ]] || return 0
@@ -182,6 +211,20 @@ for src in "${sources[@]}"; do
     fi
 done
 
+# ---- layers included indirectly (through your own .inc files) ---------------
+# nasm -MD listed every file each source included, at any depth
+for obj in "${objects[@]}"; do
+    [[ -f "${obj%.o}.d" ]] || continue
+    while IFS= read -r f; do
+        case "${f##*/}" in
+            ncurses.inc)       want_pkg ncursesw ;;
+            gtk.inc)           want_pkg gtk+-3.0 ;;
+            sdl2.inc|game.inc) want_pkg sdl2 ;;
+        esac
+    done < <(deps_of "${obj%.o}.d")
+done
+check_static
+
 # ---- link -------------------------------------------------------------------
 need_link=$(( rebuilt || force ))
 if (( ! need_link )); then
@@ -190,6 +233,10 @@ if (( ! need_link )); then
         [[ "$f" -nt "$bin" ]] && need_link=1
     done
 fi
+# switching between static and dynamic linking relinks
+mode="dynamic"; (( static && use_c )) && mode="static"
+modefile="$outdir/.$name.link"
+[[ "$(cat "$modefile" 2>/dev/null)" == "$mode" ]] || need_link=1
 if (( ! need_link )); then
     echo "nkbuild: $name is up to date"
     echo "built: $bin"
@@ -198,12 +245,14 @@ fi
 
 if (( use_c )); then
     libs=()
+    static_flag=(); pc_static=()
+    (( static )) && { static_flag=(-static); pc_static=(--static); }
     if (( ${#pkgs[@]} )); then
         # shellcheck disable=SC2207
-        libs=($(pkg-config --libs "${pkgs[@]}"))
+        libs=($(pkg-config "${pc_static[@]}" --libs "${pkgs[@]}"))
     fi
     # shellcheck disable=SC2086
-    run gcc -no-pie -g -o "$bin" "${objects[@]}" "$LIB" "${libs[@]}" $extra
+    run gcc -no-pie "${static_flag[@]}" -g -o "$bin" "${objects[@]}" "$LIB" "${libs[@]}" $extra
 else
     # shellcheck disable=SC2086
     run ld -o "$bin" "${objects[@]}" "$LIB" $extra
@@ -215,5 +264,6 @@ fi
 # Local labels (proc.loop, check_block.report) go too, so a crash inside
 # one is reported under the function that contains it.
 objcopy --wildcard --strip-symbol='..@*' --strip-symbol='*.*' "$bin" 2>/dev/null || true
+echo "$mode" > "$modefile"
 
 echo "built: $bin"

@@ -94,7 +94,7 @@ When the kernel starts a `_start` program, `rsp` points at `argc`, followed by t
 
 ## Things to try
 
-1. Print the parent's process ID too. There is no `sys_getppid` macro, but the generic [[sys]] macro takes a syscall number: `sys 110` (`SYS_getppid` on x86-64) leaves it in `rax`.
+1. Print the parent's process ID too: [[sys_getppid]] leaves it in `rax`, just as [[sys_getpid]] does. (Run from a shell, that is the shell's PID: compare with `echo $$`.)
 2. Print the PID in hex with [[print_hex]]: `print_hex rax`.
 3. Print `argv[0]`, the program's own name: it is a NUL-terminated string at `[rsp + 8]`, so `mov rbx, [rsp + 8]` then `print_cstr rbx` ([[print_cstr]]).
 4. Exit with the argument count as the status (`sys_exit rax`), then check it with `echo $?` in the shell.

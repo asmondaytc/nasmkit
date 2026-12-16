@@ -41,11 +41,21 @@ default rel
 %define SYS_poll             7
 %define SYS_lseek            8
 %define SYS_mmap             9
+%define SYS_mprotect        10
 %define SYS_munmap          11
 %define SYS_brk             12
 %define SYS_ioctl           16
+%define SYS_pread64         17
+%define SYS_pwrite64        18
+%define SYS_readv           19
+%define SYS_writev          20
 %define SYS_access          21
 %define SYS_pipe            22
+%define SYS_select          23
+%define SYS_sched_yield     24
+%define SYS_mremap          25
+%define SYS_mincore         27
+%define SYS_madvise         28
 %define SYS_dup             32
 %define SYS_dup2            33
 %define SYS_nanosleep       35
@@ -65,22 +75,40 @@ default rel
 %define SYS_wait4           61
 %define SYS_kill            62
 %define SYS_fcntl           72
+%define SYS_fsync           74
+%define SYS_ftruncate       77
 %define SYS_getcwd          79
 %define SYS_chdir           80
 %define SYS_rename          82
 %define SYS_mkdir           83
 %define SYS_rmdir           84
 %define SYS_unlink          87
+%define SYS_symlink         88
+%define SYS_readlink        89
+%define SYS_chmod           90
+%define SYS_umask           95
 %define SYS_gettimeofday    96
 %define SYS_getuid         102
 %define SYS_getgid         104
 %define SYS_geteuid        107
 %define SYS_getegid        108
+%define SYS_getppid        110
+%define SYS_setsid         112
+%define SYS_getdents64     217
 %define SYS_clock_gettime  228
+%define SYS_clock_nanosleep 230
 %define SYS_exit_group     231
+%define SYS_epoll_wait     232
+%define SYS_epoll_ctl      233
+%define SYS_waitid         247
 %define SYS_openat         257
+%define SYS_mkdirat        258
+%define SYS_newfstatat     262
 %define SYS_unlinkat       263
+%define SYS_faccessat      269
+%define SYS_epoll_create1  291
 %define SYS_pipe2          293
+%define SYS_getrandom      318
 
 ; -------------------------------------------------------------- constants ---
 %define STDIN            0
@@ -98,6 +126,13 @@ default rel
 %define O_DIRECTORY 0x10000
 %define O_CLOEXEC  0x80000
 %define AT_FDCWD      -100
+%define AT_SYMLINK_NOFOLLOW 0x100     ; fstatat: do not follow a final symlink
+%define AT_REMOVEDIR  0x200     ; unlinkat: remove a directory (like rmdir)
+
+%define F_OK             0      ; access/faccessat: the path exists
+%define X_OK             1      ;   may execute / search
+%define W_OK             2      ;   may write
+%define R_OK             4      ;   may read
 
 %define SEEK_SET         0
 %define SEEK_CUR         1
@@ -110,6 +145,12 @@ default rel
 %define MAP_SHARED    0x01
 %define MAP_PRIVATE   0x02
 %define MAP_ANONYMOUS 0x20
+%define MREMAP_MAYMOVE   1      ; mremap: the block may move to a new address
+%define MADV_NORMAL      0      ; madvise advice values
+%define MADV_RANDOM      1
+%define MADV_SEQUENTIAL  2
+%define MADV_WILLNEED    3
+%define MADV_DONTNEED    4
 
 %define F_GETFL          3
 %define F_SETFL          4
@@ -123,9 +164,23 @@ default rel
 
 %define CLOCK_REALTIME   0
 %define CLOCK_MONOTONIC  1
+%define TIMER_ABSTIME    1      ; clock_nanosleep: REQ is a deadline, not a duration
 
 %define POLLIN      0x0001
 %define POLLOUT     0x0004
+
+%define FD_SETSIZE    1024      ; select: bits in an fd_set (128 bytes)
+
+%define EPOLL_CLOEXEC   0x80000 ; epoll_create1 flag (= O_CLOEXEC)
+%define EPOLL_CTL_ADD    1      ; epoll_ctl operations
+%define EPOLL_CTL_DEL    2
+%define EPOLL_CTL_MOD    3
+%define EPOLLIN     0x0001      ; epoll_event.events bits
+%define EPOLLOUT    0x0004
+%define EPOLLERR    0x0008
+%define EPOLLHUP    0x0010
+%define EPOLLET 0x80000000      ; edge-triggered (does not fit a signed imm32)
+%define EPOLL_EVENT_SIZE 12     ; packed: u32 events at +0, u64 data at +4
 
 %define SIGHUP           1
 %define SIGINT           2
@@ -135,6 +190,23 @@ default rel
 %define SIGCHLD         17
 
 %define WNOHANG          1
+%define WSTOPPED         2      ; waitid options
+%define WEXITED          4
+%define WNOWAIT  0x01000000     ; leave the child waitable
+%define P_ALL            0      ; waitid idtype
+%define P_PID            1
+%define P_PGID           2
+%define CLD_EXITED       1      ; siginfo si_code after waitid
+%define CLD_KILLED       2
+%define CLD_DUMPED       3
+%define SIGINFO_SIZE   128      ; sizeof(siginfo_t)
+%define si_signo         0      ; siginfo_t field offsets (dword each)
+%define si_code          8
+%define si_pid          16
+%define si_status       24
+
+%define GRND_NONBLOCK    1      ; getrandom flags
+%define GRND_RANDOM      2
 
 ; errno values (syscalls return -errno in rax)
 %define EPERM            1
@@ -209,6 +281,9 @@ default rel
 %define STAT_SIZE      144     ; sizeof(struct stat)
 %define st_mode         24
 %define st_size         48
+
+; struct iovec (readv/writev): u64 base at +0, u64 len at +8
+%define IOVEC_SIZE      16
 
 ; ------------------------------------------------------------- internals ---
 ; __nk_check_arg ARG - assembly-time guard used by every argument-loading
@@ -446,6 +521,36 @@ default rel
 %macro sys_pipe2 2.nolist
   sys SYS_pipe2, %1, %2                       ; int fds[2], flags
 %endmacro
+%macro sys_pread 4.nolist
+  sys SYS_pread64, %1, %2, %3, %4             ; fd, buf, count, offset
+%endmacro
+%macro sys_pwrite 4.nolist
+  sys SYS_pwrite64, %1, %2, %3, %4            ; fd, buf, count, offset
+%endmacro
+%macro sys_readv 3.nolist
+  sys SYS_readv, %1, %2, %3                   ; fd, iov*, iovcnt
+%endmacro
+%macro sys_writev 3.nolist
+  sys SYS_writev, %1, %2, %3                  ; fd, iov*, iovcnt
+%endmacro
+%macro sys_fsync 1.nolist
+  sys SYS_fsync, %1                           ; fd
+%endmacro
+%macro sys_ftruncate 2.nolist
+  sys SYS_ftruncate, %1, %2                   ; fd, length
+%endmacro
+%macro sys_select 5.nolist
+  sys SYS_select, %1, %2, %3, %4, %5          ; nfds, rd*, wr*, ex*, timeval*
+%endmacro
+%macro sys_epoll_create1 1.nolist
+  sys SYS_epoll_create1, %1                   ; flags (0 or EPOLL_CLOEXEC)
+%endmacro
+%macro sys_epoll_ctl 4.nolist
+  sys SYS_epoll_ctl, %1, %2, %3, %4           ; epfd, op, fd, event*
+%endmacro
+%macro sys_epoll_wait 4.nolist
+  sys SYS_epoll_wait, %1, %2, %3, %4          ; epfd, events*, max, timeout_ms
+%endmacro
 
 ; ---------------------------------------------------------- filesystem ---
 %macro sys_getcwd 2.nolist
@@ -466,6 +571,33 @@ default rel
 %macro sys_rename 2.nolist
   sys SYS_rename, %1, %2                      ; old, new
 %endmacro
+%macro sys_symlink 2.nolist
+  sys SYS_symlink, %1, %2                     ; target, linkpath
+%endmacro
+%macro sys_readlink 3.nolist
+  sys SYS_readlink, %1, %2, %3                ; path, buf, size (no NUL added)
+%endmacro
+%macro sys_chmod 2.nolist
+  sys SYS_chmod, %1, %2                       ; path, mode
+%endmacro
+%macro sys_umask 1.nolist
+  sys SYS_umask, %1                           ; mask -> rax = old mask
+%endmacro
+%macro sys_getdents64 3.nolist
+  sys SYS_getdents64, %1, %2, %3              ; dirfd, buf, size
+%endmacro
+%macro sys_mkdirat 3.nolist
+  sys SYS_mkdirat, %1, %2, %3                 ; dirfd, path, mode
+%endmacro
+%macro sys_fstatat 3-4.nolist 0
+  sys SYS_newfstatat, %1, %2, %3, %4          ; dirfd, path, statbuf [, flags]
+%endmacro
+%macro sys_unlinkat 2-3.nolist 0
+  sys SYS_unlinkat, %1, %2, %3                ; dirfd, path [, flags]
+%endmacro
+%macro sys_faccessat 3.nolist
+  sys SYS_faccessat, %1, %2, %3               ; dirfd, path, mode
+%endmacro
 
 ; -------------------------------------------------------------- memory ---
 %macro sys_mmap 6.nolist
@@ -477,6 +609,18 @@ default rel
 %macro sys_brk 1.nolist
   sys SYS_brk, %1                             ; new break (0 = query)
 %endmacro
+%macro sys_mprotect 3.nolist
+  sys SYS_mprotect, %1, %2, %3                ; addr, len, prot
+%endmacro
+%macro sys_mremap 4-5.nolist 0
+  sys SYS_mremap, %1, %2, %3, %4, %5          ; old, old_len, new_len, flags [, new]
+%endmacro
+%macro sys_madvise 3.nolist
+  sys SYS_madvise, %1, %2, %3                 ; addr, len, advice
+%endmacro
+%macro sys_mincore 3.nolist
+  sys SYS_mincore, %1, %2, %3                 ; addr, len, vec (1 byte per page)
+%endmacro
 ; alloc_pages LEN  -> rax = anonymous private RW mapping (or -errno)
 %macro alloc_pages 1.nolist
   sys_mmap 0, %1, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0
@@ -486,8 +630,20 @@ default rel
 %macro sys_exit 1.nolist
   sys SYS_exit_group, %1                      ; status (ends all threads)
 %endmacro
+%macro sys_exit_thread 1.nolist
+  sys SYS_exit, %1                            ; status (ends this thread only)
+%endmacro
 %macro sys_getpid 0.nolist
   sys SYS_getpid
+%endmacro
+%macro sys_getppid 0.nolist
+  sys SYS_getppid                             ; rax = parent's pid
+%endmacro
+%macro sys_setsid 0.nolist
+  sys SYS_setsid                              ; rax = new session id
+%endmacro
+%macro sys_sched_yield 0.nolist
+  sys SYS_sched_yield
 %endmacro
 %macro sys_fork 0.nolist
   sys SYS_fork
@@ -500,6 +656,9 @@ default rel
 %endmacro
 %macro sys_wait 1.nolist
   sys SYS_wait4, -1, %1, 0, 0                 ; status* : wait for any child
+%endmacro
+%macro sys_waitid 4-5.nolist 0
+  sys SYS_waitid, %1, %2, %3, %4, %5          ; idtype, id, siginfo*, options [, rusage*]
 %endmacro
 %macro sys_kill 2.nolist
   sys SYS_kill, %1, %2                        ; pid, signal
@@ -526,6 +685,12 @@ default rel
 %endmacro
 %macro sys_gettimeofday 2.nolist
   sys SYS_gettimeofday, %1, %2                ; timeval*, tz* (0)
+%endmacro
+%macro sys_clock_nanosleep 4.nolist
+  sys SYS_clock_nanosleep, %1, %2, %3, %4     ; clock_id, flags, req*, rem*
+%endmacro
+%macro sys_getrandom 3.nolist
+  sys SYS_getrandom, %1, %2, %3               ; buf, len, flags
 %endmacro
 
 ; ------------------------------------------------------------- sockets ---

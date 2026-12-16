@@ -79,6 +79,21 @@ _start:
     expect "term_read_line size 0 returns -1", rax, -1
     mov rax, 0x21215952414e4143
     expect "term_read_line size 0 writes nothing", qword [canary], rax
+    ; big-block quarantine: many more frees than the ring holds still work,
+    ; and a freed block's memory really goes back (mappings stay bounded)
+    xor r12d, r12d
+    .while r12 < 10000
+        mem_alloc 70000
+        .if rax == 0
+            eprint "FAIL big alloc %d returned 0\n", r12
+            inc r15
+            .break
+        .endif
+        mov byte [rax + 69999], 1
+        mem_free rax
+        inc r12
+    .endw
+    expect "10000 big alloc/free cycles", r12, 10000
     .if r15 != 0
         sys_exit 1
     .endif

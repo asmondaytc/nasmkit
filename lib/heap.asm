@@ -17,14 +17,16 @@
 ;  A freed block's tag becomes HEAP_FREED, so freeing it again, or freeing a
 ;  pointer that did not come from nk_mem_alloc, is reported and the program
 ;  is stopped with SIGABRT instead of silently corrupting memory.
+;  A freed big block is quarantined: its memory goes back to the system
+;  (madvise) but its addresses stay reserved with no access (mprotect) for
+;  the next QUARANTINE big frees, so a second free of it is still recognised
+;  and any use of it faults at once; only then is it unmapped.
 ;  Not thread-safe.
 ; =============================================================================
 
 %define NASMKIT_BUILDING_LIB
 %include "syscalls.inc"
 
-%define SYS_mremap      25
-%define MREMAP_MAYMOVE  1
 %define CHUNK           65536
 %define NCLASSES        8
 %define MAX_SMALL       2048
@@ -33,11 +35,15 @@
 %define TAG_MASK        0xFFFFFFFFFFFF0000
 %define CLASS_BIG       0xFF
 %define SIGABRT         6
+%define QUARANTINE      4096                    ; freed big blocks kept reserved
 
 section .bss
 free_lists: resq NCLASSES               ; head of each class's free list
 chunk_next: resq 1                      ; carving position in current chunk
 chunk_end:  resq 1
+q_ptr:      resq QUARANTINE             ; freed big blocks (user pointers)
+q_len:      resq QUARANTINE             ; their mapping lengths
+q_next:     resq 1                      ; next slot to use (a ring)
 
 section .rodata
 msg_double:  db "nasmkit: mem_free/mem_realloc: block already freed (double free): "
@@ -168,6 +174,20 @@ check_block:
     jnz .unmapped                       ; blocks are 16-byte aligned
     cmp rdi, 4096
     jb .unmapped
+    ; a big block starts 16 bytes into a page: is it a quarantined one?
+    mov eax, edi
+    and eax, 4095
+    cmp eax, 16
+    jne .not_quarantined
+    lea rax, [q_ptr]
+    lea rcx, [q_ptr + QUARANTINE * 8]
+.qscan:
+    cmp [rax], rdi
+    je .double
+    add rax, 8
+    cmp rax, rcx
+    jb .qscan
+.not_quarantined:
     push rdi
     push rsi
     push rdx
@@ -176,7 +196,7 @@ check_block:
     and rdi, -4096
     mov esi, 1
     mov rdx, rsp
-    mov eax, 27                         ; mincore: -ENOMEM if not mapped
+    mov eax, SYS_mincore                ; -ENOMEM if not mapped
     syscall
     add rsp, 8
     pop rdx
@@ -192,6 +212,10 @@ check_block:
     cmp rcx, rdx
     jne .bad
     ret
+.double:
+    lea rsi, [msg_double]
+    mov edx, msg_double_len
+    jmp .report
 .unmapped:
     lea rsi, [msg_unmapped]
     mov edx, msg_unmapped_len
@@ -247,13 +271,46 @@ nk_mem_free:
 .done:
     ret
 .big:
+    ; quarantine: free the memory, keep the addresses reserved, no access
+    push rbx
+    push r12
+    mov rbx, rdi                        ; user pointer
+    mov r12, [rdi - 16]
+    add r12, 16                         ; mapping length
     mov rdx, HEAP_FREED
     mov [rdi - 8], rdx
-    mov rsi, [rdi - 16]
-    add rsi, 16
+    lea rdi, [rbx - 16]
+    mov rsi, r12
+    mov edx, MADV_DONTNEED
+    mov eax, SYS_madvise
+    syscall
+    lea rdi, [rbx - 16]
+    mov rsi, r12
+    mov edx, PROT_NONE
+    mov eax, SYS_mprotect
+    syscall
+    ; the ring's oldest entry leaves quarantine: unmap it for real
+    mov rcx, [q_next]
+    lea rdx, [q_ptr]
+    mov rdi, [rdx + rcx*8]
+    test rdi, rdi
+    jz .slot_free
     sub rdi, 16
+    lea rax, [q_len]
+    mov rsi, [rax + rcx*8]
     mov eax, SYS_munmap
     syscall
+    mov rcx, [q_next]
+.slot_free:
+    lea rdx, [q_ptr]
+    mov [rdx + rcx*8], rbx
+    lea rdx, [q_len]
+    mov [rdx + rcx*8], r12
+    inc rcx
+    and rcx, QUARANTINE - 1
+    mov [q_next], rcx
+    pop r12
+    pop rbx
     ret
 
 ; -----------------------------------------------------------------------------

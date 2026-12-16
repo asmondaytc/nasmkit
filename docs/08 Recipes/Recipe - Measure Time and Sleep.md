@@ -129,7 +129,7 @@ Read the monotonic clock before and after. For short pieces of code, repeat them
 
 ## Variations
 
-- **A ticker:** sleep in a loop and print something each time; for a steady rate without drift, compute the next deadline (`start + n * period`) and sleep until it with `clock_nanosleep` (syscall 230, `TIMER_ABSTIME` = 1) through the generic [[sys]] macro: `sys 230, CLOCK_MONOTONIC, 1, deadline, 0`.
+- **A ticker:** sleep in a loop and print something each time; for a steady rate without drift, compute the next deadline (`start + n * period`) and sleep until it with [[sys_clock_nanosleep]] and the flag `TIMER_ABSTIME`: `sys_clock_nanosleep CLOCK_MONOTONIC, TIMER_ABSTIME, deadline, 0`.
 - **Milliseconds since the program started:** read `CLOCK_MONOTONIC` once at start and subtract in a helper, as `SDL_GetTicks` does ([[Recipe - SDL2 Game Loop]]).
 - **Waiting for input with a timeout:** [[sys_poll]] with a timeout in milliseconds sleeps until data arrives *or* the time runs out ([[Recipe - Interactive Terminal Program]]).
 - **`gettimeofday`:** [[sys_gettimeofday]] `tv, 0` fills `struct timeval { tv_sec; tv_usec }` (microseconds); the second argument (time zone) should be 0.
@@ -138,7 +138,7 @@ Read the monotonic clock before and after. For short pieces of code, repeat them
 - **Cycle counts:** `rdtsc` puts a 64-bit cycle counter in `edx:eax`; `shl rdx, 32` / `or rax, rdx` combines it. Fine for comparing two versions of a loop on the same machine; not a measure of real time.
 
 ## See also
-- [[sys_clock_gettime]], [[sys_nanosleep]], [[sys_gettimeofday]]
+- [[sys_clock_gettime]], [[sys_nanosleep]], [[sys_clock_nanosleep]], [[sys_gettimeofday]]
 - [[Time and Poll Constants]]
 - [[Recipe - SDL2 Game Loop]]
 - [[print_udec]]

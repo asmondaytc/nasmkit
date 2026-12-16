@@ -12,7 +12,7 @@ Pseudo-random numbers: seeded for reproducible runs or from the kernel for diffe
 ```
 
 ## When to use it
-Games, simulations, sampling, shuffling, test data. **Not** for passwords, keys or tokens: read the `getrandom` system call for those (see [[rand]]).
+Games, simulations, sampling, shuffling, test data. **Not** for passwords, keys or tokens: read bytes from the kernel with [[sys_getrandom]] for those (see [[rand]]).
 
 ## What it includes
 - [[syscalls.inc]]. The routines are in `lib/random.asm`; no libc needed.

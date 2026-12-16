@@ -74,37 +74,39 @@ There is no separate `errno` variable without libc. Check `rax` right after the 
 [[sys]] makes any system call by number, with up to six arguments:
 
 ```nasm
-    sys SYS_unlinkat, AT_FDCWD, path, 0     ; unlinkat(AT_FDCWD, path, 0)
+    sys 111                                 ; getpgrp(): no macro, no SYS_ name
 ```
 
 `SYS_*` numbers that `syscalls.inc` does not define can be written as numbers. The full x86-64 table is in `/usr/include/x86_64-linux-gnu/asm/unistd_64.h` (package `linux-libc-dev`). See [[Syscall Numbers]].
 
-A complete program that uses `sys` for `unlinkat`:
+A complete program that uses `sys` for `getpgrp` (the process group), which `syscalls.inc` has no macro for:
 
 ```nasm
-; unl.asm - a system call without its own macro
+; pgrp.asm - a system call without its own macro
 %include "io.inc"
 
-section .rodata
-cstr path, "unl-test.tmp"
+%define SYS_getpgrp 111                     ; from unistd_64.h
 
 section .text
 global _start
 _start:
-    sys_open path, O_WRONLY | O_CREAT, 0644o
-    or_die "create"
-    sys_close rax
-    sys SYS_unlinkat, AT_FDCWD, path, 0     ; unlinkat(AT_FDCWD, path, 0)
-    or_die "unlinkat"
-    print_lit "created and removed", 10
+    sys SYS_getpgrp                         ; getpgrp()
+    or_die "getpgrp"
+    mov rbx, rax
+    sys_getpid
+    .if rax == rbx
+        print_lit "this program leads its own process group", 10
+    .else
+        print_lit "this program is in its shell's process group", 10
+    .endif
     sys_exit 0
 ```
 
 ```text
-created and removed
+this program is in its shell's process group
 ```
 
-`0644o` is NASM's octal notation (C writes `0644`).
+That is the output when it runs from a script. An interactive shell puts each command in a process group of its own (that is how Ctrl+C and Ctrl+Z reach only the running command), so typed at the prompt it prints the other message.
 
 ## The macros by area
 

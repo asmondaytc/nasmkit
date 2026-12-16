@@ -113,7 +113,8 @@ At most six integer arguments fit in registers. For a function with more, push t
 ### 3. Return values
 | C return type | Where |
 |---|---|
-| `int`, `unsigned`, `bool` (32-bit) | `eax`; the upper half of `rax` is not guaranteed to be 0 |
+| `int`, `unsigned` (32-bit) | `eax`; the upper half of `rax` is not guaranteed to be 0 |
+| `bool`, `char` (8-bit) | `al` only: the other 56 bits of `rax` can hold anything, so test `al` (`test al, al`), never `eax` |
 | `long`, pointers, `size_t` | `rax` |
 | `double` | `xmm0` |
 | `float` | low 32 bits of `xmm0` |

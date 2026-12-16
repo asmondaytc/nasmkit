@@ -4,7 +4,7 @@ file: include/ncurses.inc
 ---
 # ncurses.inc
 
-Full-screen terminal programs with the ncurses library: windows, colors, attributes, cursor movement, decoded function and arrow keys, the mouse, and automatic handling of the terminal type and size. The file declares the ncurses functions and variables and defines the color, attribute and key constants. There are no macros of its own: every function is called with [[ccall]].
+Full-screen terminal programs with the ncurses library: windows, colors, attributes, cursor movement, decoded function and arrow keys, the mouse, and automatic handling of the terminal type and size. The file declares the ncurses functions and variables, defines the color, attribute and key constants, and adds six helpers for what every program needs: [[curses_start]] / [[curses_end]] (setup, and the terminal given back even after an error or a crash), [[mvprint]] (formatted text at a position, with nasmkit's formats), [[curses_color]], [[curses_key]] and [[curses_size]]. Everything else is called directly with [[ccall]].
 
 ```nasm
 %include "ncurses.inc"
@@ -163,7 +163,46 @@ Prototypes simplified: `WINDOW *` is a pointer (`rax`, or `qword [stdscr]`), `ch
 ## Constants
 Colors `COLOR_BLACK` … `COLOR_WHITE`, attributes `A_NORMAL` … `A_BOLD`, `COLOR_PAIR(n)`, `ERR` and the key codes `KEY_UP`, `KEY_F(n)`, `KEY_RESIZE` and others: see [[ncurses Constants]].
 
-## Minimal program
+## The helpers
+| Macro | What it does |
+|---|---|
+| [[curses_start]] | `setlocale`, `initscr`, `cbreak`, `noecho`, `keypad`, colors; `rax` = `stdscr`. [[die]], [[fail]], [[quit]] and [[crash_report]] give the terminal back |
+| [[curses_end]] | `endwin` |
+| [[mvprint]] ROW, COL, FMT, args | formatted text at a position (`%d %s %x %f`..., 64-bit arguments in any registers) |
+| [[curses_color]] N, FG, BG | define color pair N (`COLOR_DEFAULT` = the terminal's own color) |
+| [[curses_key]] | `rax` = next key, sign-extended (`ERR` = -1) |
+| [[curses_size]] | `rax` = rows, `rdx` = columns |
+
+With them a program is short:
+```nasm
+; l_curses2.asm - the same idea with the helpers
+%include "ncurses.inc"
+
+section .text
+global main
+cfunc main
+    curses_start
+    curses_color 1, COLOR_YELLOW, COLOR_BLUE
+    curses_size
+    mov r12, rax
+    mov r13, rdx
+    ccall attron, COLOR_PAIR(1) | A_BOLD
+    mvprint 2, 4, "Hello from ncurses. Press any key."
+    ccall attroff, COLOR_PAIR(1) | A_BOLD
+    ccall refresh
+    curses_key
+    mov rbx, rax
+    curses_end
+    print "screen was %d x %d, you pressed key code %d\n", r13, r12, rbx
+    xor eax, eax
+    cret
+```
+```text
+screen was 80 x 24, you pressed key code 113
+```
+[[Application - view]] is a complete program built this way, and lesson 13 of the course ([[Lesson 13 - Full-screen Programs with ncurses]]) teaches it step by step.
+
+## Minimal program (plain ncurses calls)
 ```nasm
 ; l_curses.asm - ncurses.inc: show a message, wait for a key
 %include "ncurses.inc"
@@ -204,14 +243,18 @@ screen was 80 x 24, you pressed key code 113
 ```
 
 ## Notes
-- **Always call `endwin`**, also on error paths. Otherwise the terminal is left without echo and in the alternate screen (type `reset` and Enter to recover).
+- **Always call `endwin`** (or [[curses_end]]), also on error paths. Otherwise the terminal is left without echo and in the alternate screen (type `reset` and Enter to recover). After [[curses_start]], [[die]], [[fail]], [[quit]] and crashes do it for you.
+- **C `bool` results are one byte.** `has_colors`, `isendwin`, `can_change_color` and other `bool` functions set only `al`; the rest of `rax` can hold anything. Test `al`, never `eax`.
 - **Do not mix in raw writes.** Output through [[sys_write]] or `print_*` macros bypasses ncurses and is overwritten or misplaced at the next refresh. Use `addstr`/`printw`, or print after `endwin`.
 - **Nothing appears until `refresh`.** ncurses draws into a memory copy of the screen.
-- **`getch` returns an `int`.** Test `eax`: `cmp eax, KEY_UP`, `cmp eax, ERR`.
+- **`getch` returns an `int`.** Test `eax`: `cmp eax, KEY_UP`, `cmp eax, ERR` (or use [[curses_key]], which sign-extends it into `rax`).
+- **`LINES` and `COLS` are `int` variables** (4 bytes): read them with `movsxd rax, dword [LINES]`, or use [[curses_size]].
+- **Testing:** `make test` runs ncurses programs in a private tmux session and checks the screen; `tests/tmux_screen.sh KEYS PROGRAM` does the same for your programs ([[Running the Tests]]).
 - To debug, run the program in a terminal and attach gdb from another terminal, because the debugger and ncurses fight over one screen. See [[Debugging with edb and gdb]].
 
 ## See also
-- [[Example - curses_demo]]
+- [[curses_start]], [[mvprint]], [[curses_key]], [[curses_color]], [[curses_size]], [[curses_end]]
+- [[Application - view]], [[Example - curses_demo]]
 - [[Recipe - Interactive Terminal Program]]
 - [[ncurses Constants]]
 - [[ccall]], [[cfunc]]

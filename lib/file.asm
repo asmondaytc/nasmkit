@@ -9,8 +9,6 @@
 %include "syscalls.inc"
 %include "file.inc"
 
-%define SYS_mremap      25
-%define MREMAP_MAYMOVE  1
 %define HDR             16      ; header before file data: [capacity, unused]
 
 section .text

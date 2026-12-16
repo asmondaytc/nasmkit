@@ -67,7 +67,7 @@ cfunc main
     ccall keypad, qword [stdscr], TRUE
 
     ccall has_colors
-    test eax, eax
+    test al, al                     ; a C bool: only al is set
     jz .no_color
     ccall start_color
     ccall init_pair, 1, COLOR_YELLOW, COLOR_BLUE
@@ -146,7 +146,7 @@ C functions expect NUL-terminated strings. [[cstr]] puts the text and a trailing
 `initscr` starts curses mode, `cbreak` delivers keys without waiting for Enter, `noecho` stops typed keys from being printed, `curs_set 0` hides the cursor, and `keypad` makes `getch` translate arrow-key escape sequences into single `KEY_*` codes.
 
 ### Colours
-`has_colors` returns an `int` in `eax`; `test eax, eax` checks it. A colour pair is a foreground/background combination with a number; `COLOR_PAIR(n)` turns the number into attribute bits, which combine with `A_BOLD` using `|` at assembly time. The constants are in [[ncurses Constants]].
+`has_colors` returns a C `bool`, which is one byte: only `al` is set, and the rest of `rax` can hold anything, so `test al, al` checks it (`test eax, eax` would sometimes see garbage and think colors are there). A colour pair is a foreground/background combination with a number; `COLOR_PAIR(n)` turns the number into attribute bits, which combine with `A_BOLD` using `|` at assembly time. The constants are in [[ncurses Constants]].
 
 ### Drawing
 `mvaddstr row, col, str` moves and writes into ncurses' copy of the screen; nothing appears until `refresh`. Rows and columns are 0-based here, unlike [[term_goto]].

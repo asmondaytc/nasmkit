@@ -11,12 +11,25 @@
 ;
 ;  stdscr is a pointer variable inside the library:  mov rdi, [stdscr]
 ;  or pass it straight to ccall:                      ccall keypad, qword [stdscr], 1
+;
+;  nasmkit helpers (lib/curses.asm):
+;    curses_start                  setlocale, initscr, cbreak, noecho, keypad,
+;                                  colors; rax = stdscr. The terminal is given
+;                                  back by die/quit/fail and crash reports too
+;    curses_end                    endwin
+;    mvprint ROW, COL, FMT, args   print formatted text at a position (nasmkit
+;                                  formats: %d %s %x ...; up to 8 args)
+;    curses_color N, FG, BG        define color pair N (-1 = terminal default)
+;    curses_key                    rax = next key (getch), ERR (-1) if none
+;    curses_size                   rax = rows, rdx = columns
+;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11 (C calls).
 ; =============================================================================
 
 %ifndef NASMKIT_NCURSES_INC
 %define NASMKIT_NCURSES_INC
 
 %include "ccall.inc"
+%include "fmt.inc"              ; mvprint uses nasmkit's formatter
 
 extern stdscr, curscr, LINES, COLS
 extern initscr, endwin, isendwin, refresh, wrefresh, doupdate
@@ -32,7 +45,54 @@ extern getmaxx, getmaxy, getcurx, getcury
 extern newwin, delwin, box, wborder, wclear, werase
 extern mousemask, getmouse
 
+%ifndef NASMKIT_BUILDING_LIB
+extern nk_curses_start, nk_curses_end, nk_curses_cleanup
+extern nk_curses_vprint, nk_curses_key
+%endif
+
+%macro curses_start 0.nolist
+  call nk_curses_start
+%endmacro
+
+%macro curses_end 0.nolist
+  call nk_curses_end
+%endmacro
+
+%macro mvprint 3-11.nolist              ; ROW, COL, FMT, args...
+  %if %0 > 3
+    __nk_push_args_rev %{4:-1}
+  %endif
+  __nk_check_arg %1
+  __nk_check_arg %2
+  push %1                                 ; row
+  push %2                                 ; col
+  __nk_fmt_to_r11 %3
+  pop rsi                                 ; col
+  pop rdi                                 ; row
+  mov rdx, r11                            ; fmt
+  mov rcx, rsp                            ; args
+  mov r8d, %0 - 3                         ; nargs
+  call nk_curses_vprint
+  %if %0 > 3
+    add rsp, 8 * (%0 - 3)
+  %endif
+%endmacro
+
+%macro curses_color 3.nolist            ; N, FG, BG
+  ccall init_pair, %1, %2, %3
+%endmacro
+
+%macro curses_key 0.nolist
+  call nk_curses_key
+%endmacro
+
+%macro curses_size 0.nolist
+  movsxd rax, dword [LINES]
+  movsxd rdx, dword [COLS]
+%endmacro
+
 ; colors
+%define COLOR_DEFAULT -1                ; the terminal's own (use_default_colors)
 %define COLOR_BLACK   0
 %define COLOR_RED     1
 %define COLOR_GREEN   2

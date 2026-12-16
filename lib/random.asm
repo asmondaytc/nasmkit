@@ -13,7 +13,6 @@
 %define NASMKIT_BUILDING_LIB
 %include "syscalls.inc"
 
-%define SYS_getrandom 318
 
 section .bss
 state:  resq 4

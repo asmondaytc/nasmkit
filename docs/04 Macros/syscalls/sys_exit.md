@@ -43,7 +43,7 @@ status 3
 ```
 
 ## Notes
-- **It uses `exit_group`, not `exit`.** `exit_group` ends every thread of the process. The plain `exit` syscall (60, `SYS_exit`) ends only the calling thread; in a single-threaded program both behave the same. Call `sys SYS_exit, status` if you really want to end one thread.
+- **It uses `exit_group`, not `exit`.** `exit_group` ends every thread of the process. The plain `exit` syscall (60, `SYS_exit`) ends only the calling thread; in a single-threaded program both behave the same. Use [[sys_exit_thread]] if you really want to end one thread.
 - **Only 8 bits survive:** `sys_exit 256` reports status 0. Keep statuses in 0–255.
 - **Nothing is flushed or cleaned up.** The kernel closes descriptors and frees memory, but buffered output in your own buffers is lost. The nasmkit print macros write directly, so they are unaffected.
 - **In a program with `global main`** (linked with libc) prefer returning from `main` with `ret` or calling C's `exit`, which flushes stdio buffers (`printf` output). `sys_exit` skips that. See [[Program Entry - _start vs main]].
@@ -61,6 +61,7 @@ status 3
 
 ## See also
 - [[fail]], [[or_die]], [[die]]: exit with an error message
+- [[sys_exit_thread]]: end only the calling thread (`SYS_exit`, 60)
 - [[sys_wait4]]: how a parent reads the status
 - [[Program Entry - _start vs main]]
 - [[Your First Program]]

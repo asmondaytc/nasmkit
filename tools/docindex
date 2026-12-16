@@ -18,7 +18,7 @@ LAYER_FILE = {"syscalls": "syscalls.inc", "io": "io.inc", "file": "file.inc",
               "fmt": "fmt.inc", "str": "str.inc", "heap": "heap.inc",
               "vec": "vec.inc", "map": "map.inc", "args": "args.inc",
               "debug": "debug.inc", "random": "random.inc", "time": "time.inc",
-              "game": "game.inc"}
+              "game": "game.inc", "ncurses": "ncurses.inc"}
 
 
 def summary(text):

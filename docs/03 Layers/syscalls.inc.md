@@ -55,6 +55,16 @@ Nothing to link. `global _start` gives an `ld`-linked static binary; `global mai
 | [[sys_dup2]] | duplicate onto a chosen descriptor number |
 | [[sys_pipe]] | create a pipe |
 | [[sys_pipe2]] | create a pipe with flags (`O_CLOEXEC`, `O_NONBLOCK`) |
+| [[sys_pread]] | read at a file offset without moving the position |
+| [[sys_pwrite]] | write at a file offset without moving the position |
+| [[sys_readv]] | read into several buffers in one call |
+| [[sys_writev]] | write several buffers in one call |
+| [[sys_fsync]] | wait until a file's data is on the device |
+| [[sys_ftruncate]] | set the size of an open file |
+| [[sys_select]] | wait until descriptors are ready (`fd_set` bit sets) |
+| [[sys_epoll_create1]] | create an epoll instance |
+| [[sys_epoll_ctl]] | add, change or remove a descriptor in an epoll set |
+| [[sys_epoll_wait]] | wait for events on an epoll set |
 
 ### File system
 | Macro | What it does |
@@ -65,6 +75,15 @@ Nothing to link. `global _start` gives an `ld`-linked static binary; `global mai
 | [[sys_rmdir]] | remove an empty directory |
 | [[sys_unlink]] | delete a file |
 | [[sys_rename]] | rename or move a file |
+| [[sys_symlink]] | create a symbolic link |
+| [[sys_readlink]] | read the target of a symbolic link |
+| [[sys_chmod]] | change permission bits |
+| [[sys_umask]] | set the file-creation mask |
+| [[sys_getdents64]] | read directory entries |
+| [[sys_mkdirat]] | create a directory relative to a directory descriptor |
+| [[sys_fstatat]] | file information relative to a directory descriptor (`AT_SYMLINK_NOFOLLOW`) |
+| [[sys_unlinkat]] | remove a file or (`AT_REMOVEDIR`) a directory relative to a directory descriptor |
+| [[sys_faccessat]] | check access relative to a directory descriptor |
 
 ### Memory
 | Macro | What it does |
@@ -73,21 +92,30 @@ Nothing to link. `global _start` gives an `ld`-linked static binary; `global mai
 | [[sys_munmap]] | release a mapping |
 | [[sys_brk]] | move the program break (heap end) |
 | [[alloc_pages]] | anonymous read/write memory in one line |
+| [[sys_mprotect]] | change page access rights |
+| [[sys_mremap]] | grow or shrink a mapping |
+| [[sys_madvise]] | usage hints; `MADV_DONTNEED` frees pages |
+| [[sys_mincore]] | which pages are resident |
 
 ### Processes
 | Macro | What it does |
 |---|---|
 | [[sys_exit]] | end the program (all threads) with a status |
+| [[sys_exit_thread]] | end only the calling thread |
 | [[sys_getpid]] | process ID |
+| [[sys_getppid]] | parent's process ID |
 | [[sys_fork]] | create a child process |
 | [[sys_execve]] | replace the process with another program |
 | [[sys_wait4]] | wait for a child, with options |
 | [[sys_wait]] | wait for any child |
+| [[sys_waitid]] | wait for a child, result in a `siginfo_t` |
 | [[sys_kill]] | send a signal |
 | [[sys_getuid]] | real user ID |
 | [[sys_geteuid]] | effective user ID |
 | [[sys_getgid]] | real group ID |
 | [[sys_getegid]] | effective group ID |
+| [[sys_setsid]] | start a new session (detach from the terminal) |
+| [[sys_sched_yield]] | let other threads run first |
 
 ### Time
 | Macro | What it does |
@@ -95,6 +123,8 @@ Nothing to link. `global _start` gives an `ld`-linked static binary; `global mai
 | [[sys_nanosleep]] | sleep for a `timespec` |
 | [[sys_clock_gettime]] | read a clock (`CLOCK_REALTIME`, `CLOCK_MONOTONIC`) |
 | [[sys_gettimeofday]] | wall-clock time as a `timeval` |
+| [[sys_clock_nanosleep]] | sleep on a chosen clock, relative or until a deadline |
+| [[sys_getrandom]] | secure random bytes |
 
 ### Sockets
 | Macro | What it does |
@@ -120,13 +150,13 @@ Nothing to link. `global _start` gives an `ld`-linked static binary; `global mai
 
 ## Constants
 `syscalls.inc` defines all of these; each group has its own note:
-- [[Syscall Numbers]]: `SYS_read` … `SYS_pipe2`
-- [[File and IO Constants]]: `STDIN`/`STDOUT`/`STDERR`, `O_*`, `AT_FDCWD`, `SEEK_*`, `F_*`, `struct stat` offsets
-- [[Memory Constants]]: `PROT_*`, `MAP_*`
+- [[Syscall Numbers]]: `SYS_read` … `SYS_getrandom`
+- [[File and IO Constants]]: `STDIN`/`STDOUT`/`STDERR`, `O_*`, `AT_*`, `SEEK_*`, `F_*`, `F_OK`/`R_OK`/`W_OK`/`X_OK`, `struct stat` offsets, `IOVEC_SIZE`, `GRND_*`
+- [[Memory Constants]]: `PROT_*`, `MAP_*`, `MREMAP_MAYMOVE`, `MADV_*`
 - [[Socket Constants]]: `AF_*`, `SOCK_*`, `SOL_SOCKET`, `SO_REUSEADDR`, `INADDR_*`, `htons()`
-- [[Process and Signal Constants]]: `SIG*`, `WNOHANG`
+- [[Process and Signal Constants]]: `SIG*`, `WNOHANG`, `WEXITED`…, `P_*`, `CLD_*`, `siginfo_t` offsets
 - [[Errno Values]]: `EPERM` … `ECONNREFUSED`
-- [[Time and Poll Constants]]: `CLOCK_*`, `POLL*`
+- [[Time and Poll Constants]]: `CLOCK_*`, `TIMER_ABSTIME`, `POLL*`, `FD_SETSIZE`, `EPOLL*`
 
 ## Externs
 None. `syscalls.inc` never calls a library.

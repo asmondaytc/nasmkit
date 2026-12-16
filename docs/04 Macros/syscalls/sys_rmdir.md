@@ -65,8 +65,8 @@ rmdir after emptying it: 0
 ```
 
 ## Notes
-- To delete a tree, remove its files with [[sys_unlink]] and its subdirectories with `sys_rmdir`, deepest first. Listing a directory needs `getdents64` (number 217) through [[sys]].
-- `unlinkat` (`SYS_unlinkat`, 263) with flag `AT_REMOVEDIR` (0x200) does the same relative to a directory descriptor: `sys SYS_unlinkat, AT_FDCWD, path, 0x200`.
+- To delete a tree, remove its files with [[sys_unlink]] and its subdirectories with `sys_rmdir`, deepest first. List a directory with [[sys_getdents64]].
+- [[sys_unlinkat]] with the flag `AT_REMOVEDIR` does the same relative to a directory descriptor: `sys_unlinkat AT_FDCWD, path, AT_REMOVEDIR`.
 
 ## Under the hood
 ```nasm

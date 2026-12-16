@@ -4,7 +4,7 @@ source: include/syscalls.inc, include/file.inc
 ---
 # File and IO Constants
 
-Standard descriptors, `open` flags, `lseek` origins, `fcntl` commands, `struct stat` offsets ([[syscalls.inc]]) and the line-reader buffer size ([[file.inc]]).
+Standard descriptors, `open` flags, `*at` flags, access modes, `lseek` origins, `fcntl` commands, `struct stat` offsets, `struct iovec`, `getrandom` flags ([[syscalls.inc]]) and the line-reader buffer size ([[file.inc]]).
 
 ## Standard file descriptors
 | Name | Value | Meaning |
@@ -36,6 +36,24 @@ The `MODE` argument (permissions of a new file) is octal: NASM writes it as `064
     sys_open path, O_WRONLY | O_CREAT | O_TRUNC, 0644o
     or_die "create"
 ```
+
+## *at flags
+For the calls that take a directory descriptor.
+
+| Name | Value | Meaning |
+|---|---|---|
+| `AT_SYMLINK_NOFOLLOW` | 0x100 | [[sys_fstatat]]: describe a symbolic link itself, not its target |
+| `AT_REMOVEDIR` | 0x200 | [[sys_unlinkat]]: remove an empty directory instead of a file |
+
+## Access modes
+For [[sys_access]] and [[sys_faccessat]]. `F_OK` alone, or an OR of the others.
+
+| Name | Value | Meaning |
+|---|---|---|
+| `F_OK` | 0 | the path exists |
+| `X_OK` | 1 | may execute (a directory: may search) |
+| `W_OK` | 2 | may write |
+| `R_OK` | 4 | may read |
 
 ## lseek origins
 For [[sys_lseek]].
@@ -99,6 +117,27 @@ section .text
 ```
 
 Do not confuse these field offsets with the `st_*` names in C: here `st_size` is the number 48, not a field access.
+
+## struct iovec
+[[sys_readv]] and [[sys_writev]] take an array of these.
+
+| Name | Value | Meaning |
+|---|---|---|
+| `IOVEC_SIZE` | 16 | `sizeof(struct iovec)`: `iov_base` (qword) at 0, `iov_len` (qword) at 8 |
+
+```nasm
+section .data
+iov:    dq hello, 7                 ; entry 0: address, length
+        dq name, 5                  ; entry 1 at iov + IOVEC_SIZE
+```
+
+## getrandom flags
+For [[sys_getrandom]].
+
+| Name | Value | Meaning |
+|---|---|---|
+| `GRND_NONBLOCK` | 1 | return `-EAGAIN` instead of waiting if the generator is not seeded yet (early boot only) |
+| `GRND_RANDOM` | 2 | use the old blocking pool; no longer useful |
 
 ## Line reader
 | Name | Value | Meaning |

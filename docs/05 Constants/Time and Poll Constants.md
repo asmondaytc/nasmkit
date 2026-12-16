@@ -4,13 +4,14 @@ source: include/syscalls.inc
 ---
 # Time and Poll Constants
 
-Clock IDs for [[sys_clock_gettime]], event bits for [[sys_poll]] (defined in [[syscalls.inc]]), and the layouts of the structures these calls use.
+Clock IDs for [[sys_clock_gettime]] and [[sys_clock_nanosleep]], event bits for [[sys_poll]], the `select` set size, the epoll constants (defined in [[syscalls.inc]]), and the layouts of the structures these calls use.
 
 ## Clocks
 | Name | Value | Meaning |
 |---|---|---|
 | `CLOCK_REALTIME` | 0 | wall-clock time, seconds since 1970-01-01 UTC; jumps when the system time is set |
 | `CLOCK_MONOTONIC` | 1 | time since an arbitrary start (boot); never jumps: use it to measure durations |
+| `TIMER_ABSTIME` | 1 | flag for [[sys_clock_nanosleep]]: the time is a deadline on the clock, not a duration |
 
 ## Poll events
 | Name | Value | Meaning |
@@ -19,6 +20,25 @@ Clock IDs for [[sys_clock_gettime]], event bits for [[sys_poll]] (defined in [[s
 | `POLLOUT` | 0x0004 | writing will not block |
 
 [[sys_poll]] may also report, in `revents` only: `POLLERR` (0x0008, error), `POLLHUP` (0x0010, hang-up: the other end closed), `POLLNVAL` (0x0020, descriptor not open). These three have no names in `syscalls.inc`.
+
+## select
+| Name | Value | Meaning |
+|---|---|---|
+| `FD_SETSIZE` | 1024 | bits in an `fd_set` for [[sys_select]]: reserve `FD_SETSIZE / 8` (128) bytes |
+
+## epoll
+| Name | Value | Meaning |
+|---|---|---|
+| `EPOLL_CLOEXEC` | 0x80000 | [[sys_epoll_create1]] flag: close on [[sys_execve]] |
+| `EPOLL_CTL_ADD` | 1 | [[sys_epoll_ctl]]: start watching a descriptor |
+| `EPOLL_CTL_DEL` | 2 | stop watching it |
+| `EPOLL_CTL_MOD` | 3 | change its events or data |
+| `EPOLLIN` | 0x0001 | data to read (same value as `POLLIN`) |
+| `EPOLLOUT` | 0x0004 | writing will not block |
+| `EPOLLERR` | 0x0008 | error; always reported |
+| `EPOLLHUP` | 0x0010 | hang-up; always reported |
+| `EPOLLET` | 0x80000000 | edge-triggered: report only new readiness. Too large for a macro's immediate argument; store it with `mov dword` or `dd` |
+| `EPOLL_EVENT_SIZE` | 12 | `sizeof(struct epoll_event)`: packed, `events` (dword) at 0, `data` (qword) at 4 |
 
 ## Structures
 **struct timespec**, 16 bytes ([[sys_nanosleep]], [[sys_clock_gettime]]):
@@ -91,4 +111,5 @@ The number varies by a millisecond or so from run to run.
 ## See also
 - [[Recipe - Measure Time and Sleep]]
 - [[sys_poll]], [[sys_nanosleep]], [[sys_clock_gettime]], [[sys_gettimeofday]]
+- [[sys_clock_nanosleep]], [[sys_select]], [[sys_epoll_create1]], [[sys_epoll_ctl]], [[sys_epoll_wait]]
 - [[Example - echo_server]]

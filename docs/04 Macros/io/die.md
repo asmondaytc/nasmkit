@@ -51,6 +51,7 @@ open /etc/shadow: Permission denied (errno 13)
 Run as an ordinary user. The exit status is 1.
 
 ## Notes
+- In a full-screen program ([[term_raw]] or [[curses_start]]) the terminal is given back *before* the message is printed, so the message stays visible on the normal screen.
 - `die` does not check `rax`. Use it at a place you only reach on error, or use [[or_die]], which checks for you.
 - If `rax` is not `-errno` the message is wrong: with `rax` = 0 it prints `Unknown error (errno 0)`.
 - **Known texts.** 62 errno values have a text, the same wording as glibc's `strerror`: every one in [[Errno Values]], which covers what file, process, memory, terminal and network calls normally return. Any other prints `Unknown error`, and the number still tells you which: `Unknown error (errno 61)` is ENODATA. Look numbers up with `errno 61` (from `moreutils`).

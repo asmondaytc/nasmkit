@@ -49,7 +49,7 @@ With seed 1 these exact values come out on every machine: the test suite checks 
 ## Notes
 - If nothing was seeded yet, the first call seeds from the operating system (see [[rand_seed]]).
 - For a number in a range use [[rand_range]], not `rand` followed by `div`: `rand % 6` is slightly biased (the remainders that fit an extra time into 2⁶⁴ come up more often), and [[rand_range]] is also faster.
-- **Not for secrets.** The output of xoshiro256\*\* can be predicted from earlier outputs. For keys, passwords or tokens read bytes from the `getrandom` system call directly ([[sys]] `318, buf, len, 0`).
+- **Not for secrets.** The output of xoshiro256\*\* can be predicted from earlier outputs. For keys, passwords or tokens read bytes from the kernel with [[sys_getrandom]] `buf, len, 0`.
 - Not thread-safe: there is one generator per program.
 
 ## Under the hood

@@ -4,7 +4,7 @@ source: include/syscalls.inc
 ---
 # Process and Signal Constants
 
-Signal numbers for [[sys_kill]] and the `WNOHANG` option for [[sys_wait4]] (defined in [[syscalls.inc]]).
+Signal numbers for [[sys_kill]], the options of [[sys_wait4]] and [[sys_waitid]], and the `siginfo_t` offsets that `waitid` fills in (defined in [[syscalls.inc]]).
 
 ## Signals
 | Name | Value | Default action | Typical use |
@@ -24,6 +24,35 @@ Signal numbers for [[sys_kill]] and the `WNOHANG` option for [[sys_wait4]] (defi
 | Name | Value | Meaning |
 |---|---|---|
 | `WNOHANG` | 1 | [[sys_wait4]] returns 0 at once if no child has changed state, instead of waiting |
+| `WSTOPPED` | 2 | [[sys_waitid]]: report children stopped by a signal |
+| `WEXITED` | 4 | [[sys_waitid]]: report children that ended (exited or killed) |
+| `WNOWAIT` | 0x01000000 | [[sys_waitid]]: report, but leave the child waitable |
+
+## waitid ID types
+| Name | Value | Meaning |
+|---|---|---|
+| `P_ALL` | 0 | any child; the `ID` argument is ignored |
+| `P_PID` | 1 | the child whose PID is `ID` |
+| `P_PGID` | 2 | any child in process group `ID` |
+
+## siginfo_t after waitid
+[[sys_waitid]] fills a `SIGINFO_SIZE` (128) byte `siginfo_t`. The field names are byte offsets; every field is 32 bits.
+
+| Name | Value | Meaning |
+|---|---|---|
+| `SIGINFO_SIZE` | 128 | bytes to reserve |
+| `si_signo` | 0 | signal number: `SIGCHLD` |
+| `si_code` | 8 | `CLD_EXITED`, `CLD_KILLED` or `CLD_DUMPED` |
+| `si_pid` | 16 | the child's PID |
+| `si_status` | 24 | exit code (`CLD_EXITED`) or signal number |
+| `CLD_EXITED` | 1 | `si_code`: the child called exit |
+| `CLD_KILLED` | 2 | `si_code`: the child was killed by a signal |
+| `CLD_DUMPED` | 3 | `si_code`: killed, and a core dump was written |
+
+```nasm
+    sys_waitid P_PID, rbx, info, WEXITED
+    mov eax, [info + si_status]     ; the exit code, no decoding needed
+```
 
 ## Decoding the wait status
 [[sys_wait4]] and [[sys_wait]] store a 32-bit status word:
@@ -71,6 +100,6 @@ child killed by signal 15
 ```
 
 ## See also
-- [[sys_fork]], [[sys_execve]], [[sys_wait4]], [[sys_kill]]
+- [[sys_fork]], [[sys_execve]], [[sys_wait4]], [[sys_waitid]], [[sys_kill]]
 - [[Recipe - Run Another Program]]
 - [[Errno Values]]: `ECHILD`, `EINTR`

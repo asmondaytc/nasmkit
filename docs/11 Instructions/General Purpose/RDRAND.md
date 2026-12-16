@@ -72,11 +72,11 @@ A random number in `0 … n−1` without modulo bias is more work than `div`; fo
 - **Check CF every time.** A failed `rdrand` writes 0: code without the check silently gets zeros.
 - **`rdseed` fails much more often** under load (it can be drained faster than the entropy source refills). Loop with `pause` and no fixed limit, or fall back.
 - **Trust.** Some systems mix `rdrand` into other sources rather than using it alone (the Linux kernel does). Some AMD processors have returned a constant all-ones value with CF = 1 (older families after suspend/resume; early Ryzen 3000 firmware in 2019) until fixed by firmware or microcode; checking for an all-ones value is a cheap sanity test.
-- For keys and secrets in user programs the usual source is the `getrandom` system call (number 318), which you can make with [[sys]]. `rdrand` needs no system call but is not fast: measured on this Ryzen, about 670 TSC ticks per 64-bit value, comparable to the 930-tick `getpid` call in [[RDTSC]]. Use it for seeds and keys, not for bulk random data.
+- For keys and secrets in user programs the usual source is the `getrandom` system call (number 318), which nasmkit wraps as [[sys_getrandom]]. `rdrand` needs no system call but is not fast: measured on this Ryzen, about 670 TSC ticks per 64-bit value, comparable to the 930-tick `getpid` call in [[RDTSC]]. Use it for seeds and keys, not for bulk random data.
 - Inside a VM, the hypervisor can hide the feature bit.
 
 ## See also
 - [[CPU Feature Detection]]
 - [[DIV]]: range reduction
-- [[sys]]: `getrandom`
+- [[sys_getrandom]]: random bytes from the kernel
 - [[RDTSC]]

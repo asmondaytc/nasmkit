@@ -3,7 +3,7 @@ tags: [course, moc]
 ---
 # Course Overview
 
-**Learn x86-64 assembly with nasmkit**: twelve lessons from the first system call to a small game. Each lesson explains a few ideas with real programs, then gives exercises; every example and every solution is a program in `course/` that `make test` builds and checks, so nothing here is untested.
+**Learn x86-64 assembly with nasmkit**: thirteen lessons from the first system call to a small game. Each lesson explains a few ideas with real programs, then gives exercises; every example and every solution is a program in `course/` that `make test` builds and checks, so nothing here is untested.
 
 The lessons build on each other. Early lessons work close to the machine on purpose (raw registers, `syscall`, hand-written loops) and then show the nasmkit macro that does the same job, so you know what the macros expand to before you rely on them.
 
@@ -23,6 +23,7 @@ The lessons build on each other. Early lessons work close to the machine on purp
 | 10 | [[Lesson 10 - The Terminal]] | raw mode, keys, cursor and colours, redrawing a screen | Conway's Game of Life in the terminal |
 | 11 | [[Lesson 11 - Calling C and Floating Point]] | `ccall`/`ccallf`, libc and libm, `xmm` registers, double comparisons | a table of square roots and sines, a quadratic solver |
 | 12 | [[Lesson 12 - A Game with SDL2]] | a window, the frame loop, fixed time steps, input, `game.inc` text and sound | a complete "catch the falling blocks" game |
+| 13 | [[Lesson 13 - Full-screen Programs with ncurses]] | `ncurses.inc`: drawing anywhere, keys, menus, colors, scrolling lists; testing screens with tmux | a menu, a counter, a progress bar, a scrolling list |
 
 ## How each lesson is laid out
 

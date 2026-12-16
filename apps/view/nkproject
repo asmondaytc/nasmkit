@@ -1,0 +1,3 @@
+name = view
+sources = src/*.asm
+include = include

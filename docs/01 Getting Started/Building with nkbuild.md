@@ -12,6 +12,7 @@ nkbuild FILE.asm              # build FILE.asm -> <dir of FILE>/build/FILE
 nkbuild PROJECT-DIR           # build a multi-file project -> PROJECT-DIR/build/NAME
 nkbuild -f FILE.asm           # rebuild even if up to date (also --force)
 nkbuild --single FILE.asm     # build FILE alone even if it is inside a project
+nkbuild --static FILE.asm     # link the libraries in: runs on other machines as is
 nkbuild --out-path FILE.asm   # print the output path and exit; builds nothing
 ```
 
@@ -25,13 +26,13 @@ Options go **before** the file name. `nkbuild first.asm -f` is a usage error.
 |---|---|
 | 0 | built, or already up to date |
 | 1 | `nasm`, `ld` or `gcc` failed (their messages are printed) |
-| 2 | bad usage: unknown option, no file, the file does not exist, a directory without `nkproject`, or a project whose `sources` match nothing |
+| 2 | bad usage: unknown option, no file, the file does not exist, a directory without `nkproject`, a project whose `sources` match nothing, or `--static` for a GTK or SDL2 program |
 
 ```text
 $ nkbuild --bogus x.asm
 nkbuild: unknown option --bogus
 $ nkbuild
-usage: nkbuild [-f] [--single] [--out-path] FILE.asm|PROJECT-DIR
+usage: nkbuild [-f] [--single] [--static] [--out-path] FILE.asm|PROJECT-DIR
 $ nkbuild /tmp
 nkbuild: /tmp is a directory without an nkproject file
 $ nkbuild nope.asm
@@ -94,7 +95,7 @@ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I <nasmkit>/include/ -I <sou
 
 ## Linking rules
 
-`nkbuild` decides how to link by searching the source file for a few patterns. Only the `.asm` file you pass is searched, not the files it includes.
+`nkbuild` decides how to link by searching the source files for a few patterns, and, for the layers, also the list of every file each source included (from NASM's dependency file), so a layer included through your own `.inc` file counts too.
 
 | The source contains | Linker | Libraries added |
 |---|---|---|
@@ -102,7 +103,7 @@ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I <nasmkit>/include/ -I <sou
 | `global main` (also `global foo, main`) | `gcc -no-pie` | `libnasmkit.a` + libc + C start-up code |
 | `%include "ncurses.inc"` | `gcc -no-pie` | + `pkg-config --libs ncursesw` |
 | `%include "gtk.inc"` | `gcc -no-pie` | + `pkg-config --libs gtk+-3.0` |
-| `%include "sdl2.inc"` | `gcc -no-pie` | + `pkg-config --libs sdl2` |
+| `%include "sdl2.inc"` or `"game.inc"` | `gcc -no-pie` | + `pkg-config --libs sdl2` |
 | a line `; nk-libs: FLAGS` | either | + `FLAGS`, at the end of the link line |
 
 Details:
@@ -173,7 +174,7 @@ Leave out the `; nk-libs: -lm` line and the link fails with `undefined reference
 
 ### Including a layer from your own include file
 
-Because only the `.asm` file is searched, this does **not** add the ncurses libraries:
+A layer can come in through your own include file, at any depth:
 
 ```nasm
 ; myui.inc
@@ -181,14 +182,35 @@ Because only the `.asm` file is searched, this does **not** add the ncurses libr
 ```
 ```nasm
 ; ui.asm
-%include "myui.inc"             ; nkbuild does not look inside myui.inc
+%include "myui.inc"
 ```
+
+nkbuild still links the ncurses libraries: after assembling, it reads the dependency file NASM wrote for each source (`build/ui.d`, the list of every file the source included, directly or not) and adds the libraries of every layer named there. [[Application - view]] is built this way.
+
+## Static linking: programs to give away
+
+Which machines can run what you built:
+
+| Program | Normal build | With `--static` |
+|---|---|---|
+| `_start` (no libc) | **static already**: it needs nothing but a Linux kernel (`file` says "statically linked"); about 20 KB | the same |
+| `main` (libc), `ncurses.inc` | dynamic: needs the same or a newer glibc (and ncurses) on the other machine; any recent Linux distribution has them | everything linked in; runs on any x86-64 Linux; about 1 MB (ncurses still reads the terminal description from `/usr/share/terminfo` at run time, as every terminal program does) |
+| `gtk.inc`, `sdl2.inc`, `game.inc` | dynamic: the other machine needs the library installed (Debian: `apt install libgtk-3-0` / `libsdl2-2.0-0`) | refused (exit 2): these libraries load drivers, themes and fonts at run time, so they cannot be linked in |
 
 ```text
-/home/you/asm/indirect/ui.asm:5:(.text+0x18): undefined reference to `initscr'
+$ nkbuild --static cprog.asm
++ nasm ...
++ gcc -no-pie -static -g -o /home/you/asm/build/cprog /home/you/asm/build/cprog.o /home/you/development/nasmkit/build/libnasmkit.a
+built: /home/you/asm/build/cprog
+$ file build/cprog
+build/cprog: ELF 64-bit LSB executable, x86-64, ..., statically linked, ...
+$ nkbuild --static sdl_demo.asm
+nkbuild: --static: sdl2 programs cannot be linked statically: the library loads
+  its video/audio drivers and themes at run time. Give people the normal build;
+  they need the library installed (Debian: apt install libsdl2-2.0-0 / libgtk-3-0).
 ```
 
-Either `%include "ncurses.inc"` in the `.asm` file too (the include guard makes the second include harmless), or add `; nk-libs: -lncursesw` to it.
+In a project write `static = yes` in `nkproject` instead of passing the flag. Building again without `--static` relinks the program dynamically (nkbuild remembers how each program was linked, in `build/.NAME.link`). Debug information stays in either case; `strip build/prog` makes the file smaller for giving away (but crash reports then show addresses instead of source lines).
 
 ## Incremental builds
 

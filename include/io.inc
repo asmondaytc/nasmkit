@@ -33,6 +33,7 @@
 
 extern nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex, nk_fput_cstr
 extern nk_parse_udec, nk_errno_str, nk_die_errno, nk_exit, nk_exit_hook
+extern nk_leave_screen
 
 %macro print_udec 1.nolist
   __nk_load_c STDOUT, %1
@@ -82,6 +83,7 @@ extern nk_parse_udec, nk_errno_str, nk_die_errno, nk_exit, nk_exit_hook
 %macro die 1+.nolist
   neg rax
   push rax
+  call nk_leave_screen                    ; a full-screen program's terminal
   eprint_lit %1, ": "
   pop rdi
   call nk_die_errno
@@ -99,6 +101,7 @@ extern nk_parse_udec, nk_errno_str, nk_die_errno, nk_exit, nk_exit_hook
   eprint_cstr rax
 %endmacro
 %macro fail 1+.nolist
+  call nk_leave_screen                    ; so the message stays visible
   eprint_lit %1, 10
   mov edi, 1
   call nk_exit

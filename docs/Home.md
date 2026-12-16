@@ -16,7 +16,7 @@ You write plain assembly. The macros remove boilerplate; they never hide what th
 
 ## Learn assembly: the course
 
-New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the first system call to a small game in twelve lessons, each with exercises whose solutions are tested programs in `course/`.
+New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the first system call to a small game and full-screen terminal programs in thirteen lessons, each with exercises whose solutions are tested programs in `course/`.
 
 ## Start here
 
@@ -128,6 +128,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 | [[Application - notes]] | a GTK text editor: buttons, shortcuts, file dialogs, unsaved-changes prompt (2 files) |
 | [[Application - snake]] | an SDL2 game: fixed-step loop, turn queue, doubles, random food, test modes that check rules and picture (3 files) |
 | [[Application - breakout]] | an SDL2 game with double-precision ball physics, a pixel font for the score, and a mode that checks the physics after every step (3 files) |
+| [[Application - view]] | a file viewer with search and highlighted matches: the ncurses.inc model program (3 files) |
 
 ## How do I…
 

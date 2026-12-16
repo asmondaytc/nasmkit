@@ -77,6 +77,7 @@ Changing one source reassembles that one file; changing a header reassembles eve
 | `include` | extra `%include` directories, space-separated | `include`, if it exists |
 | `libs` | extra linker flags (`-lm`) | none |
 | `pkgs` | extra `pkg-config` packages | none |
+| `static` | `yes`: link the libraries into the program, as `nkbuild --static` ([[Building with nkbuild#Static linking: programs to give away]]) | no |
 
 The template's file:
 

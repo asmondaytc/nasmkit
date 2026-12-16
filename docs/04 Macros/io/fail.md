@@ -51,7 +51,7 @@ got arguments
 ## Notes
 - `rax` is ignored. If a system call failed, [[die]] or [[or_die]] give a better message, with the error text.
 - The message is fixed at assembly time. For a message with a value in it, print the parts ([[eprint_lit]], [[eprint_udec]], [[eprint_cstr]]) and then `quit 1`.
-- Like [[die]], it does not flush C stdio buffers in a libc program. It **does** restore a [[term_raw]] terminal (mode, colors, cursor, alternate screen) before exiting.
+- Like [[die]], it does not flush C stdio buffers in a libc program. It **does** give the terminal back first, in a full-screen program ([[term_raw]] or [[curses_start]]): mode, colors, cursor, alternate screen. That happens *before* the message is printed, so the message lands on the normal screen and stays visible.
 - For a different exit status (2 is common for usage errors), write `eprint_lit "...", 10` and `quit 2`.
 
 ## Under the hood

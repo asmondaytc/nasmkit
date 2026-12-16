@@ -19,7 +19,7 @@ mem_free PTR
 ## Result
 - The block can be handed out again by a later [[mem_alloc]]. `PTR` = 0 does nothing.
 - If `PTR` was **already freed**, or is **not a block from mem_alloc**, a message goes to stderr and the program is stopped with `SIGABRT` (exit status 134).
-- A big block (over 2048 bytes) gets its own pages, which go back to the system when it is freed. Freeing it again is still caught ("not a live block"), **unless a later `mem_alloc` has been given the same pages**: then the second free releases the new block, and nothing can tell the two apart. Set a pointer to 0 after freeing it (`mem_free 0` is allowed), so a second free does nothing.
+- A big block (over 2048 bytes) gets its own pages. When it is freed its memory goes back to the system at once, but its addresses stay reserved, with no access allowed, for the next 4096 big-block frees (a *quarantine*). So a second free is reported as a double free even if other blocks were allocated in between, and any read or write through the stale pointer crashes immediately with SIGSEGV instead of corrupting another block. Only a pointer freed more than 4096 big frees ago can go unnoticed; set pointers to 0 after freeing (`mem_free 0` is allowed).
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

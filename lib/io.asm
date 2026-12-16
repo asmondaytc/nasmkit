@@ -99,7 +99,7 @@ nk_exit_hook: dq 0
 section .text
 global nk_utoa, nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex
 global nk_fput_cstr, nk_parse_udec, nk_errno_str, nk_die_errno
-global nk_exit, nk_exit_hook
+global nk_exit, nk_exit_hook, nk_leave_screen
 
 ; -----------------------------------------------------------------------------
 ; nk_utoa - write unsigned decimal of rax at [rdi]   (internal convention)
@@ -318,3 +318,22 @@ nk_exit:
     mov rdi, rbx
     mov eax, SYS_exit_group
     syscall
+
+; -----------------------------------------------------------------------------
+; nk_leave_screen() - run nk_exit_hook now (a full-screen program gives the
+;   terminal back), and clear it so it does not run twice. die and fail call
+;   this before printing, so their message lands on the normal screen and
+;   stays visible. Any stack alignment; clobbers caller-saved registers.
+; -----------------------------------------------------------------------------
+nk_leave_screen:
+    mov rax, [nk_exit_hook]
+    test rax, rax
+    jz .none
+    mov qword [nk_exit_hook], 0
+    push rbp
+    mov rbp, rsp
+    and rsp, -16
+    call rax
+    leave
+.none:
+    ret

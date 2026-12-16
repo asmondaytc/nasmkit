@@ -32,13 +32,13 @@ Give exactly as many arguments as the call takes. Arguments you leave out are no
 - **Preserves:** everything else
 
 ## Example
-`getppid` (110) and `uname` (63) have no named macro, so define their numbers and call them with `sys`:
+`getpgrp` (111) and `uname` (63) have no named macro, so define their numbers and call them with `sys`:
 
 ```nasm
 %include "io.inc"
 
-%define SYS_getppid 110         ; not in syscalls.inc: look it up and define it
-%define SYS_uname    63
+%define SYS_getpgrp  111         ; not in syscalls.inc: look it up and define it
+%define SYS_uname     63
 
 section .bss
 uts: resb 6*65                  ; struct utsname: six 65-byte strings
@@ -46,9 +46,9 @@ uts: resb 6*65                  ; struct utsname: six 65-byte strings
 section .text
 global _start
 _start:
-    sys SYS_getppid             ; no arguments
+    sys SYS_getpgrp             ; no arguments
     mov rbx, rax
-    print_lit "parent pid: "
+    print_lit "process group: "
     print_udec rbx
     print_nl
 
@@ -62,13 +62,13 @@ _start:
     sys_exit 0
 ```
 ```text
-parent pid: 821983
+process group: 1220273
 kernel: Linux 7.3.6+deb14-amd64
 ```
 
 ## Notes
-- **Finding a number:** `grep -w __NR_getppid /usr/include/x86_64-linux-gnu/asm/unistd_64.h`, or `ausyscall getppid` if the `auditd` tools are installed. The x86-64 numbers differ from 32-bit x86: do not use a table for `int 0x80`.
-- **Name it:** write `%define SYS_getppid 110` once and use the name. `syscalls.inc` already defines the `SYS_*` numbers listed in [[Syscall Numbers]], including some without a macro (`SYS_exit`, `SYS_exit_group`, `SYS_unlinkat`).
+- **Finding a number:** `grep -w __NR_getpgrp /usr/include/x86_64-linux-gnu/asm/unistd_64.h`, or `ausyscall getpgrp` if the `auditd` tools are installed. The x86-64 numbers differ from 32-bit x86: do not use a table for `int 0x80`.
+- **Name it:** write `%define SYS_getpgrp 111` once and use the name. `syscalls.inc` already defines the `SYS_*` numbers listed in [[Syscall Numbers]], and each of those has a macro, some under another name: `SYS_exit_group` is [[sys_exit]], `SYS_exit` is [[sys_exit_thread]], `SYS_newfstatat` is [[sys_fstatat]].
 - **Argument order** is the C prototype order. The fourth argument goes in r10, not rcx (the C calling convention uses rcx, the kernel uses r10). `sys` handles that; it matters only if you write `syscall` by hand. See [[Linux System Calls]].
 - **Immediates are 32-bit signed.** A larger constant (a 64-bit offset or a size of 2 GiB or more) must be put in a register first. NASM only warns ("signed dword exceeds bounds") and truncates it.
 - **Memory operands need a size, and only `qword` works:** `sys 3, qword [fd]`. `dword [fd]` fails to assemble, because 64-bit code cannot push 32 bits. A file descriptor stored with `dd` must be loaded first: `mov eax, [fd]` then pass `rax`. A plain `[fd]` assembles as a qword push and reads 8 bytes, including whatever follows the `dd`.

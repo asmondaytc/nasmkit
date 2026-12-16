@@ -206,7 +206,28 @@ kill $srv 2>/dev/null; wait $srv 2>/dev/null
 echo "== terminal"
 out=$( (sleep 0.3; printf 'zq') | script -qfec $B/ansi_demo /dev/null | cat -v)
 [[ "$out" == *'^[[93m122^[[0m'* && "$out" == *Bye.* ]] && ok "ansi raw keys" || bad "ansi raw keys" "${out: -200}"
-( (sleep 0.5; printf '\033[Bq') | TERM=xterm timeout 5 script -qfec $B/curses_demo /dev/null >/dev/null ) && ok "ncurses demo" || bad "ncurses demo"
+if command -v tmux >/dev/null; then
+  K="$TMP/keys"; mkdir -p "$K"
+  printf 'snap\nkeys: Down Down Right\nsnap\nkeys: q\n' > "$K/demo"
+  out=$(tests/tmux_screen.sh "$K/demo" "$B/curses_demo")
+  [[ "$out" == *"nasmkit + ncurses: arrow keys move, q quits"* && "$(sed -n '/^----$/,$p' <<< "$out" | sed -n 9p)" == "           @" && "$out" == *"[exit 0]" ]] \
+    && ok "ncurses demo: draws, moves with the arrow keys, quits" || bad "ncurses demo" "$out"
+  printf 'snap\nkeys: x\n' > "$K/x"
+  out=$(tests/tmux_screen.sh "$K/x" tests/build/curses_test)
+  [[ "$out" == *"  screen 24 x 80"* && "$out" == *"  héllo – text ff   -42|"* && "$out" == *"key was 120"* && "$out" == *"[exit 0]" ]] \
+    && ok "ncurses.inc: curses_start, mvprint (UTF-8, formats), curses_size, curses_key" || bad "ncurses.inc helpers" "$out"
+  printf 'keys: c\n' > "$K/c"
+  out=$(tests/tmux_screen.sh "$K/c" tests/build/curses_test)
+  grep -q '^  at curses_test.asm:[0-9]* in main' <<< "$out" && grep -q '^registers:' <<< "$out" \
+    && ok "ncurses: a crash report is readable (terminal given back first)" || bad "ncurses crash report" "$out"
+  printf 'keys: f\n' > "$K/f"
+  out=$(tests/tmux_screen.sh "$K/f" tests/build/curses_test)
+  grep -q '^stopped by fail$' <<< "$out" && [[ "$out" == *"[exit 1]" ]] \
+    && ok "ncurses: fail gives the terminal back" || bad "ncurses fail" "$out"
+else
+  ( (sleep 0.5; printf '\033[Bq') | TERM=xterm timeout 5 script -qfec $B/curses_demo /dev/null >/dev/null ) && ok "ncurses demo" || bad "ncurses demo"
+  skp "ncurses screen checks" "no tmux"
+fi
 
 echo "== graphics"
 SDL_VIDEODRIVER=dummy timeout 1 $B/sdl_demo >/dev/null 2>&1; rc=$?
@@ -317,7 +338,14 @@ for src in course/*/*.asm; do
   if ! out=$(tools/nkbuild "$src" 2>&1); then
     bad "course: $name builds" "$(echo "$out" | grep -E 'error|fatal' | head -3)"; n_bad=$((n_bad+1)); continue
   fi
-  if [[ -f "$base.expected" ]]; then
+  if [[ -f "$base.keys" && -f "$base.screen" ]]; then
+    # a full-screen program: keys sent through tmux, the screen compared
+    bin="$ROOT/$(dirname "$src")/build/$(basename "$base")"
+    if ! command -v tmux >/dev/null; then n_ok=$((n_ok+1)); continue; fi
+    got=$(cd "$(dirname "$src")" && "$ROOT/tests/tmux_screen.sh" "$ROOT/$base.keys" "$bin")
+    if [[ "$got" == "$(cat "$base.screen")" ]]; then n_ok=$((n_ok+1)); else
+      bad "course: $name screen" "$(diff <(echo "$got") "$base.screen" | head -8)"; n_bad=$((n_bad+1)); fi
+  elif [[ -f "$base.expected" ]]; then
     bin="$ROOT/$(dirname "$src")/build/$(basename "$base")"
     args=(); [[ -f "$base.args" ]] && read -r -a args < "$base.args"
     if [[ -f "$base.stdin" ]]; then got=$( (cd "$(dirname "$src")" && timeout 10 "$bin" "${args[@]}" < "$ROOT/$base.stdin") 2>&1 )
@@ -359,9 +387,56 @@ else
 fi
 
 out=$(tools/nkaddr examples/build/hello hello.asm:15 2>&1); [[ "$out" =~ ^0x[0-9a-f]+\ \ hello.asm:15\ \ _start ]] && ok "nkaddr: source line to address (for edb)" || bad "nkaddr" "$out"
+echo "== view (ncurses app)"
+if command -v tmux >/dev/null; then
+  if out=$(tools/nkbuild apps/view 2>&1); then ok "view builds (ncurses found through its own include file)"; else bad "view builds" "$out"; fi
+  V=apps/view/build/view; VT="$TMP/view.txt"
+  python3 -I -c '
+for i in range(1, 101):
+    print({3: "tab\there", 5: "utf-8: héllo wörld", 57: "line 57 has the needle in it, needle twice"}.get(i, f"line {i}"))' > "$VT"
+  printf 'snap\nkeys: Space\nsnap\ntext: /needle\nkeys: Enter\nattr\nkeys: G\nsnap\nkeys: g l\nsnap\nresize: 60x10\nwait: 0.4\nsnap\nkeys: q\n' > "$K/view"
+  out=$(tests/tmux_screen.sh "$K/view" "$V" "$VT")
+  python3 -I - "$out" <<'PY' && ok "view: pages, search with highlight, end, line numbers, resize, quit" || bad "view session" "$out"
+import sys
+s = sys.argv[1].split("----\n")
+def lines(i): return s[i].rstrip("\n").split("\n")
+first, page2, found, end, nums, small, rest = s
+assert lines(0)[2] == "tab     here" and lines(0)[4] == "utf-8: héllo wörld", "first screen"
+assert lines(0)[23] == " view.txt  lines 1-23 of 100  23%", lines(0)[23]
+assert lines(1)[0] == "line 24" and "lines 24-46 of 100" in lines(1)[23], "page 2"
+assert found.startswith("line 57 has the \x1b[1m\x1b[30m\x1b[43mneedle\x1b[0m in it"), "highlight"
+assert lines(3)[22] == "line 100" and "lines 78-100 of 100  100%" in lines(3)[23], "end"
+assert lines(4)[0] == "     1 line 1" and lines(4)[2] == "     3 tab     here", "numbers"
+assert len(lines(5)) == 10 and "lines 1-9 of 100" in lines(5)[9], "resize"
+assert rest.strip() == "[exit 0]", rest
+PY
+  out=$("$V" /nonexistent 2>&1); [[ $? -eq 1 && "$out" == "view: /nonexistent: No such file or directory" ]] && ok "view: a missing file is reported" || bad "view missing file" "$out"
+  : > "$TMP/empty.txt"; printf 'a\r\nb\r\nlast' > "$TMP/crlf.txt"
+  printf 'keys: G\nsnap\nkeys: q\n' > "$K/end"
+  out=$(tests/tmux_screen.sh "$K/end" "$V" "$TMP/empty.txt")$(tests/tmux_screen.sh "$K/end" "$V" "$TMP/crlf.txt")
+  [[ "$out" == *" empty.txt  (empty)"* && "$out" == *$'a\nb\nlast'* && "$out" == *"lines 1-3 of 3  100%"* ]] \
+    && ok "view: empty file, CRLF line ends, no final newline" || bad "view edge cases" "$out"
+else
+  skp "view" "no tmux"
+fi
+
+echo "== more syscalls"
+diff <(tests/build/syscalls2_test 2>&1) tests/syscalls2_test.expected >/dev/null && ok "syscalls: 30 more macros (epoll, waitid, pread, mprotect, getrandom ...)" || bad "syscalls2" "$(diff <(tests/build/syscalls2_test 2>&1) tests/syscalls2_test.expected | head -5)"
+
+echo "== static linking"
+mkdir -p "$TMP/st" && cp examples/curses_demo.asm "$TMP/st/" && tools/nknew libc "$TMP/st/cprog" >/dev/null
+out=$(tools/nkbuild --static "$TMP/st/cprog.asm" 2>&1) && file "$TMP/st/build/cprog" | grep -q "statically linked" && [[ "$("$TMP/st/build/cprog")" == "Hello from cprog"* ]] \
+  && ok "--static: a libc program has no library dependencies" || bad "--static libc" "$out"
+out=$(tools/nkbuild "$TMP/st/cprog.asm" 2>&1); file "$TMP/st/build/cprog" | grep -q "dynamically linked" && ok "--static: dropping the flag relinks dynamically" || bad "static -> dynamic relink" "$out"
+out=$(tools/nkbuild --static "$TMP/st/curses_demo.asm" 2>&1) && file "$TMP/st/build/curses_demo" | grep -q "statically linked" \
+  && ( (sleep 0.5; printf '\033[Bq') | TERM=xterm timeout 5 script -qfec "$TMP/st/build/curses_demo" /dev/null >/dev/null ) \
+  && ok "--static: an ncurses program links and runs" || bad "--static ncurses" "$out"
+out=$(tools/nkbuild --static examples/sdl_demo.asm 2>&1); rc=$?
+[[ $rc -eq 2 && "$out" == *"cannot be linked statically"* ]] && ok "--static: SDL2 refused with an explanation" || bad "--static sdl2" "rc=$rc $out"
+
 echo "== audit"
 A="$ROOT/tests/audit"
-for f in abi_test heap_stress regress readline_fuzz bad_heap bad_rbp; do
+for f in abi_test heap_stress regress readline_fuzz bad_heap bad_heap2 bad_rbp; do
   out=$(tools/nkbuild -f "$A/$f.asm" 2>&1) || bad "audit: $f builds" "$out"
 done
 out=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$A/build/abi_test" < /dev/null 2>&1 >/dev/null)
@@ -370,7 +445,8 @@ check "heap stress: 200000 random operations, contents verified" "$A/build/heap_
 check "audit regressions (proc names, map churn, sizes, dates, read_line)" bash -c "echo x | '$A/build/regress'"
 python3 -I "$A/readline_model.py" 7 "$TMP/rl" && cmp -s <("$A/build/readline_fuzz" < "$TMP/rl.in") "$TMP/rl.expected" \
   && ok "read_line matches a model on long and odd lines" || bad "read_line model"
-out=$("$A/build/bad_heap" 2>&1); [[ "$out" == *"not a live block"* ]] && ok "freeing a big block twice is reported" || bad "big double free" "$out"
+out=$("$A/build/bad_heap" 2>&1); [[ "$out" == *"block already freed (double free)"* ]] && ok "freeing a big block twice is reported" || bad "big double free" "$out"
+out=$("$A/build/bad_heap2" 2>&1); [[ "$out" == *"double free"* && "$out" != *"reused"* ]] && ok "freeing a big block after its address could be reused is reported" || bad "big double free after reuse" "$out"
 out=$("$A/build/bad_rbp" 2>&1); [[ "$out" == *"at bad_rbp.asm:12"* ]] && ok "crash report survives a garbage rbp" || bad "crash with garbage rbp" "$out"
 out=$(tools/nkbuild tests/should_fail/elseif_after_else.asm 2>&1) && bad ".elseif after .else rejected" "it assembled" || { [[ "$out" == *".elseif after .else"* ]] && ok ".elseif after .else rejected" || bad ".elseif after .else" "$out"; }
 out=$(tools/nkbuild tests/should_fail/big_equ.asm 2>&1) && bad "too-large equ constant rejected" "it assembled" || { [[ "$out" == *"exceeds bounds"* ]] && ok "too-large equ constant rejected" || bad "too-large equ constant" "$out"; }

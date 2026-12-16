@@ -72,6 +72,7 @@ apps/todo/          a full-screen to-do list (3 source files, terminal)
 apps/notes/         a GTK text editor (2 source files)
 apps/snake/         a Snake game with SDL2 (3 source files)
 apps/breakout/      Breakout with double-precision ball physics (3 source files)
+apps/view/          a file viewer with search (ncurses, 3 source files)
 templates/          starting points for new programs (see nknew)
 tests/              make test (fast, ~40 s) and make audit (fuzzing, docs programs)
 tools/nkbuild       build one .asm file

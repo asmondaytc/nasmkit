@@ -1,0 +1,57 @@
+getppid > 0: yes
+sched_yield: 0
+umask round-trip (027o = 0x17): 0x17
+mkdirat: 0
+pwrite at 100: 11
+pread at 106: 5
+world
+size after pwrite: 111
+size after ftruncate 4096: 4096
+writev: 7
+fsync: 0
+pread back: 7
+abcdefg
+fstatat size: 7
+mode 0666o after umask 022 (0644o = 0x1a4): 0x1a4
+chmod: 0
+mode after chmod 0640o (0x1a0): 0x1a0
+faccessat data R_OK|W_OK: 0
+faccessat nope (-ENOENT): -2
+symlink: 0
+readlink length: 4
+data
+link file type: 0xa000
+target file type: 0x8000
+getdents64 entries: 4
+unlinkat link: 0
+unlinkat data: 0
+unlinkat dir AT_REMOVEDIR: 0
+mincore: 0
+page 0 resident: 1
+page 1 resident: 0
+madvise DONTNEED: 0
+byte after DONTNEED: 0
+mprotect: 0
+mprotect misaligned: -22
+mremap kept data: 7
+mremap shrink in place (offset): 0
+mincore unmapped (-ENOMEM): -12
+epoll_ctl ADD: 0
+epoll_wait ready: 1
+events (EPOLLIN=1): 1
+data: 1234
+select ready: 1
+fd still in set: 1
+epoll_wait empty: 0
+epoll_ctl DEL: 0
+waitid: 0
+si_code (CLD_EXITED=1): 1
+si_status: 7
+si_pid matches: 1
+waitid no children (-ECHILD): -10
+child setsid == getpid: 1
+clock_nanosleep 1 ms: 0
+clock_nanosleep past deadline: 0
+getrandom: 16
+getrandom nonblock: 16
+done

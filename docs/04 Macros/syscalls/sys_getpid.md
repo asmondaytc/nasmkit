@@ -45,7 +45,7 @@ my pid is 824696
 ## Notes
 - **Save `rax` before printing text:** [[print_lit]] overwrites it. The example moves it to rbx first.
 - After [[sys_fork]], the child gets a new PID; the parent's PID is unchanged. The fork result already tells the parent the child's PID.
-- The parent's PID comes from `getppid` (number 110), which has no named macro: `sys 110`. See [[sys]].
+- The parent's PID comes from [[sys_getppid]].
 - PIDs are reused after a process ends; do not keep one longer than you track the process.
 
 ## Under the hood
@@ -56,6 +56,7 @@ my pid is 824696
 ```
 
 ## See also
+- [[sys_getppid]]: the parent's PID
 - [[sys_fork]], [[sys_kill]], [[sys_wait4]]
-- [[sys]]: `getppid` and other calls without a macro
+- [[sys]]: calls without a macro
 - [[Example - hello]]

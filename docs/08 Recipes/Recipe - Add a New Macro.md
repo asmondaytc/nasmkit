@@ -6,7 +6,7 @@ tags: [recipe, meta]
 **Goal:** extend nasmkit itself: add a macro for a system call it does not cover yet, or a macro backed by a new routine in `libnasmkit.a`, document it, and keep the tests green.
 
 Two worked examples, both built and tested in a copy of the repository:
-- `sys_getppid`: a syscall macro (parent process ID);
+- `sys_uname`: a syscall macro (kernel name, release and machine);
 - `streq A, B`: a new layer `str.inc` with a library routine `nk_streq` that compares two C strings.
 
 For macros that only one program needs, skip all this: put them in a `.inc` file next to your program. `nkbuild` passes the program's own directory to NASM as an include path, so `%include "mymacros.inc"` finds it.
@@ -14,21 +14,28 @@ For macros that only one program needs, skip all this: put them in a `.inc` file
 ## Part 1: a syscall macro
 
 ### 1. Find the number and prototype
-The x86-64 syscall numbers are in `/usr/include/x86_64-linux-gnu/asm/unistd_64.h`; the arguments are in `man 2 getppid`. `getppid` is number 110 and takes no arguments.
+The x86-64 syscall numbers are in `/usr/include/x86_64-linux-gnu/asm/unistd_64.h`; the arguments are in `man 2 uname`. `uname` is number 63 and takes one argument, a pointer to a `struct utsname` that the kernel fills in:
+
+```sh
+$ grep -w __NR_uname /usr/include/x86_64-linux-gnu/asm/unistd_64.h
+#define __NR_uname 63
+```
+
+The structure is six NUL-terminated strings of 65 bytes each (`sysname`, `nodename`, `release`, `version`, `machine`, `domainname`; see `/usr/include/linux/utsname.h`), 390 bytes in all.
 
 ### 2. Add the number
 In `include/syscalls.inc`, in the `numbers` block, keeping the list in numeric order:
 
 ```nasm
-%define SYS_getppid        110
+%define SYS_uname           63
 ```
 
 ### 3. Add the macro
-In the matching group of `syscalls.inc` (here `process`):
+In the matching group of `syscalls.inc` (here `process`, next to [[sys_getpid]]):
 
 ```nasm
-%macro sys_getppid 0.nolist
-  sys SYS_getppid                             ; rax = parent's pid
+%macro sys_uname 1.nolist
+  sys SYS_uname, %1                           ; struct utsname* (6 x 65 bytes)
 %endmacro
 ```
 
@@ -43,21 +50,21 @@ New constants for the syscall's flags go in the `constants` block, named exactly
 
 ## Part 2: a library routine and a new layer
 
-Routines that do more than one syscall belong in `libnasmkit.a`, behind a thin macro.
+Routines that do more than one syscall belong in `libnasmkit.a`, behind a thin macro. The example is a small string layer, `mystr.inc` (nasmkit's real [[str.inc]] is the full version of the same idea, with [[str_eq]]).
 
-### 1. The include file: `include/str.inc`
+### 1. The include file: `include/mystr.inc`
 
 ```nasm
 ; =============================================================================
-;  str.inc - string comparison                                      (nasmkit)
+;  mystr.inc - string comparison                                    (nasmkit)
 ; =============================================================================
 ;  Runtime in libnasmkit.a. Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11.
 ;
 ;    streq A, B      rax = 1 if the NUL-terminated strings are equal, else 0
 ; =============================================================================
 
-%ifndef NASMKIT_STR_INC
-%define NASMKIT_STR_INC
+%ifndef NASMKIT_MYSTR_INC
+%define NASMKIT_MYSTR_INC
 
 %include "syscalls.inc"
 
@@ -70,25 +77,25 @@ extern nk_streq
   call nk_streq
 %endmacro
 
-%endif ; NASMKIT_STR_INC
+%endif ; NASMKIT_MYSTR_INC
 ```
 
-- The `%ifndef NASMKIT_STR_INC` guard makes double inclusion harmless.
+- The `%ifndef NASMKIT_MYSTR_INC` guard makes double inclusion harmless.
 - `%include "syscalls.inc"` gives the macro access to `__nk_load_c`, the internal helper that loads up to six arguments into the C argument registers `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` through the stack.
 - **The extern guard:** a program needs `extern nk_streq`, but the library file that *defines* `nk_streq` also includes this file (to share constants and structures), and NASM rejects a symbol that is declared `extern` and then defined and made `global` in the same file (without the guard: `error: label 'nk_streq' inconsistently redefined`). The library sets `NASMKIT_BUILDING_LIB` before including; [[file.inc]] uses the same pattern.
 - The header comment documents every macro: name, arguments, result, clobbered registers.
 
-### 2. The routine: `lib/str.asm`
+### 2. The routine: `lib/mystr.asm`
 
 ```nasm
 ; =============================================================================
-;  lib/str.asm - runtime for str.inc                                (nasmkit)
+;  lib/mystr.asm - runtime for mystr.inc                            (nasmkit)
 ; =============================================================================
 ;  System V ABI: args rdi, rsi; result rax; rbx, rbp, r12-r15 preserved.
 ; =============================================================================
 
 %define NASMKIT_BUILDING_LIB
-%include "str.inc"
+%include "mystr.inc"
 
 section .text
 global nk_streq
@@ -120,11 +127,8 @@ Conventions for library routines ([[libnasmkit Routines]]):
 The `Makefile` assembles every `lib/*.asm` into `build/libnasmkit.a`, so the new file needs no build changes:
 
 ```text
-$ make lib && ar t build/libnasmkit.a
-file.o
-io.o
-str.o
-term.o
+$ make lib && ar t build/libnasmkit.a | tr '\n' ' '
+args.o crash.o curses.o debug.o file.o fmt.o font5x7.o game.o heap.o io.o map.o mystr.o random.o str.o term.o time.o vec.o
 ```
 
 `nkbuild` always links the library; the linker pulls in only the object files a program uses.
@@ -135,14 +139,17 @@ term.o
 ```nasm
 ; streq_demo.asm - try the new macros
 %include "io.inc"
-%include "str.inc"
+%include "mystr.inc"
 
 section .text
 global _start
 _start:
-    sys_getppid
-    print_lit "parent pid: "
-    print_udec rax
+    sys_uname uts
+    or_die "uname"
+    print_lit "running on "
+    print_cstr uts + 2*65               ; release, offset 130
+    print_lit " "
+    print_cstr uts + 4*65               ; machine, offset 260
     print_nl
 
     mov rbx, [rsp + 16]                 ; argv[1] (or 0)
@@ -161,32 +168,35 @@ _start:
 
 section .rodata
 password: db "swordfish", 0
+
+section .bss
+uts: resb 6*65                          ; struct utsname: six 65-byte strings
 ```
 ```text
 $ tools/nkbuild t/streq_demo.asm
 $ t/build/streq_demo swordfish
-parent pid: 12
+running on 7.3.6+deb14-amd64 x86_64
 match
 $ t/build/streq_demo sword; echo "exit=$?"
-parent pid: 12
+running on 7.3.6+deb14-amd64 x86_64
 no match
 exit=1
 ```
 
-(The parent pid is whatever process started the program.)
+(The first line shows the running kernel's release and machine, so it differs between systems.)
 
 ## Part 3: document and test
 
 ### 1. `tools/doccheck` notices the new macros
 ```text
 $ tools/doccheck
-doccheck: macro 'streq' (str.inc) has no note in docs/04 Macros/
-doccheck: macro 'sys_getppid' (syscalls.inc) has no note in docs/04 Macros/
+doccheck: macro 'streq' (mystr.inc) has no note in docs/04 Macros/
+doccheck: macro 'sys_uname' (syscalls.inc) has no note in docs/04 Macros/
 ```
 Every `%macro` in `include/*.inc` whose name does not start with `__` must have a note. Internal helpers get the `__nk_` prefix so they are exempt.
 
 ### 2. Write the notes
-One note per macro, named exactly like the macro, in `docs/04 Macros/<layer>/`: `docs/04 Macros/syscalls/sys_getppid.md` and a new folder `docs/04 Macros/str/` for `streq.md`. Follow the template in [[Writing the Docs]]; `tools/doccheck` requires the sections `## Syntax`, `## Example` and `## See also`. Model syscall note: [[sys_write]]. A new include file also gets a layer note in `docs/03 Layers/` (`str.inc.md`), an entry in the [[Macro Index]], and the routine goes into [[libnasmkit Routines]] (including its `aliases:` list).
+One note per macro, named exactly like the macro, in `docs/04 Macros/<layer>/`: `docs/04 Macros/syscalls/sys_uname.md` and a new folder `docs/04 Macros/mystr/` for `streq.md`. Follow the template in [[Writing the Docs]]; `tools/doccheck` requires the sections `## Syntax`, `## Example` and `## See also`. Model syscall note: [[sys_write]]. A new include file also gets a layer note in `docs/03 Layers/` (`mystr.inc.md`), an entry in the [[Macro Index]], and the routine goes into [[libnasmkit Routines]] (including its `aliases:` list).
 
 ### 3. Add a test
 Add a test program to `tests/` (a `*_test.asm` with a `.expected` output file) and a check in `tests/run.sh`; [[Running the Tests]] explains the layout.

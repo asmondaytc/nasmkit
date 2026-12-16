@@ -48,7 +48,7 @@ Under gdb the program stops at the bad call; `bt` shows the caller.
 
 - **Check for 0.** [[mem_alloc]] returns 0 when memory runs out. ([[vec.inc]] and [[map.inc]] check for you and stop the program.)
 - **Never mix allocators.** In a libc program `malloc` and `mem_alloc` both work, but a `mem_alloc` block must go to [[mem_free]] and a `malloc` block to `free`.
-- **Use after free.** A freed block can be handed out again at once; its first 8 bytes are overwritten immediately. Clear pointers you free.
+- **Use after free.** A freed small block (up to 2048 bytes) can be handed out again at once; its first 8 bytes are overwritten immediately. A freed big block is quarantined: its addresses stay reserved with no access, so using it crashes at once (SIGSEGV, with a [[crash_report]] pointing at the line) and freeing it again is reported; see [[mem_free]]. Clear pointers you free.
 - **Writing before or after a block** damages a neighbour's header; the damage shows up later, at a [[mem_free]], as "not a block from mem_alloc".
 - **Not thread-safe.** nasmkit programs are single-threaded.
 - **Alignment** is 16 bytes, enough for SSE loads like [[MOVAPS]].

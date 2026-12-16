@@ -23,7 +23,7 @@ cfunc main
     ccall keypad, qword [stdscr], TRUE
 
     ccall has_colors
-    test eax, eax
+    test al, al                     ; a C bool: only al is set
     jz .no_color
     ccall start_color
     ccall init_pair, 1, COLOR_YELLOW, COLOR_BLUE
