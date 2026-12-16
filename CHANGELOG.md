@@ -2,28 +2,40 @@
 
 ## Unreleased
 
-- **seek -E**: regular expressions (grep -E syntax, with `-i`, `-w`, colors), the same output as `grep -rE`; the pattern is compiled once and shared by all threads; lines are found with `regex_find_line` (mem_find to the required text, then a lazy DFA).
-- **Templates**: `cli` (options table, files, error per file, and a test file made with it), `worker` (parallel_for over all cores), `server` (TCP, a thread pool fed by the work queue); `nknew` copies a template's `_test` file along; new projects come with `tests/` and `make test`.
-- **Programs installed as commands**: `make install` and the Debian package also install `seek`, `ff`, `dupes` and `nkview` (apps/view), and the new tools `nk`, `nktest`, `nklint`, `nkerrors`.
+## 0.3.0 - 2026-12-16
+
+### New layers
+- **thread.inc**: threads without libc (`thread_start`, `thread_join`; each thread with a guard page and its own signal stack, so a crash in a thread is still reported), a futex mutex, atomic operations, `cpu_count`, `parallel_for` to spread work over all cores, condition variables (`cond_wait`, `cond_signal`, `cond_broadcast`) and a work queue (`queue_init` ... `queue_pop`, `queue_done`, `queue_close`) that knows when work that feeds itself, like a tree walk, is finished. The heap locks itself once a second thread exists (no cost before); `vec_sort`, `print` and the number printers are safe from several threads.
+- **opts.inc**: command-line options from a table (`opts_begin` ... `opt_flag`, `opt_count`, `opt_number`, `opt_size`, `opt_string`, `opt_list`, `opt_choice`, `opt_call` ... `opts_end`, then `opts_parse`): grouped short options, `-j4`/`--jobs=4`/`--jobs 4`, shortened long names, `--`, options anywhere (or POSIX order, or `find` style), automatic `-h`/`--help` and `--version`, GNU-style messages with the usage line.
 - **regex.inc**: regular expressions without libc (grep -E / Python re syntax on bytes: classes, \d \w \s \b, anchors, multiline, case-insensitive, counts, lazy quantifiers, groups). A Pike VM with leftmost-first matching like Python, so no backtracking: `(a*)*b` on 50 KB takes milliseconds. `regex_find_line` jumps to the required text with `mem_find` and tests lines with a lazy DFA. One compiled regex can be used by many threads at once.
-- **Lite XL**: the status bar shows the syntax of the macro on the caret's line (`str_eq A, B`); nklint's warnings are underlined like the others.
-- **Clearer build errors**: nkbuild explains mistakes with macros: "`sys_write` takes 3 arguments, not 2:  sys_write FD, BUF, COUNT", "did you mean `print_udec`?", "is %include "syscalls.inc" missing?", "use == to compare" in `.if`. A wrong number of macro arguments is now an error (NASM only warned, and a macro without arguments silently became a label).
+- **test.inc**: unit tests for your own programs: `testcase "name"` ... `endtest`, checks `expect_eq/ne/lt/le/gt/ge/ult/ule/true/false/str/mem` that keep every register and print the line and both values when they fail; every test in its own process (a crash or an endless loop fails only that test).
 - **buf.inc**: a growable byte buffer (string builder): `buf_str`, `buf_add`, `buf_byte`, numbers, `buf_print` (print's formatter writing straight into the buffer, never cut), `buf_write`/`buf_flush` (short writes and signals handled), `buf_cstr`, `buf_reserve`/`buf_commit` for direct writes.
 - **ini.inc**: read INI configuration files: `ini_load`/`ini_parse` (bad lines reported with their number), `ini_get`, `ini_get_num`, `ini_get_bool` with defaults, `ini_count`/`ini_at` to walk all keys.
-- **opts.inc**: command-line options from a table (`opts_begin` ... `opt_flag`, `opt_count`, `opt_number`, `opt_size`, `opt_string`, `opt_list`, `opt_choice`, `opt_call` ... `opts_end`, then `opts_parse`): grouped short options, `-j4`/`--jobs=4`/`--jobs 4`, shortened long names, `--`, options anywhere (or POSIX order, or `find` style), automatic `-h`/`--help` and `--version`, GNU-style messages with the usage line. `apps/seek` (now also long options and options after TEXT, like grep) and `apps/ff` use it: 92 and 108 lines shorter.
+- **dir.inc**: `dir_walk_parallel` walks a directory tree on all cores, with the same callback and results as `dir_walk`.
+- **str.inc**: searching memory with SIMD: `mem_find`, `mem_find_nocase`, `mem_chr`, `mem_rchr`, `mem_count`; AVX2 when the CPU has it, else SSE2.
+
+### Tools
 - **nk**: one command for everything: `nk new`, `nk build`, `nk run [-- ARGS]`, `nk watch` (build and run again on every save), `nk test`, `nk debug`, `nk lint`, `nk doc NAME` (the notes in the terminal; `-s WORD` searches).
-- **test.inc**: unit tests for your own programs: `testcase "name"` ... `endtest`, checks `expect_eq/ne/lt/le/gt/ge/ult/ule/true/false/str/mem` that keep every register and print the line and both values when they fail; every test in its own process (a crash or an endless loop fails only that test); `nk test` / `nktest` for single files, folders and projects (new projects come with a test; `make test`).
-- **nklint**: nkbuild now warns where a register is read after a macro, `call` or `syscall` changed it, the most common bug in nasmkit programs, also through `.if` branches and loops; Lite XL underlines the line. It found two real bugs in apps/snake and five lucky reads in tests, lessons and notes (all fixed).
-- **thread.inc**: threads without libc (`thread_start`, `thread_join`; each thread with a guard page and its own signal stack, so a crash in a thread is still reported), a futex mutex, atomic operations, `cpu_count`, and `parallel_for` to spread work over all cores. The heap locks itself once a second thread exists (no cost before); `vec_sort` and the number printers are safe from several threads.
-- **thread.inc, more**: condition variables (`cond_wait`, `cond_signal`, `cond_broadcast`) and a work queue (`queue_init` ... `queue_pop`, `queue_done`, `queue_close`) that knows when work that feeds itself, like a tree walk, is finished.
-- **dir_walk_parallel**: walk a directory tree on all cores, with the same callback and results as `dir_walk`.
-- **Searching memory with SIMD** (str.inc): `mem_find`, `mem_find_nocase`, `mem_chr`, `mem_rchr`, `mem_count`; AVX2 when the CPU has it, else SSE2.
-- **apps/seek**: search files for text on all cores, like `grep -rnF`: faster than ripgrep and 12-28 times faster than GNU grep on a 1 GB source tree; with `-j 1` the same output as grep, byte for byte. `make bench-seek` measures it.
-- **dupes -j N**: hashing and comparing on all cores (default), 2-3.6 times faster on the benchmark data; the folder walk runs on all cores too (40,000 small files: 100 -> 66 ms).
+- **nklint**: nkbuild warns where a register is read after a macro, `call` or `syscall` changed it, the most common bug in nasmkit programs, also through `.if` branches and loops. It found two real bugs in apps/snake and five lucky reads in tests, lessons and notes (all fixed).
+- **Clearer build errors**: nkbuild explains mistakes with macros: "`sys_write` takes 3 arguments, not 2:  sys_write FD, BUF, COUNT", "did you mean `print_udec`?", "is %include "syscalls.inc" missing?", "use == to compare" in `.if`. A wrong number of macro arguments is now an error (NASM only warned, and a macro without arguments silently became a label).
+- **nktest** (`nk test`): builds and runs test files for single files, folders and projects; new projects come with `tests/` and `make test`.
+- **Lite XL**: the status bar shows the syntax of the macro on the caret's line (`str_eq A, B`); nklint's warnings are underlined like the others.
+- **Templates**: `cli` (options table, files, error per file, and a test file made with it), `worker` (parallel_for over all cores), `server` (TCP, a thread pool fed by the work queue); `nknew` copies a template's `_test` file along.
+- **Installed commands**: `make install` and the Debian package also install the programs `seek`, `ff`, `dupes` and `nkview` (apps/view), and the tools `nk`, `nktest`, `nklint`, `nkerrors`.
 - `proc` refuses an argument (and `local` a local) named `byte`, `word`, `dword` or `qword` (it broke every `byte [...]` inside the proc).
-- **A faster heap**: small blocks come from one reserved address area, so `mem_free` checks a pointer with two comparisons instead of a system call: a small `mem_alloc` + `mem_free` pair went from about 600 ns to 21 ns.
-- `dump_regs` uses its own stack buffer (safe from threads).
+
+### Programs
+- **apps/seek**: search files for text on all cores, like `grep -rnF`, or for a regular expression with `-E` (`grep -rnE`): faster than ripgrep and 12-28 times faster than GNU grep on a 1 GB source tree; with `-j 1` the same output as grep, byte for byte. `make bench-seek` measures it.
+- **apps/dupes**: hashing, comparing and the folder walk on all cores (`-j N`): 2-3.7 times faster.
+- **apps/ff** and **apps/seek** read their options with opts.inc (also long names; ~100 lines shorter each).
+
+### Faster
+- **The heap**: small blocks come from one reserved address area, so `mem_free` checks a pointer with two comparisons instead of a system call: a small `mem_alloc` + `mem_free` pair went from about 600 ns to 21 ns.
 - **The benchmark** has an "all cores" section: assembly and C++ with threads, Python with threads and with processes.
+
+### Fixes
+- apps/snake stored a sound's result as the last score and passed `--shot`'s step count in a register a macro had changed (found by nklint).
+- `dump_regs` uses its own stack buffer (safe from threads).
 
 ## 0.2.0 - 2026-12-16
 
