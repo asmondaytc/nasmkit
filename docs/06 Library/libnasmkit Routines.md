@@ -158,10 +158,19 @@ aliases:
   - nk_sha256_file
   - nk_sha256_impl
   - nk_hex_encode
+  - nk_thread_start
+  - nk_thread_join
+  - nk_thread_id
+  - nk_cpu_count
+  - nk_parallel_for
+  - nk_mutex_lock
+  - nk_mutex_trylock
+  - nk_mutex_unlock
+  - nk_threads_active
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
@@ -171,7 +180,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 - **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
 - **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
-- **Not reentrant:** the number printers and `nk_term_*` share static buffers (`nk_vfprint`/`nk_vsprint` and the `str` routines keep everything on the stack and are reentrant). Do not call them from several threads at once or from a signal handler.
+- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `net` and `time` routines keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec` or `Map` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
 
 ## Routines at a glance
 | Routine | Source | Macro | Purpose |
@@ -247,6 +256,11 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_sha256`, `nk_sha256_init`, `nk_sha256_update`, `nk_sha256_final`, `nk_sha256_impl` | `lib/hash.asm` | [[sha256]], [[sha256_init]], [[sha256_update]], [[sha256_final]], [[sha256_impl]] | SHA-256 digests (SHA-NI or plain) |
 | `nk_xxh64_fd`, `nk_xxh64_file`, `nk_sha256_fd`, `nk_sha256_file` | `lib/hash.asm` | [[xxh64_fd]], [[xxh64_file]], [[sha256_fd]], [[sha256_file]] | hash a descriptor / a file in 64 KiB pieces |
 | `nk_hex_encode` | `lib/hash.asm` | [[hex_encode]] | bytes to lowercase hex text |
+| `nk_thread_start`, `nk_thread_join` | `lib/thread.asm` | [[thread_start]], [[thread_join]] | start a thread; wait for it and get its result |
+| `nk_thread_id`, `nk_cpu_count` | `lib/thread.asm` | [[thread_id]], [[cpu_count]] | the calling thread's id; CPUs the process may use |
+| `nk_parallel_for` | `lib/thread.asm` | [[parallel_for]] | `func(i, ctx)` for `i` in 0 .. n-1 on several threads |
+| `nk_mutex_lock`, `nk_mutex_trylock`, `nk_mutex_unlock` | `lib/mutex.asm` | [[mutex_lock]], [[mutex_trylock]], [[mutex_unlock]] | the futex mutex |
+| `nk_threads_active` | `lib/mutex.asm` | none (data) | set by the first thread start; the heap locks itself from then on |
 | `nk_ip_parse`, `nk_ip_format` | `lib/net.asm` | [[ip_parse]], [[ip_format]] | IPv4 address text ↔ value |
 | `nk_resolve` | `lib/net.asm` | [[resolve]] | host name → address (hosts file, DNS) |
 | `nk_tcp_connect` | `lib/net.asm` | [[tcp_connect]] | TCP connection with a timeout |
@@ -480,7 +494,7 @@ All routines take NUL-terminated strings unless a length is given, make no syste
 `long nk_mem_eq(const void *a, const void *b, unsigned long n)` → 1 if the `n` bytes are equal (also for `n` = 0), else 0. SSE2 with unaligned loads, 16 bytes per step; the last step re-reads the final 16 bytes (overlapping), and blocks under 16 bytes are compared as two overlapping qwords or dwords, or byte by byte: it never reads outside `a[0..n)` and `b[0..n)`. Saves and restores `xmm0`, `xmm1`.
 
 ## lib/heap.asm
-The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) in that note. Not thread-safe.
+The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) in that note. Thread-safe: once [[#nk_thread_start]] has run (`nk_threads_active` = 1), `nk_mem_alloc`, `nk_mem_free`, `nk_mem_realloc` and `nk_mem_size` each take one mutex (`heap_lock`, with [[#nk_mutex_lock]]) around the work; before that there is no locking at all. `nk_mem_alloc_zero` goes through `nk_mem_alloc`.
 
 ### nk_mem_alloc
 `void *nk_mem_alloc(long size)`. A 16-byte aligned block of at least `size` bytes, or 0 if `mmap` fails. Wrapped by [[mem_alloc]].
@@ -724,6 +738,39 @@ TCP networking for [[net.inc]], system calls only. Addresses are IPv4 dwords in 
 ### nk_sock_timeout
 `long nk_sock_timeout(long fd, long ms)`. Sets `SO_RCVTIMEO` and `SO_SNDTIMEO`. Wrapped by [[sock_timeout]].
 
+## lib/thread.asm
+Threads for [[thread.inc]], with `clone` and `futex` system calls only: no libc, no thread-local storage, so a thread may run nasmkit code but not C library functions. `tests/checks/thread.sh` checks results, the atomic and mutex counts, 300 threads, the heap and `vec_sort` from 8 threads at once, `parallel_for` coverage, unmixed `print` lines, crash reports from a thread (also a stack overflow) and the ABI promises.
+
+### nk_thread_start
+`NkThread *nk_thread_start(long (*func)(long), long arg, size_t stack_size)` → a handle, or -errno. One `mmap` (`MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK`) of `stack_size` (0 = 1 MiB) + 64 KiB + 4 KiB, rounded to pages: the lowest page `mprotect`ed to no access (the guard page), then the 64 KiB signal stack, the stack, and the 48-byte handle at the top (16-aligned; fields: func, arg, result, mapping base, length, thread id). Sets `nk_threads_active`, then `clone(CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID, stack = handle, parent_tid = child_tid = &handle.tid)`. The new thread calls `sigaltstack` for its signal stack, clears `rbp` (the end of the frame chain for crash reports), calls `func(arg)` with the stack 16-byte aligned, stores `rax` in the handle and ends with `exit` (not `exit_group`). If `clone` fails the mapping is unmapped and -errno returned. Wrapped by [[thread_start]].
+
+### nk_thread_join
+`long nk_thread_join(NkThread *h)` → what `func` returned. While `h->tid` is not 0, `futex(&h->tid, FUTEX_WAIT, tid)` (the kernel clears it and wakes the futex when the thread ends, because of `CLONE_CHILD_CLEARTID`); then reads the result and `munmap`s the whole block. The handle is invalid afterwards. Wrapped by [[thread_join]].
+
+### nk_thread_id
+`long nk_thread_id(void)` → `gettid()`. Wrapped by [[thread_id]].
+
+### nk_cpu_count
+`long nk_cpu_count(void)` → the number of set bits in `sched_getaffinity(0, 128, mask)` (up to 1024 CPUs), counted with `popcnt`; 1 if the call fails. Wrapped by [[cpu_count]].
+
+### nk_parallel_for
+`long nk_parallel_for(long n, void (*func)(long i, void *ctx), void *ctx, long threads)` → the number of threads used, the caller included. `threads` ≤ 0 means `nk_cpu_count()`; the number is limited to `n` and to 64 (at least 1). A shared record on the caller's stack holds the next index, `n`, `func` and `ctx`; `threads - 1` helpers are started with `nk_thread_start` (default stack), and they and the caller run the same loop: `lock xadd` the next index, stop when it reaches `n`, else call `func(i, ctx)` (stack 16-byte aligned). A helper that cannot be started is simply missing: the others do its share. The caller then joins the helpers. Every index is handed out exactly once. Wrapped by [[parallel_for]].
+
+## lib/mutex.asm
+The futex mutex, after Ulrich Drepper's "Futexes Are Tricky" (the three-state mutex). A mutex is a dword: 0 free, 1 held, 2 held with possible waiters. Not recursive, not fair, not owner-checked. Each routine keeps every register but rax, rcx, rdx, rsi, rdi, r8–r11.
+
+### nk_mutex_lock
+`void nk_mutex_lock(int *m)`. `lock cmpxchg` 0 → 1; done if it worked (no system call). Else, unless it was already 2, `xchg` 2 into it (taking the lock if the old value was 0); while not taken, `futex(m, FUTEX_WAIT_PRIVATE, 2)` and `xchg` 2 again. Wrapped by [[mutex_lock]].
+
+### nk_mutex_trylock
+`long nk_mutex_trylock(int *m)` → 1 if `lock cmpxchg` 0 → 1 worked, else 0. Never waits, never calls the kernel. Wrapped by [[mutex_trylock]].
+
+### nk_mutex_unlock
+`void nk_mutex_unlock(int *m)`. `xchg` 0 into it; if the old value was not 1 (someone may wait), `futex(m, FUTEX_WAKE_PRIVATE, 1)`. Wrapped by [[mutex_unlock]].
+
+### nk_threads_active
+A byte, 0 until the first `nk_thread_start`, then 1 for good. `lib/heap.asm` reads it on every call to decide whether to take its lock, so single-threaded programs pay one compare.
+
 ## lib/game.asm
 Text and sound for [[game.inc]]. Unlike the rest of the library these routines **call SDL2** (and through it libc), so they belong in programs linked with SDL and need a 16-byte aligned stack: use the macros, which go through [[ccall]]. All sound routines return at once when no audio device is open.
 
@@ -883,6 +930,7 @@ $(LIB): $(LIBOBJ)
 | any [[map.inc]] macro | `map.o` (about 880 bytes), plus `heap.o`, `vec.o` (for `nk_oom`), `io.o`, `str.o` |
 | any [[spawn.inc]] macro | `spawn.o` (about 3.5 KB), plus `args.o`, `file.o`, `heap.o`, `io.o`, `str.o` |
 | any [[hash.inc]] macro | `hash.o` (about 4.3 KB: code, SHA-256 constants), plus `simd.o` and `args.o` (for choosing the SHA-256 routine) and `io.o` |
+| any [[thread.inc]] macro | `thread.o` and `mutex.o` (about 600 and 100 bytes of code); the atomic macros are inline and pull in nothing. Every program with `heap.o` also gets `mutex.o` (the heap's lock) |
 | any [[game.inc]] macro | `game.o` (about 2.4 KB of code) and `font5x7.o` (665 bytes of font data), plus `heap.o`, `io.o`, `str.o`; the program must link SDL2 |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
@@ -899,7 +947,7 @@ Sorting a [[vec.inc|Vec]]. Both take `rdi` = the vector, `rsi` = the comparison 
 `void nk_vec_sort_unstable(Vec *v, cmp)`. In place, no memory. Introsort: median-of-three quicksort with Hoare partitioning, insertion sort for ranges of up to 16, heapsort below 2·log₂ n levels; the pending ranges are kept on a stack in its own frame (at most 64). Items are swapped 8 bytes at a time (8-byte items directly). The data symbol `nk_sort_max_depth` (default -1: automatic) is a test hook: 0 makes it a pure heapsort. Wrapped by [[vec_sort_unstable]].
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]], [[thread.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]
