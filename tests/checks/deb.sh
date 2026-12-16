@@ -11,7 +11,7 @@ if command -v dpkg-deb >/dev/null && command -v fakeroot >/dev/null; then
       bad "deb: build with the packaged tools" "$out"
     fi
     printf 'a needle here\n' > "$TMP/debwork/n.txt"
-    [[ "$("$TMP/debroot/usr/bin/seek" needle "$TMP/debwork/n.txt")" == "1:a needle here" && "$("$TMP/debroot/usr/bin/ff" "$TMP/debwork" -name n.txt)" == "$TMP/debwork/n.txt" && -x "$TMP/debroot/usr/bin/nkview" ]] \
+    [[ "$("$TMP/debroot/usr/bin/seek" needle "$TMP/debwork/n.txt")" == "1:a needle here" && "$("$TMP/debroot/usr/bin/ff" "$TMP/debwork" -name n.txt)" == "$TMP/debwork/n.txt" && ( -n "$(have ncursesw || echo no)" || -x "$TMP/debroot/usr/bin/nkview" ) ]] \
       && ok "make deb: the programs seek, ff, dupes, nkview are in /usr/bin and run" || bad "deb programs"
     perms=$(dpkg-deb -c "$deb" | awk '$1 ~ /w.$/ || $1 ~ /w..w/ {print}' | grep -v '^l' | head -3)
     [[ -z "$perms" ]] && ok "make deb: no group- or world-writable files" || bad "deb permissions" "$perms"

@@ -5,12 +5,18 @@ A block can opt out with an HTML comment on the line before it:
     <!-- doccheck: skip REASON -->   (e.g. it needs a data file)
     <!-- doccheck: fails -->         (it demonstrates an assembly error)
 A block followed by a ```text block showing "error:" or "fatal:" must fail
-(it demonstrates an error); every other block must build."""
+(it demonstrates an error); every other block must build.
+A program that %includes ncurses.inc, gtk.inc or sdl2.inc/game.inc is skipped
+when pkg-config does not find that library (its development files are optional)."""
 import pathlib, re, subprocess, sys, hashlib
 root = pathlib.Path(__file__).resolve().parents[2]
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 nkbuild = root / "tools" / "nkbuild"
 blocks = []
+LIB_OF = {"ncurses": "ncursesw", "gtk": "gtk+-3.0", "sdl2": "sdl2", "game": "sdl2"}
+missing = {p for p in set(LIB_OF.values())
+           if subprocess.run(["pkg-config", "--exists", p]).returncode != 0}
+skipped = {}            # library -> number of programs skipped
 for note in sorted((root / "docs").rglob("*.md")):
     text = note.read_text(encoding="utf-8")
     for m in re.finditer(r"```nasm\n(.*?)```(\s*```text\n(.*?)```)?", text, re.S):
@@ -25,6 +31,10 @@ for note in sorted((root / "docs").rglob("*.md")):
         if "doccheck: fails" in before[0]:
             shown = "error: (the note says this must fail)"
         if "%include" not in code and "section" not in code:
+            continue
+        libs = {LIB_OF[x] for x in re.findall(r'^\s*%include\s+"(ncurses|gtk|sdl2|game)\.inc"', code, re.M)}
+        if libs & missing:
+            for p in libs & missing: skipped[p] = skipped.get(p, 0) + 1
             continue
         line = text[:m.start()].count("\n") + 1
         blocks.append((note.relative_to(root / "docs"), line, code, shown))
@@ -60,6 +70,7 @@ for (note, line, code, shown), r in zip(blocks, results):
         bad += 1
         msg = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l or "fatal" in l][:2]
         problems.append(f"{note}:{line}: does not build: " + " | ".join(x.split("prog.asm")[-1] for x in msg))
-print(f"doc programs: {len(blocks)} found, {ok} build, {expected_fail} fail as the note shows, {bad} problems")
+skip = "".join(f", {n} skipped (no {p})" for p, n in sorted(skipped.items()))
+print(f"doc programs: {len(blocks)} found, {ok} build, {expected_fail} fail as the note shows{skip}, {bad} problems")
 for p in problems: print("  " + p)
 sys.exit(1 if bad else 0)

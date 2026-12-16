@@ -1,6 +1,7 @@
 # make test on every push: Debian (as on the development machine, which
 # has NASM 3), run as a normal user so the permission checks mean what
-# they say. Checks that need a display or the Lite XL AppImage skip.
+# they say. Checks that need a display skip. The Lite XL plugin tests run
+# headless in the official Lite XL AppImage (pinned, checksum checked).
 name: test
 on:
   push:
@@ -17,12 +18,21 @@ jobs:
           apt-get install -y --no-install-recommends \
             nasm binutils gcc g++ make python3 pkg-config file git ca-certificates \
             libncurses-dev libgtk-3-dev libsdl2-dev libssl-dev zlib1g-dev libzstd-dev \
-            gdb tmux fakeroot dpkg-dev procps util-linux bsdextrautils
+            gdb tmux fakeroot dpkg-dev procps util-linux bsdextrautils \
+            lua5.4 curl
       - uses: actions/checkout@v4
       - name: Versions
         run: nasm -v; gcc --version | head -1; python3 --version; tools/nkcheck || true
+      - name: Lite XL (for the editor plugin tests)
+        env:
+          LITEXL: LiteXL-v2.1.8-addons-x86_64.AppImage
+          LITEXL_SHA256: 3f44bdd1270a9ffc8cb4ae572a1e54952e34e8ea0e7afb07c27d07e506adb295
+        run: |
+          curl -fsSL -o "/tmp/$LITEXL" "https://github.com/lite-xl/lite-xl/releases/download/v2.1.8/$LITEXL"
+          echo "$LITEXL_SHA256  /tmp/$LITEXL" | sha256sum -c
+          useradd -m tester
+          install -D -m 755 -o tester -g tester "/tmp/$LITEXL" "/home/tester/bin/$LITEXL"
       - name: make test (as a normal user)
         run: |
-          useradd -m tester
           chown -R tester .
           su tester -c "make test"

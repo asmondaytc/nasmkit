@@ -34,8 +34,18 @@ build/lib/%.o: lib/%.asm
 $(LIB): $(LIBOBJ)
 	ar rcs $@ $^
 
+# Optional libraries: a program that %includes ncurses.inc, gtk.inc or
+# sdl2.inc/game.inc needs that library's development files (pkg-config
+# ncursesw, gtk+-3.0, sdl2). Without them it is skipped with a note.
+# $(call missing_lib,FILES-OR-DIRS) -> shell code printing the first missing one
+missing_lib = for i in $$(grep -rhE --include='*.asm' --include='*.inc' \
+	  '^[[:space:]]*%include[[:space:]]+"(ncurses|gtk|sdl2|game)\.inc"' $(1) | sed -E 's/.*"([a-z0-9]+)\.inc".*/\1/' | sort -u); do \
+	  case $$i in ncurses) p=ncursesw;; gtk) p=gtk+-3.0;; *) p=sdl2;; esac; \
+	  pkg-config --exists $$p || { echo $$p; break; }; done
+
 examples/build/%: examples/%.asm $(INCLUDES) $(LIB)
-	@tools/nkbuild --force $<
+	@miss=$$($(call missing_lib,$<)); \
+	if [ -n "$$miss" ]; then echo "skipping $(<:.asm=): no $$miss"; else tools/nkbuild --force $<; fi
 
 run-%: examples/build/%
 	./$<
@@ -73,7 +83,8 @@ APP_CMDS  := seek ff dupes view:nkview
 
 .PHONY: apps
 apps: lib
-	@for a in $(APP_CMDS); do tools/nkbuild apps/$${a%%:*} >/dev/null || exit 1; done
+	@for a in $(APP_CMDS); do app=apps/$${a%%:*}; miss=$$($(call missing_lib,$$app)); \
+	  if [ -n "$$miss" ]; then echo "skipping $$app: no $$miss"; else tools/nkbuild $$app >/dev/null || exit 1; fi; done
 
 .PHONY: install uninstall install-editor dist deb
 install: lib apps
@@ -85,7 +96,7 @@ install: lib apps
 	cp $(LIB) "$(KITDIR)/build/"
 	for t in $(BIN_TOOLS); do ln -sf "$(KITDIR)/tools/$$t" "$(BINDIR)/$$t"; done
 	mkdir -p "$(KITDIR)/bin"
-	for a in $(APP_CMDS); do app=$${a%%:*}; cmd=$${a##*:}; \
+	for a in $(APP_CMDS); do app=$${a%%:*}; cmd=$${a##*:}; [ -f "apps/$$app/build/$$app" ] || continue; \
 	  cp "apps/$$app/build/$$app" "$(KITDIR)/bin/$$cmd" && ln -sf "$(KITDIR)/bin/$$cmd" "$(BINDIR)/$$cmd"; done
 	@echo "installed nasmkit $(VERSION) in $(KITDIR)"
 	@echo "commands in $(BINDIR): $(BIN_TOOLS) and the programs seek, ff, dupes, nkview (is $(BINDIR) on your PATH?)"
@@ -130,7 +141,7 @@ deb: lib apps
 	cp $(LIB) "$(DEB_KIT)/build/"
 	for t in $(BIN_TOOLS); do ln -s "../share/nasmkit/tools/$$t" "$(DEB_ROOT)/usr/bin/$$t"; done
 	mkdir -p "$(DEB_KIT)/bin"
-	for a in $(APP_CMDS); do app=$${a%%:*}; cmd=$${a##*:}; \
+	for a in $(APP_CMDS); do app=$${a%%:*}; cmd=$${a##*:}; [ -f "apps/$$app/build/$$app" ] || continue; \
 	  cp "apps/$$app/build/$$app" "$(DEB_KIT)/bin/$$cmd" && strip "$(DEB_KIT)/bin/$$cmd" && \
 	  ln -s "../share/nasmkit/bin/$$cmd" "$(DEB_ROOT)/usr/bin/$$cmd"; done
 	ln -s ../../nasmkit/README.md "$(DEB_ROOT)/usr/share/doc/nasmkit/README.md"
