@@ -83,6 +83,7 @@ Each include file is a layer. Include only what a program needs.
 | [[thread.inc]] | threads without libc: `thread_start`/`thread_join`, a mutex, atomic operations, `parallel_for` over all cores | nothing |
 | [[spawn.inc]] | run other programs: wait, capture output, feed input, pipes, background jobs with time limits | nothing |
 | [[args.inc]] | command-line arguments and environment variables (`arg`, `env_get`) | nothing |
+| [[opts.inc]] | command-line options from a table: one line per option, `opts_parse` reads them, `-h` help and precise messages for free | nothing |
 | [[time.inc]] | clocks, `sleep_ms`, dates (`time_format`, UTC) | nothing |
 | [[random.inc]] | random numbers: seeded or from the OS, unbiased ranges, doubles | nothing |
 | [[debug.inc]] | `dump_regs` (changes nothing) and `assert` | nothing |

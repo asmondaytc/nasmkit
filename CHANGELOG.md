@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **opts.inc**: command-line options from a table (`opts_begin` ... `opt_flag`, `opt_count`, `opt_number`, `opt_size`, `opt_string`, `opt_list`, `opt_choice`, `opt_call` ... `opts_end`, then `opts_parse`): grouped short options, `-j4`/`--jobs=4`/`--jobs 4`, shortened long names, `--`, options anywhere (or POSIX order, or `find` style), automatic `-h`/`--help` and `--version`, GNU-style messages with the usage line. `apps/seek` (now also long options and options after TEXT, like grep) and `apps/ff` use it: 92 and 108 lines shorter.
 - **nk**: one command for everything: `nk new`, `nk build`, `nk run [-- ARGS]`, `nk watch` (build and run again on every save), `nk test`, `nk debug`, `nk lint`, `nk doc NAME` (the notes in the terminal; `-s WORD` searches).
 - **test.inc**: unit tests for your own programs: `testcase "name"` ... `endtest`, checks `expect_eq/ne/lt/le/gt/ge/ult/ule/true/false/str/mem` that keep every register and print the line and both values when they fail; every test in its own process (a crash or an endless loop fails only that test); `nk test` / `nktest` for single files, folders and projects (new projects come with a test; `make test`).
 - **nklint**: nkbuild now warns where a register is read after a macro, `call` or `syscall` changed it, the most common bug in nasmkit programs, also through `.if` branches and loops; Lite XL underlines the line. It found two real bugs in apps/snake and five lucky reads in tests, lessons and notes (all fixed).

@@ -66,6 +66,7 @@ printf '%%include "opts.inc"\nopt_flag 0, "aa", x, "a"\nsection .bss\nx: resq 1\
 out=$(tools/nkbuild "$TMP/optsbad/out.asm" 2>&1) && bad "opts: an option outside a table is refused" "it assembled" || { [[ "$out" == *"must be between opts_begin and opts_end"* ]] && ok "opts: an option outside opts_begin/opts_end is an assembly error" || bad "opts outside" "$out"; }
 
 # --- the programs that use it
+tools/nkbuild apps/seek >/dev/null 2>&1; tools/nkbuild apps/ff >/dev/null 2>&1   # (their own checks run later)
 S="$ROOT/apps/seek/build/seek"; F="$ROOT/apps/ff/build/ff"
 printf 'one Needle\ntwo\nneedle three\n' > "$TMP/optsseek.txt"
 a=$("$S" needle "$TMP/optsseek.txt" -i -N); b=$("$S" --ignore-case --no-line-number needle "$TMP/optsseek.txt"); c=$("$S" -iN needle "$TMP/optsseek.txt")

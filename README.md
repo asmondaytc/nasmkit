@@ -61,6 +61,8 @@ include/            %include these from your programs
   vec.inc           growable arrays of any element size, vec_sort (stable)
   map.inc           hash maps: string keys -> 64-bit values
   args.inc          argv and environment: args_init, arg I, env_get NAME
+  opts.inc          command-line options from a table: opt_flag/number/size/string/list/choice,
+                    opts_parse (-il, -j4, --jobs=4, --), automatic -h/--help, GNU-style messages
   dir.inc           directories and paths: dir_open/dir_next, dir_walk (whole trees),
                     path_join/base/dir/ext, file_type/file_size/is_dir, glob_match
   net.inc           TCP without libc: resolve (hosts + DNS), tcp_connect/listen/accept, timeouts
