@@ -67,7 +67,8 @@ include/            %include these from your programs
                     opts_parse (-il, -j4, --jobs=4, --), automatic -h/--help, GNU-style messages,
                     optional values (opt_optional), negative numbers, subcommands (opts_command)
   dir.inc           directories and paths: dir_open/dir_next, dir_walk (whole trees),
-                    path_join/base/dir/ext, file_type/file_size/is_dir, glob_match
+                    path_join/base/dir/ext, file_type/file_size/is_dir, glob_match, remove_tree (rm -r);
+                    walks with per-directory data and after calls (WALK_POST)
   net.inc           TCP without libc: resolve (hosts + DNS), tcp_connect/listen/accept, timeouts
   hash.inc          xxh64 (fast, ~16 GB/s) and sha256 (SHA-NI or plain): memory, streams, files
   thread.inc        threads, futex mutex, atomics, parallel_for (no libc)

@@ -40,7 +40,7 @@ nk_fmt_size:
     mov byte [rdi + 1], 'B'
     mov byte [rdi + 2], 0
     lea rax, [rdi + 2]
-    sub rax, r8
+    sub rax, r8      ; nklint: ok (nk_utoa keeps r8-r11)
     ret
 .big:
     mov r9, rsi                         ; the size
@@ -81,7 +81,7 @@ nk_fmt_size:
     mov r9, rdx
     call nk_utoa
     mov byte [rdi], '.'
-    lea eax, [r9 + '0']
+    lea eax, [r9 + '0']   ; nklint: ok (nk_utoa keeps r8-r11)
     mov [rdi + 1], al
     mov byte [rdi + 2], ' '
     lea rsi, [units]
