@@ -165,7 +165,7 @@ def macro_table():
         table[n] = (clob, res)
     for n in ("invoke",):
         table[n] = (set(DEFAULT_CLOBBER), {"rax", "rdx"})
-    for n in ("proc", "endproc", "cfunc", "cret", "uses", "local", ".if", ".elseif", ".else", ".endif",
+    for n in ("proc", "endproc", "cfunc", "cret", "testcase", "endtest", "uses", "local", ".if", ".elseif", ".else", ".endif",
               ".while", ".endw", ".repeat", ".until", ".break", ".continue", "return"):
         table.pop(n, None)
     return table
@@ -360,13 +360,17 @@ class Lint:
 
     def exec_one(self, state, lineno, name, ops, quiet):
         if state is None:
-            if name in ("proc", "cfunc"):
+            if name in ("proc", "cfunc", "testcase"):
                 return {}
             return None                         # unreachable code
         allregs = [r for r in regs_in(" ".join(ops))]
         mem = []
         for o in ops:
             mem += regs_in(" ".join(re.findall(r"\[([^\]]*)\]", o)))
+        if name == "testcase":                   # test.inc: a test is a proc
+            name = "proc"
+        if name == "endtest":
+            name = "endproc"
         if name in ("proc", "endproc", "cfunc"):
             return None if name == "endproc" else {}
         if name in ("uses", "local"):

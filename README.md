@@ -70,6 +70,7 @@ include/            %include these from your programs
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
   random.inc        seeded or OS-seeded random numbers, unbiased ranges
   debug.inc         dump_regs (changes nothing), assert COND
+  test.inc          unit tests: testcase "name" ... expect_eq rax, 5 ... endtest (nk test)
   simd.inc          cpu_has / cpu_require / cpu_name: SSE4.2, AVX2, AVX-512 ... present?
   ncurses.inc       ncurses externs and helpers: curses_start, mvprint, curses_key ...
   gtk.inc           GTK 3 + Cairo externs, GDK event offsets, g_signal_connect
@@ -90,9 +91,11 @@ templates/          starting points for new programs (see nknew)
 bench/              assembly vs C++ vs Python on the same program: make bench;
                     seek vs GNU grep and ripgrep: make bench-seek
 tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)
+tools/nk            one command: nk new / build / run / watch / test / debug / lint / doc NAME
 tools/nkbuild       build one .asm file
 tools/nknew         new program from a template
 tools/nkaddr        source line -> code address (breakpoints in edb)
+tools/nktest        build and run test files (nk test)
 tools/nklint        warns where a register is read after a macro changed it (nkbuild runs it)
 tools/nkgdb         gdb set up for nasmkit: Intel syntax, -b breakpoints, nk-* commands
                     (nk-regs, nk-macro, nk-next, nk-why, nk-heap, nk-vec, nk-map ...)

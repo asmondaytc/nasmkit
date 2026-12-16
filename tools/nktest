@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  nktest - build and run test files (test.inc)                    (nasmkit)
+# =============================================================================
+#  nktest [WHAT] [-- TEST-NAME-PARTS...]
+#    WHAT = NAME_test.asm      that test file
+#           NAME.asm           its NAME_test.asm, next to it
+#           a project folder   every tests/*_test.asm (and *_test.asm in the
+#                              project's source folders), each built together
+#                              with the project's sources except the one with
+#                              the entry point (_start or main)
+#           a plain folder     every *_test.asm in it
+#    default: the project you are in, else the current folder
+#  Arguments after -- go to every test program: run only the tests whose
+#  name contains one of them. Exit status: 0 if every test passed.
+# =============================================================================
+set -euo pipefail
+shopt -s nullglob globstar
+SELF="$(readlink -f "$0")"
+TOOLS="$(dirname "$SELF")"
+
+die() { echo "nktest: $*" >&2; exit 2; }
+
+what=""; args=()
+if [[ $# -gt 0 && "$1" != "--" ]]; then what="$1"; shift; fi
+if [[ $# -gt 0 && "$1" == "--" ]]; then shift; args=("$@"); fi
+if [[ -z "$what" ]]; then
+    what=.
+    d="$PWD"
+    while [[ "$d" != / ]]; do
+        [[ -f "$d/nkproject" ]] && { what="$d"; break; }
+        d="$(dirname "$d")"
+    done
+fi
+
+failed=0; ran=0
+run_bin() {             # run_bin BINARY LABEL
+    echo "== $2"
+    ran=$((ran + 1))
+    "$1" "${args[@]}" || failed=$((failed + 1))
+}
+
+# a single test file, built as a program of its own
+single() {
+    local f="$1"
+    "$TOOLS/nkbuild" --single "$f" >&2 || { failed=$((failed + 1)); echo "nktest: $f does not build" >&2; return; }
+    run_bin "$("$TOOLS/nkbuild" --single --out-path "$f")" "${f#./}"
+}
+
+is_entry() {            # the file defines the program's entry point?
+    grep -Eq '^[[:space:]]*(_start:|main:|global[[:space:]]+(_start|main)\b|proc[[:space:]]+main\b)' "$1"
+}
+
+project() {
+    local p; p="$(readlink -f "$1")"
+    local cfg="$p/nkproject"
+    getkey() { sed -nE "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*\$/\\1/p" "$cfg" | tail -1; }
+    local globs; globs="$(getkey sources)"
+    if [[ -z "$globs" ]]; then [[ -d "$p/src" ]] && globs="src/**/*.asm" || globs="*.asm"; fi
+    local srcs=() tests=() g f
+    for g in $globs; do for f in "$p"/$g; do
+        f="$(readlink -f "$f")"
+        if [[ "$f" == *_test.asm ]]; then tests+=("$f"); else srcs+=("$f"); fi
+    done; done
+    for f in "$p"/tests/*_test.asm; do tests+=("$(readlink -f "$f")"); done
+    (( ${#tests[@]} )) || die "no test files in $p (tests/NAME_test.asm)"
+    local lib=()
+    for f in "${srcs[@]}"; do is_entry "$f" || lib+=("$f"); done
+    local inc; inc="$(getkey include)"; [[ -n "$inc" ]] || { [[ -d "$p/include" ]] && inc=include; }
+    local t
+    for t in $(printf '%s\n' "${tests[@]}" | sort -u); do
+        local name; name="$(basename "$t" .asm)"
+        local dir="$p/build/nktest/$name"
+        mkdir -p "$dir"
+        {
+            echo "# made by nktest: $name with the project's sources (no entry point)"
+            echo "name = $name"
+            printf 'sources ='
+            for f in "${lib[@]}" "$t"; do printf ' %s' "$(realpath --relative-to="$dir" "$f")"; done
+            echo
+            local i incs=""
+            for i in $inc; do incs+=" $(realpath -m --relative-to="$dir" "$p/$i")"; done
+            [[ -n "$incs" ]] && echo "include =$incs"
+            local k v
+            for k in libs pkgs static; do v="$(getkey $k)"; [[ -n "$v" ]] && echo "$k = $v"; done
+        } > "$dir/nkproject.new"
+        cmp -s "$dir/nkproject.new" "$dir/nkproject" 2>/dev/null && rm "$dir/nkproject.new" || mv "$dir/nkproject.new" "$dir/nkproject"
+        "$TOOLS/nkbuild" "$dir" >&2 || { failed=$((failed + 1)); echo "nktest: $t does not build" >&2; continue; }
+        run_bin "$("$TOOLS/nkbuild" --out-path "$dir")" "${t#$p/}"
+    done
+}
+
+if [[ -d "$what" && -f "$what/nkproject" ]]; then
+    project "$what"
+elif [[ -d "$what" ]]; then
+    files=("$what"/*_test.asm)
+    (( ${#files[@]} )) || die "no *_test.asm files in $what"
+    for f in "${files[@]}"; do single "$f"; done
+elif [[ "$what" == *_test.asm ]]; then
+    [[ -f "$what" ]] || die "$what: no such file"
+    single "$what"
+elif [[ "$what" == *.asm ]]; then
+    t="${what%.asm}_test.asm"
+    [[ -f "$t" ]] || die "$what has no test file ($t)"
+    single "$t"
+else
+    die "$what: not a .asm file or a folder"
+fi
+if (( ran > 1 )); then
+    echo "== $ran test programs, $failed failed"
+fi
+(( failed == 0 ))

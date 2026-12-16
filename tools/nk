@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  nk - one command for the nasmkit tools                           (nasmkit)
+# =============================================================================
+#  nk new TEMPLATE NAME       a new program (or: nk new project DIR); nk new
+#                             with no arguments lists the templates
+#  nk build [WHAT]            build (nkbuild); WHAT = FILE.asm or a project
+#                             folder; default: the project in this folder, or
+#                             the only .asm file here
+#  nk run [WHAT] [-- ARGS]    build, then run it with ARGS
+#  nk watch [WHAT] [-- ARGS]  build and run again every time a source changes
+#                             (Ctrl+C stops)
+#  nk test [WHAT] [-- NAMES]  build and run the tests (files named *_test.asm,
+#                             or tests/ in a project; see test.inc); NAMES:
+#                             only tests whose name contains one of them
+#  nk debug [WHAT] [-- ARGS]  build, then start nkgdb on it
+#  nk lint [FILE.asm...]      nklint (default: the sources of WHAT)
+#  nk doc NAME                a macro's, layer's or tool's note, in the
+#                             terminal (nk doc print, nk doc heap.inc, nk doc
+#                             nklint); nk doc -s WORD searches the notes
+#  nk version                 the kit's version
+# =============================================================================
+set -euo pipefail
+SELF="$(readlink -f "$0")"
+TOOLS="$(dirname "$SELF")"
+ROOT="$(dirname "$TOOLS")"
+DOCS="$ROOT/docs"
+
+die() { echo "nk: $*" >&2; exit 2; }
+
+usage() {
+    sed -n '/^#  nk new/,/^#  nk version/p' "$SELF" | sed 's/^#  //'
+}
+
+# what to build when nothing is named: a project here, or the one .asm here
+default_target() {
+    if [[ -f nkproject ]]; then echo .; return; fi
+    local d="$PWD"
+    while [[ "$d" != / ]]; do                   # inside a project's folder?
+        [[ -f "$d/nkproject" ]] && { echo "$d"; return; }
+        d="$(dirname "$d")"
+    done
+    shopt -s nullglob
+    local files=(*.asm)
+    shopt -u nullglob
+    local mains=()
+    for f in "${files[@]}"; do [[ "$f" == *_test.asm ]] || mains+=("$f"); done
+    if (( ${#mains[@]} == 1 )); then echo "${mains[0]}"; return; fi
+    if (( ${#mains[@]} == 0 )); then die "nothing to build here: name a FILE.asm or a project folder"; fi
+    die "several .asm files here (${mains[*]}): name the one to build"
+}
+
+# split "[WHAT] [-- ARGS...]": sets TARGET and ARGS
+split_args() {
+    TARGET=""; ARGS=()
+    if [[ $# -gt 0 && "$1" != "--" ]]; then TARGET="$1"; shift; fi
+    if [[ $# -gt 0 && "$1" == "--" ]]; then shift; ARGS=("$@");
+    elif [[ $# -gt 0 ]]; then die "program arguments go after --: nk run FILE -- $*"; fi
+    [[ -n "$TARGET" ]] || TARGET="$(default_target)"
+}
+
+build() {               # build TARGET; prints nothing but nkbuild's messages
+    "$TOOLS/nkbuild" "$1" >&2
+}
+out_path() {
+    "$TOOLS/nkbuild" --out-path "$1"
+}
+
+# the files to watch for a target: its sources and includes
+watched_files() {
+    local t="$1"
+    if [[ -d "$t" ]]; then
+        find "$t" \( -name '*.asm' -o -name '*.inc' -o -name nkproject \) -not -path '*/build/*' -print
+    else
+        echo "$t"
+        local d; d="$(dirname "$t")"
+        find "$d" -maxdepth 1 -name '*.inc' -print
+    fi
+}
+stamp() { watched_files "$1" | sort | xargs -r stat -c '%n %Y %s' 2>/dev/null | md5sum; }
+
+cmd_doc() {
+    [[ $# -ge 1 ]] || die "usage: nk doc NAME   (nk doc -s WORD: search)"
+    if [[ "$1" == "-s" ]]; then
+        [[ $# -ge 2 ]] || die "usage: nk doc -s WORD"
+        local w="$2"
+        # names first, then notes whose text mentions the word
+        find "$DOCS" -name '*.md' -not -path '*/attachments/*' | while read -r f; do
+            local n; n="$(basename "$f" .md)"
+            if [[ "${n,,}" == *"${w,,}"* ]]; then
+                printf '%-32s %s\n' "$n" "$(awk '/^# /{getline; while ($0=="") getline; print; exit}' "$f" | sed -E 's/\[\[([^]|]*\|)?([^]]*)\]\]/\2/g' | cut -c1-90)"
+            fi
+        done | sort
+        echo "--- notes that mention it:"
+        grep -rli --include='*.md' -- "$w" "$DOCS" | sed "s|^$DOCS/||; s|\.md$||" | sort | head -40
+        return
+    fi
+    local name="$1" f=""
+    f="$(find "$DOCS" -name "$name.md" -not -path '*/attachments/*' | head -1)"
+    [[ -n "$f" ]] || f="$(find "$DOCS" -iname "$name.md" -not -path '*/attachments/*' | head -1)"
+    if [[ -z "$f" ]]; then
+        echo "nk: no note named '$name'. Close matches:" >&2
+        find "$DOCS" -iname "*$name*.md" -not -path '*/attachments/*' | sed 's|.*/||; s|\.md$||' | sort | head -15 >&2
+        exit 1
+    fi
+    render "$f" | { if [[ -t 1 ]]; then less -RFX; else cat; fi; }
+}
+
+# a note as plain text for the terminal: no front matter, [[links]] as
+# their text, headings and code marked with colors on a terminal
+render() {
+    local bold="" dim="" off="" head=""
+    if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+        bold=$'\e[1m'; dim=$'\e[2m'; off=$'\e[0m'; head=$'\e[1;36m'
+    fi
+    awk -v B="$bold" -v D="$dim" -v O="$off" -v H="$head" '
+        NR == 1 && $0 == "---" { fm = 1; next }
+        fm && $0 == "---" { fm = 0; next }
+        fm { next }
+        /^```/ { code = !code; next }
+        code { print D "    " $0 O; next }
+        {
+            line = $0
+            while (match(line, /\[\[[^]]*\]\]/)) {
+                inner = substr(line, RSTART + 2, RLENGTH - 4)
+                if (index(inner, "|")) inner = substr(inner, index(inner, "|") + 1)
+                sub(/#.*/, "", inner)
+                line = substr(line, 1, RSTART - 1) inner substr(line, RSTART + RLENGTH)
+            }
+            gsub(/\*\*/, "", line)
+            if (line ~ /^#+ /) { sub(/^#+ /, "", line); print H line O; next }
+            print line
+        }' "$1"
+}
+
+[[ $# -ge 1 ]] || { usage; exit 2; }
+cmd="$1"; shift
+case "$cmd" in
+    new)
+        if [[ $# -eq 0 ]]; then exec "$TOOLS/nknew" --list; fi
+        [[ $# -eq 2 ]] || die "usage: nk new TEMPLATE NAME   (nk new: the templates)"
+        exec "$TOOLS/nknew" "$1" "$2" ;;
+    build)
+        split_args "$@"
+        exec "$TOOLS/nkbuild" "$TARGET" ;;
+    run)
+        split_args "$@"
+        build "$TARGET"
+        bin="$(out_path "$TARGET")"
+        exec "$bin" "${ARGS[@]}" ;;
+    debug)
+        split_args "$@"
+        build "$TARGET"
+        exec "$TOOLS/nkgdb" "$(out_path "$TARGET")" "${ARGS[@]}" ;;
+    watch)
+        split_args "$@"
+        last=""
+        trap 'echo; exit 0' INT
+        while true; do
+            now="$(stamp "$TARGET")"
+            if [[ "$now" != "$last" ]]; then
+                last="$now"
+                [[ -t 1 ]] && printf '\e[H\e[2J'
+                echo "=== nk watch: $(date +%T)  $TARGET ${ARGS[*]:-}  (Ctrl+C stops)"
+                if build "$TARGET"; then
+                    bin="$(out_path "$TARGET")"
+                    set +e
+                    "$bin" "${ARGS[@]}"
+                    rc=$?
+                    set -e
+                    echo "=== exit status $rc; waiting for a change"
+                else
+                    echo "=== build failed; waiting for a change"
+                fi
+            fi
+            sleep 0.5
+        done ;;
+    lint)
+        if [[ $# -gt 0 ]]; then exec python3 -I "$TOOLS/nklint" "$@"; fi
+        t="$(default_target)"
+        mapfile -t files < <(watched_files "$t" | grep '\.asm$')
+        exec python3 -I "$TOOLS/nklint" "${files[@]}" ;;
+    test)
+        # nktest picks its own default (the project here, else this folder)
+        if [[ $# -gt 0 && "$1" != "--" ]]; then t="$1"; shift; else t=""; fi
+        [[ $# -gt 0 && "$1" == "--" ]] && shift
+        if [[ -n "$t" ]]; then exec "$TOOLS/nktest" "$t" -- "$@"; else exec "$TOOLS/nktest" -- "$@"; fi ;;
+    doc)
+        cmd_doc "$@" ;;
+    version|--version|-V)
+        cat "$ROOT/VERSION" ;;
+    help|-h|--help)
+        usage ;;
+    *)
+        echo "nk: unknown command '$cmd'" >&2
+        usage >&2
+        exit 2 ;;
+esac

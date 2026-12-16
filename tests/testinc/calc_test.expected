@@ -1,0 +1,27 @@
+  PASS  adds two numbers
+tests/testinc/calc_test.asm:16: failed: expect_eq rax, 5
+    left:  4 (0x4)
+    right: 5 (0x5)
+tests/testinc/calc_test.asm:17: failed: expect_ne rax, 4
+    left:  4 (0x4)
+    right: 4 (0x4)
+tests/testinc/calc_test.asm:18: failed: expect_str "abc", "abd"
+    left:  "abc"
+    right: "abd"
+tests/testinc/calc_test.asm:19: failed: expect_lt rax, -1
+    left:  4 (0x4)
+    right: -1 (0xffffffffffffffff)
+tests/testinc/calc_test.asm:20: failed: expect_ult rax, 3
+    left:  4 (0x4)
+    right: 3 (0x3)
+tests/testinc/calc_test.asm:21: failed: expect_true 0
+    value: 0 (0x0)
+  FAIL  a failing check shows both values
+  PASS  every check that should pass
+tests/testinc/calc_test.asm:39: failed: expect_mem "abcdef", "abcxef", 6
+    first difference at byte 3: left 0x64, right 0x78
+  FAIL  memory difference
+  FAIL  a crash fails only this test (crashed: see the report above)
+  FAIL  an endless loop is stopped (timed out: it ran longer than NK_TEST_TIMEOUT seconds, default 10)
+  PASS  the instruction test still works
+7 tests: 3 passed, 4 failed

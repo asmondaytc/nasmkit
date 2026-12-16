@@ -86,6 +86,7 @@ Each include file is a layer. Include only what a program needs.
 | [[time.inc]] | clocks, `sleep_ms`, dates (`time_format`, UTC) | nothing |
 | [[random.inc]] | random numbers: seeded or from the OS, unbiased ranges, doubles | nothing |
 | [[debug.inc]] | `dump_regs` (changes nothing) and `assert` | nothing |
+| [[test.inc]] | unit tests for your code: `testcase "name"`, `expect_eq`, `expect_str` ...; each test in its own process; `nk test` | nothing |
 | [[simd.inc]] | which SIMD extensions the CPU and OS support (`cpu_has`, `cpu_require`) | nothing |
 | [[ccall.inc]] | calling any C function, callbacks, `main` | libc (gcc) |
 | [[proc.inc]] | functions with named arguments and locals (`proc`, `invoke`), `.if`/`.while`/`.repeat` | nothing |
@@ -155,6 +156,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 - [[Recipe - SDL2 Game Loop]]
 - [[Recipe - TCP Server]]
 - [[Recipe - TCP Client and Server]]: a line protocol with net.inc (names, timeouts, fork per client)
+- [[Recipe - Test Your Code]]: `testcase`, `expect_eq`, `nk test`
 - [[Recipe - Use All CPU Cores]]: `parallel_for`, measured speedups
 - [[Recipe - Walk a Directory Tree]]: every file below a directory, with `dir_walk`
 - [[Recipe - Run Other Programs]]: run, capture output, feed input, pipelines, time limits ([[spawn.inc]])
@@ -172,6 +174,8 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 [[Troubleshooting]] lists real assembler, linker and runtime errors with their causes and fixes. [[Glossary]] explains the terms.
 
 How fast is it? [[Benchmark - Assembly, C++ and Python]] compares the same program written in assembly, C++ and Python: size, start-up, speed and memory.
+
+Day to day, [[nk]] does it all from one command: `nk new`, `nk run`, `nk watch` (build and run on every save), `nk test`, `nk doc NAME` (these notes in the terminal); [[nklint]] warns at every build where a register is read after a macro changed it.
 
 To look inside a running program: [[nkgdb]] is gdb with nasmkit commands (registers with changes marked, what a macro line expands to, heap blocks, Vec and Map contents, and an explanation of a crash), and `NK_HEAP_DEBUG=1` makes memory bugs crash at the faulty line ([[heap.inc#Debug mode: NK_HEAP_DEBUG=1]]).
 
