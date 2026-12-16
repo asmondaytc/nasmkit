@@ -22,7 +22,8 @@
 # =============================================================================
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+SELF="$(readlink -f "$0")"
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
 
 out_only=0; force=0
 while [[ "${1:-}" == -* ]]; do
@@ -62,6 +63,10 @@ run() { echo "+ $*"; "$@"; }
 
 make -s -C "$ROOT" lib
 mkdir -p "$outdir"
+# Assemble from the source's own directory: relative %include/incbin paths
+# then mean the same thing wherever nkbuild is started from, and so do the
+# relative paths nasm -MD records for them.
+cd "$srcdir"
 lib="$ROOT/build/libnasmkit.a"
 
 # ---- up to date? ------------------------------------------------------------
@@ -70,7 +75,7 @@ up_to_date() {
     local f
     # dependency file: "obj: src inc1 inc2 \" (make syntax)
     for f in $(sed -e 's/\\$//' "$dep" | tr -s ' \t' '\n' | grep -v ':$') \
-             "$lib" "$(readlink -f "$0")"; do
+             "$lib" "$SELF"; do
         [[ -e "$f" && ! "$f" -nt "$bin" ]] || return 1
     done
 }
