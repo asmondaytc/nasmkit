@@ -26,6 +26,14 @@
 ;  Flags/width/precision as in C:  %-10s  %08x  %+d  %5.2f  %.3s
 ;  Escapes inside FMT: \n \t \r \e \\ \0  (backquote strings work too)
 ;
+;  Sizes for people:
+;    fmt_size BUF, BYTES      BUF (at least FMT_SIZE_MAX = 16 bytes) = the
+;                             size as text, NUL-terminated; rax = length:
+;                             "1023 B", "1.0 KiB", "4.5 KiB", "293.0 KiB",
+;                             "1.2 MiB" ... "16.0 EiB" (one decimal from
+;                             1024 bytes, rounded to the nearest; a size that
+;                             rounds to 1024.0 of a unit is 1.0 of the next)
+;
 ;  Result: print/eprint/fprint: rax = bytes written or -errno (one write()
 ;  per 512 bytes of output, so output is never held back or reordered).
 ;  sprint: rax = length of the full text; rax >= SIZE means it was cut.
@@ -40,7 +48,9 @@
 %include "io.inc"               ; print_* helpers, quit, or_die, fail ...
 %include "proc.inc"              ; proc, .if, .while ... come along
 
-extern nk_vfprint, nk_vsprint
+extern nk_vfprint, nk_vsprint, nk_fmt_size
+
+%define FMT_SIZE_MAX 16          ; room fmt_size needs (it writes at most 11)
 
 ; push the format arguments last-to-first so arg 1 ends up at [rsp]
 %macro __nk_push_args_rev 0-10.nolist
@@ -110,6 +120,12 @@ extern nk_vfprint, nk_vsprint
   %if %0 > 3
     add rsp, 8 * (%0 - 3)
   %endif
+%endmacro
+
+; fmt_size BUF, BYTES  ->  rax = length of the text written to BUF
+%macro fmt_size 2.nolist
+  __nk_load_c %1, %2
+  call nk_fmt_size
 %endmacro
 
 %endif ; NASMKIT_FMT_INC

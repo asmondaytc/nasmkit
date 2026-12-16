@@ -32,7 +32,7 @@ endproc
 ; on_entry(path, type, depth, context) - dir_walk's callback
 proc on_entry, path, type, depth, ctx
     uses rbx, r12
-    local st:STAT_SIZE                  ; on the stack: one per thread
+    local st:Stat_size                  ; on the stack: one per thread
     mov rax, [type]
     .if rax < 0                         ; a folder that could not be read
         invoke report, qword [path], rax
@@ -70,12 +70,12 @@ proc on_entry, path, type, depth, ctx
         .endif
     .endif
     lea rbx, [st]
-    sys_fstatat AT_FDCWD, qword [path], rbx, AT_SYMLINK_NOFOLLOW_
+    sys_fstatat AT_FDCWD, qword [path], rbx, AT_SYMLINK_NOFOLLOW
     .if rax < 0
         invoke report, qword [path], rax
         return WALK_CONTINUE
     .endif
-    mov rax, [rbx + st_size]
+    mov rax, [rbx + Stat.st_size]
     .if rax < qword [opt_min]
         return WALK_CONTINUE
     .endif
@@ -91,17 +91,17 @@ proc on_entry, path, type, depth, ctx
     mutex_lock scan_lock
     vec_add files                       ; a zeroed File
     mov [rax + File.path], r12
-    mov rcx, [rbx + st_size]
+    mov rcx, [rbx + Stat.st_size]
     mov [rax + File.size], rcx
-    mov rcx, [rbx + ST_DEV]
+    mov rcx, [rbx + Stat.st_dev]
     mov [rax + File.dev], rcx
-    mov rcx, [rbx + ST_INO]
+    mov rcx, [rbx + Stat.st_ino]
     mov [rax + File.ino], rcx
-    mov rcx, [rbx + ST_MTIME]
+    mov rcx, [rbx + Stat.st_mtime]
     mov [rax + File.mtime], rcx
-    mov rcx, [rbx + ST_MTIME_NS]
+    mov rcx, [rbx + Stat.st_mtime_nsec]
     mov [rax + File.mtns], rcx
-    mov rcx, [rbx + ST_NLINK]
+    mov rcx, [rbx + Stat.st_nlink]
     mov [rax + File.nlink], rcx
     mutex_unlock scan_lock
     return WALK_CONTINUE

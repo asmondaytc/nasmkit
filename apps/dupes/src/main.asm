@@ -45,49 +45,12 @@ want_choose:   resq 1
 want_link:     resq 1
 nroots:        resq 1                   ; the folders and files to search
 roots:         resq 1                   ; (the operands: an array of pointers)
-sizebuf: resb 32
-sizebuf2: resb 32
+sizebuf: resb FMT_SIZE_MAX
+sizebuf2: resb FMT_SIZE_MAX
 
 section .text
 global _start
 
-; human(n, buf) -> buf = "123 B", "4.5 KiB", "1.2 MiB" ...
-proc human, n, buf
-    uses rbx, r12
-    mov rax, [n]
-    .if rax u< 1024
-        sprint qword [buf], 32, "%d B", rax
-        return
-    .endif
-    mov rbx, 1024                       ; the unit's size
-    xor r12d, r12d                      ; 0 = KiB, 1 = MiB ...
-    .while 1
-        mov rax, rbx
-        shl rax, 10
-        .break rax u> qword [n]
-        .break r12 >= 3
-        mov rbx, rax
-        inc r12
-    .endw
-    ; tenths, rounded: (n * 10 + unit / 2) / unit
-    mov rax, [n]
-    mov rcx, 10
-    mul rcx
-    mov rcx, rbx
-    shr rcx, 1
-    add rax, rcx
-    adc rdx, 0
-    div rbx
-    xor edx, edx
-    mov rcx, 10
-    div rcx
-    lea rcx, [units + r12*4]
-    sprint qword [buf], 32, "%d.%d %s", rax, rdx, rcx
-endproc
-
-section .rodata
-units: db "KiB", 0, "MiB", 0, "GiB", 0, "TiB", 0
-section .text
 
 ; file_at(group, j) -> rax = address of the j-th file of a group
 %macro file_at 2
@@ -113,11 +76,11 @@ proc report
         add r15, rax
         .if qword [opt_quiet] == 0
             .if qword [opt_porcelain] == 0
-                invoke human, qword [r12 + Group.size], sizebuf
+                fmt_size sizebuf, qword [r12 + Group.size]
                 mov rax, [r12 + Group.count]
                 dec rax
                 imul rax, [r12 + Group.size]
-                invoke human, rax, sizebuf2
+                fmt_size sizebuf2, rax
                 .if rbx != 0
                     print_nl
                 .endif
@@ -150,7 +113,7 @@ proc report
         print "No duplicate files (%d files compared).\n", rax
         return
     .endif
-    invoke human, r15, sizebuf
+    fmt_size sizebuf, r15
     .if qword [opt_quiet] == 0
         print_nl
     .endif

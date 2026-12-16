@@ -51,6 +51,7 @@ The text is **not** NUL-terminated; it is `data`, `len` (print it with `%S`, wri
 | [[buf_byte]] `B, BYTE` | append one byte |
 | [[buf_udec]] / [[buf_sdec]] `B, N` | append a number in decimal, unsigned / signed |
 | [[buf_hex]] `B, N [, W]` | append `0x` and hex digits, like [[print_hex]] |
+| [[buf_size]] `B, BYTES` | append a size for people (`4.5 KiB`), like [[fmt_size]] |
 | [[buf_print]] `B, FMT, args…` | append formatted text, exactly as [[print]] formats it; `rax` = bytes added |
 | [[buf_write]] `B, FD` | write everything (short writes and `EINTR` handled); `rax` = 0 or `-errno` |
 | [[buf_flush]] `B, FD` | [[buf_write]], then [[buf_clear]] |

@@ -17,13 +17,13 @@ sys_fstat FD, STATBUF
 | Parameter | Meaning | Accepted forms |
 |---|---|---|
 | `FD` | an open descriptor | register, immediate (`STDIN`), `qword [mem]` |
-| `STATBUF` | address of a `STAT_SIZE` (144) byte buffer | label, register |
+| `STATBUF` | address of a `Stat_size` (144) byte buffer (`struc Stat`) | label, register |
 
 ## Result
 - `rax` = 0 and the buffer filled on success.
 - `rax` = `-EBADF` (9) if `FD` is not open, `-EFAULT` (14) for a bad buffer. See [[Error Handling]].
 
-The layout and field offsets (`st_mode` at 24, 32 bits; `st_size` at 48, 64 bits) are listed in [[sys_stat#struct stat on x86-64]].
+The fields are `struc Stat` (`Stat.st_mode` at 24, 32 bits; `Stat.st_size` at 48, 64 bits), listed in [[File and IO Constants#struct stat]].
 
 ## Registers
 - **Clobbers:** rax (result), rcx, r11, rdi, rsi
@@ -36,7 +36,7 @@ Report the size of whatever stdin is redirected from:
 %include "io.inc"
 
 section .bss
-st: resb STAT_SIZE
+st: resb Stat_size
 
 section .text
 global _start
@@ -44,7 +44,7 @@ _start:
     sys_fstat STDIN, st
     or_die "fstat"
     print_lit "stdin is "
-    print_udec qword [st + st_size]
+    print_udec qword [st + Stat.st_size]
     print_lit " bytes", 10
     sys_exit 0
 ```
@@ -57,7 +57,7 @@ stdin is 123 bytes
 
 ## Notes
 - The typical use is "open, fstat for the size, allocate, read" or "open, fstat, [[sys_mmap]]": see the example in [[sys_mmap]].
-- `st_size` is meaningful for regular files. For pipes, terminals and sockets it is 0; check the type in `st_mode` first (`st_mode & 0o170000`, see [[sys_stat]]).
+- `st_size` is meaningful for regular files. For pipes, terminals and sockets it is 0; check the type in `st_mode` first (`st_mode & S_IFMT`, or [[stat_type]]).
 - Files in `/proc` and `/sys` report size 0 even though reading them returns data. Read them in a loop until [[sys_read]] returns 0.
 
 ## Under the hood

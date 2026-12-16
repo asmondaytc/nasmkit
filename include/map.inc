@@ -26,6 +26,10 @@
 ;  can change afterwards. A value address from map_slot is valid until a
 ;  NEW key is added (setting or reading existing keys never moves anything).
 ;  Memory comes from heap.inc; out of memory stops the program. Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11.
+;  NOT thread-safe: a map used by several threads at once needs a lock
+;  (mutex_lock around every call), or give each thread its own map and merge
+;  them when the threads are done. Reading one map from many threads is fine
+;  while nobody changes it.
 ; =============================================================================
 
 %ifndef NASMKIT_MAP_INC

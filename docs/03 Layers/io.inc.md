@@ -59,13 +59,19 @@ Move the result to rbx or r12–r15 first, as the program below does.
 | [[or_die]] | if `rax` is an error: print "message: reason (errno N)" and exit 1 |
 | [[die]] | the same, unconditionally (`rax` must hold -errno) |
 | [[eprint_errno]] | print the text for the error in `rax` to stderr and carry on |
+| [[errno_str]] | `rax` = the text for an error (`-errno` or `errno`), to put in a message of your own |
 | [[fail]] | print a message to stderr and exit 1 |
 | [[quit]] | exit with a status after running clean-up (restores a [[term_raw]] terminal) |
 
 The error texts are listed in [[Errno Values]].
 
+### Terminals
+| Macro | What it does |
+|---|---|
+| [[is_tty]] | `rax` = 1 if a file descriptor is a terminal, 0 for a file, a pipe or `/dev/null`: decide on colors, a progress line or a full-screen mode |
+
 ## Externs
-The routines behind the macros, from `lib/io.asm`: [[nk_strlen]], [[nk_fput_udec]], [[nk_fput_sdec]], [[nk_fput_hex]], [[nk_fput_cstr]], [[nk_parse_udec]], [[nk_errno_str]], [[nk_die_errno]], [[nk_exit]], and the hook pointer [[nk_exit_hook]]. They follow the System V ABI and may be called directly, from assembly or C.
+The routines behind the macros, from `lib/io.asm`: [[nk_strlen]], [[nk_fput_udec]], [[nk_fput_sdec]], [[nk_fput_hex]], [[nk_fput_cstr]], [[nk_parse_udec]], [[nk_errno_str]], [[nk_is_tty]], [[nk_die_errno]], [[nk_exit]], and the hook pointer [[nk_exit_hook]]. They follow the System V ABI and may be called directly, from assembly or C.
 
 ## Constants
 None of its own (uses those of [[syscalls.inc]]).

@@ -17,7 +17,7 @@ Formatted output in the style of C's `printf`: numbers in any base, padded colum
 
 ## What it includes and needs
 - Includes [[syscalls.inc]] and [[io.inc]], so [[quit]], [[or_die]], [[fail]], [[print_lit]] and the other `io.inc` macros are available with `fmt.inc` alone. It does not include [[str.inc]]; include that too if you use its macros.
-- Runtime: `lib/fmt.asm` in `libnasmkit.a` ([[nk_vfprint]], [[nk_vsprint]]), linked automatically by [[Building with nkbuild|nkbuild]].
+- Runtime: `lib/fmt.asm` and `lib/fmtsize.asm` in `libnasmkit.a` ([[nk_vfprint]], [[nk_vsprint]], [[nk_fmt_size]]), linked automatically by [[Building with nkbuild|nkbuild]].
 - No libc. Works in `_start` programs and in `main` programs.
 
 ## Macros
@@ -27,6 +27,7 @@ Formatted output in the style of C's `printf`: numbers in any base, padded colum
 | [[eprint]] `FMT, args…` | stderr | bytes written, or `-errno` |
 | [[fprint]] `FD, FMT, args…` | any file descriptor | bytes written, or `-errno` |
 | [[sprint]] `BUF, SIZE, FMT, args…` | memory, zero-terminated | full length of the text (`>= SIZE`: cut) |
+| [[fmt_size]] `BUF, BYTES` | memory (`FMT_SIZE_MAX` = 16 bytes), zero-terminated: a size for people, `4.5 KiB` | length of the text |
 
 The conversions (`%d %u %x %X %o %b %p %c %s %S %f %e %%`), flags (`- 0 + space`), width, precision and escapes (`\n \t \r \e \\ \0`) are listed in [[print]].
 
@@ -78,6 +79,6 @@ drill           7    1999.99
 - Doubles round exactly like glibc; `make test` checks this on about 2000 random values every run.
 
 ## See also
-- [[print]], [[eprint]], [[fprint]], [[sprint]]
+- [[print]], [[eprint]], [[fprint]], [[sprint]], [[fmt_size]]
 - [[io.inc]], [[str.inc]]
 - [[libnasmkit Routines]]

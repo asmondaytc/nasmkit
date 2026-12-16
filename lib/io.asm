@@ -98,7 +98,7 @@ nk_exit_hook: dq 0
 section .text
 global nk_utoa, nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex
 global nk_fput_cstr, nk_parse_udec, nk_errno_str, nk_die_errno
-global nk_exit, nk_exit_hook, nk_leave_screen
+global nk_exit, nk_exit_hook, nk_leave_screen, nk_is_tty
 
 ; -----------------------------------------------------------------------------
 ; nk_utoa - write unsigned decimal of rax at [rdi]   (internal convention)
@@ -315,6 +315,22 @@ nk_errno_str:
     jmp .next
 .found:
     mov rax, [rax + 8]
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_is_tty(fd) -> rax = 1 if fd is a terminal, else 0 (asks with the TCGETS
+;   ioctl, like isatty(3): a file, a pipe, /dev/null or a closed fd give 0)
+; -----------------------------------------------------------------------------
+nk_is_tty:
+    sub rsp, 72                         ; struct termios (60 bytes), aligned
+    mov esi, 0x5401                     ; TCGETS
+    mov rdx, rsp
+    mov eax, SYS_ioctl
+    syscall
+    add rsp, 72
+    test rax, rax
+    sete al
+    movzx eax, al
     ret
 
 ; -----------------------------------------------------------------------------

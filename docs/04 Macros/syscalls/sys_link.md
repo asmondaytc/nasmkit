@@ -34,8 +34,8 @@ sys_link EXISTING, NEWPATH
 %include "file.inc"
 
 section .bss
-stat_a: resb STAT_SIZE
-stat_b: resb STAT_SIZE
+stat_a: resb Stat_size
+stat_b: resb Stat_size
 
 section .text
 global _start
@@ -49,8 +49,8 @@ _start:
     print "linking again: %d (-EEXIST)\n", rbx
     sys_stat "a.txt", stat_a
     sys_stat "b.txt", stat_b
-    mov rax, [stat_a + 8]                  ; st_ino
-    .if rax == qword [stat_b + 8]
+    mov rax, [stat_a + Stat.st_ino]
+    .if rax == qword [stat_b + Stat.st_ino]
         print "a.txt and b.txt are the same file (inode %d)\n", rax
     .endif
     sys_unlink "a.txt"

@@ -149,10 +149,17 @@ Nothing to link. `global _start` gives an `ld`-linked static binary; `global mai
 | [[print_lit]] | write a literal string to stdout |
 | [[eprint_lit]] | write a literal string to stderr |
 
+### struct stat
+`struc Stat` is the `struct stat` that [[sys_stat]], [[sys_fstat]] and [[sys_fstatat]] fill, with every field at its x86-64 offset and with its real size: reserve `Stat_size` (144) bytes, read `[rbx + Stat.st_size]` (8 bytes), `[rbx + Stat.st_mode]` (4 bytes). Because the field sizes are in the struc, [[nklint]] can check that an access reads as many bytes as the field has. The fields and the `S_IF*` type bits are listed in [[File and IO Constants#struct stat]].
+
+| Macro | What it does |
+|---|---|
+| [[stat_type]] | `rax` = the `DT_*` type (`DT_REG`, `DT_DIR` …) of a filled `Stat` |
+
 ## Constants
 `syscalls.inc` defines all of these; each group has its own note:
 - [[Syscall Numbers]]: `SYS_read` … `SYS_getrandom`
-- [[File and IO Constants]]: `STDIN`/`STDOUT`/`STDERR`, `O_*`, `AT_*`, `SEEK_*`, `F_*`, `F_OK`/`R_OK`/`W_OK`/`X_OK`, `struct stat` offsets, `IOVEC_SIZE`, `GRND_*`
+- [[File and IO Constants]]: `STDIN`/`STDOUT`/`STDERR`, `O_*`, `AT_*`, `SEEK_*`, `F_*`, `F_OK`/`R_OK`/`W_OK`/`X_OK`, `struc Stat` and `S_IF*`, `IOVEC_SIZE`, `GRND_*`
 - [[Memory Constants]]: `PROT_*`, `MAP_*`, `MREMAP_MAYMOVE`, `MADV_*`
 - [[Socket Constants]]: `AF_*`, `SOCK_*`, `SOL_SOCKET`, `SO_REUSEADDR`, `INADDR_*`, `htons()`
 - [[Process and Signal Constants]]: `SIG*`, `WNOHANG`, `WEXITED`…, `P_*`, `CLD_*`, `siginfo_t` offsets

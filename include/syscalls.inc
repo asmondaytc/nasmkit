@@ -21,6 +21,11 @@
 ;  Result:     rax  (a negative value -4095..-1 is -errno)
 ;  Clobbers:   rax, rcx, r11 and the argument registers used
 ;
+;  Also here: struc Stat (struct stat with every field: [rbx + Stat.st_size],
+;  Stat_size bytes), S_IFMT S_IFREG S_IFDIR ..., and
+;    stat_type ST         rax = DT_* type of the struct stat at address ST
+;  cstr, print_lit, eprint_lit (data helpers at the end).
+;
 ; =============================================================================
 
 %ifndef NASMKIT_SYSCALLS_INC
@@ -278,10 +283,46 @@ default rel
 %define INADDR_ANY        0
 %define INADDR_LOOPBACK   0x0100007F    ; 127.0.0.1 as stored in memory
 
-; struct stat (x86-64): useful field offsets
-%define STAT_SIZE      144     ; sizeof(struct stat)
-%define st_mode         24
-%define st_size         48
+; struct stat of x86-64 Linux (stat, fstat, fstatat), every field with its
+; real size, so [rbx + Stat.st_size] reads 8 bytes and [rbx + Stat.st_mode]
+; 4 (nklint checks the sizes). Reserve Stat_size (144) bytes for one.
+struc Stat
+  .st_dev:        resq 1        ; device of the file system
+  .st_ino:        resq 1        ; inode number
+  .st_nlink:      resq 1        ; names (hard links) the file has
+  .st_mode:       resd 1        ; type (S_IFMT bits) and permissions
+  .st_uid:        resd 1        ; owner
+  .st_gid:        resd 1        ; group
+  .pad0:          resd 1
+  .st_rdev:       resq 1        ; the device, for a device file
+  .st_size:       resq 1        ; bytes (a symbolic link: its target's length)
+  .st_blksize:    resq 1        ; good block size for I/O
+  .st_blocks:     resq 1        ; 512-byte blocks really used on disk
+  .st_atime:      resq 1        ; last access: seconds since 1970
+  .st_atime_nsec: resq 1        ;   and nanoseconds
+  .st_mtime:      resq 1        ; last change of the contents
+  .st_mtime_nsec: resq 1
+  .st_ctime:      resq 1        ; last change of the inode (owner, mode, links)
+  .st_ctime_nsec: resq 1
+  .unused:        resq 3
+endstruc
+
+; the older names (numbers, so they also work in %if and `local st:STAT_SIZE`);
+; tests/checks/small.sh checks they equal the Stat offsets
+%define STAT_SIZE      144     ; sizeof(struct stat) = Stat_size
+%define st_mode         24     ; = Stat.st_mode
+%define st_size         48     ; = Stat.st_size
+
+; st_mode: the type is (st_mode & S_IFMT); (st_mode >> 12) & 15 is the DT_*
+; number of dir.inc (stat_type gives it)
+%define S_IFMT    0o170000
+%define S_IFSOCK  0o140000
+%define S_IFLNK   0o120000
+%define S_IFREG   0o100000
+%define S_IFBLK   0o060000
+%define S_IFDIR   0o040000
+%define S_IFCHR   0o020000
+%define S_IFIFO   0o010000
 
 ; struct iovec (readv/writev): u64 base at +0, u64 len at +8
 %define IOVEC_SIZE      16
@@ -730,6 +771,16 @@ default rel
 %endmacro
 %macro sys_getsockopt 5.nolist
   sys SYS_getsockopt, %1, %2, %3, %4, %5      ; fd, level, opt, val*, len*
+%endmacro
+
+; stat_type ST  - rax = the DT_* type (dir.inc: DT_REG, DT_DIR, DT_LNK ...)
+;                 of the struct stat at address ST: (st_mode >> 12) & 15.
+;                 Clobbers rdi.
+%macro stat_type 1.nolist
+  __nk_load_c %1
+  mov eax, [rdi + Stat.st_mode]
+  shr eax, 12
+  and eax, 15
 %endmacro
 
 ; ----------------------------------------------------------- data helpers ---

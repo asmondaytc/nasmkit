@@ -18,7 +18,7 @@ sys_fstatat DIRFD, PATH, STATBUF [, FLAGS]
 |---|---|---|
 | `DIRFD` | a directory descriptor, or `AT_FDCWD` (-100) | register, immediate |
 | `PATH` | the file; relative to `DIRFD` unless absolute | label, register, `"string"` |
-| `STATBUF` | address of a `STAT_SIZE` (144) byte buffer | label, register |
+| `STATBUF` | address of a `Stat_size` (144) byte buffer (`struc Stat`) | label, register |
 | `FLAGS` | 0 (default) or `AT_SYMLINK_NOFOLLOW` (0x100): describe a symbolic link itself, not its target | immediate |
 
 ## Result
@@ -36,7 +36,7 @@ sys_fstatat DIRFD, PATH, STATBUF [, FLAGS]
 %include "io.inc"
 
 section .bss
-st: resb STAT_SIZE
+st: resb Stat_size
 
 section .text
 global _start
@@ -44,16 +44,16 @@ _start:
     ; /proc/self is a symbolic link to /proc/<pid>
     sys_fstatat AT_FDCWD, "/proc/self", st, AT_SYMLINK_NOFOLLOW
     or_die "fstatat"
-    mov eax, [st + st_mode]
-    and eax, 0xF000                 ; file type bits
+    mov eax, [st + Stat.st_mode]
+    and eax, S_IFMT                 ; file type bits (0xF000)
     mov rbx, rax
     print_lit "with AT_SYMLINK_NOFOLLOW: "
     print_hex rbx, 4
     print_lit "  (symbolic link)", 10
     sys_fstatat AT_FDCWD, "/proc/self", st      ; flags default to 0
     or_die "fstatat"
-    mov eax, [st + st_mode]
-    and eax, 0xF000
+    mov eax, [st + Stat.st_mode]
+    and eax, S_IFMT
     mov rbx, rax
     print_lit "following the link:       "
     print_hex rbx, 4
@@ -78,7 +78,7 @@ missing file: -2  (-ENOENT)
 - **With `AT_SYMLINK_NOFOLLOW` it works like C's `lstat`**: the file type is `0xA000` (link) and `st_size` is the length of the target text.
 - `sys_fstatat AT_FDCWD, PATH, BUF` is the same as [[sys_stat]].
 - The kernel calls this `newfstatat`; the number is `SYS_newfstatat`, the macro uses the C name.
-- The file type is `st_mode & 0xF000`: `0x8000` regular file, `0x4000` directory, `0xA000` symbolic link.
+- The file type is `st_mode & S_IFMT` (0xF000): `S_IFREG` (0x8000) regular file, `S_IFDIR` (0x4000) directory, `S_IFLNK` (0xA000) symbolic link. [[stat_type]] gives it as a `DT_*` number.
 
 ## Under the hood
 ```nasm

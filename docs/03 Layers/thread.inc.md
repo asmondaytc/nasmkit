@@ -23,7 +23,7 @@ Not needed for waiting on several things at once (sockets, a terminal, child pro
 
 ## What it includes and needs
 - Includes [[syscalls.inc]] and [[io.inc]].
-- Runtime: `lib/thread.asm`, `lib/mutex.asm` and `lib/queue.asm` in `libnasmkit.a`, linked automatically. Works in `_start` programs. In `main` programs too, but the threads themselves must not call C functions (see [[#What is safe in the library]]).
+- Runtime: `lib/thread.asm`, `lib/mutex.asm` and `lib/queue.asm` in `libnasmkit.a`, linked automatically. Works in `_start` programs and in `main` (C library) programs alike. In a `main` program the threads that thread.inc starts ([[thread_start]], [[parallel_for]], the workers of [[dir_walk_parallel]]) must run nasmkit code and system calls only, never a C function; the main thread calls C as usual, also while they run (the tests run [[parallel_for]] on every CPU, with the heap, [[sprint]], atomics and a mutex in the threads, between `printf` and `malloc` calls of the main thread). See [[#What is safe in the library]].
 
 ## Macros
 | Macro | Does | `rax` |

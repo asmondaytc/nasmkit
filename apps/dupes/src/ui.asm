@@ -261,7 +261,7 @@ proc draw
     ; the header
     vec_at groups, qword [cur_group]
     mov r12, rax
-    invoke human2, qword [r12 + Group.size], size1
+    fmt_size size1, qword [r12 + Group.size]
     mov rax, [cur_group]
     inc rax
     sprint line, 1024, " dupes   group %d of %d   %d identical files, %s each", rax, qword [groups + Vec.len], qword [r12 + Group.count], size1
@@ -351,7 +351,7 @@ proc draw
         add r14, File_size
         inc rbx
     .endw
-    invoke human2, qword [freed], size2
+    fmt_size size2, qword [freed]
     sprint line, 1024, "Marked: %d to delete, %d to link, about %s freed", qword [ndel], qword [nlnk], size2
     invoke put_fit, line, qword [cols]
     invoke put, `\e[K\r\n\e[2m`

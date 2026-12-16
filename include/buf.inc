@@ -23,6 +23,8 @@
 ;    buf_sdec B, N            signed decimal
 ;    buf_hex  B, N [, W]      0x... hex, at least W digits (default 1),
 ;                             like print_hex
+;    buf_size B, BYTES        a size for people, like fmt_size (fmt.inc):
+;                             "1023 B", "4.5 KiB", "1.2 MiB" ...
 ;    buf_print B, FMT [, arg ...]   formatted, exactly like print (fmt.inc):
 ;                             rax = bytes appended
 ;  Using the contents:
@@ -65,6 +67,7 @@ endstruc
 extern nk_buf_init, nk_buf_free, nk_buf_clear, nk_buf_add, nk_buf_str
 extern nk_buf_byte, nk_buf_udec, nk_buf_sdec, nk_buf_hex, nk_buf_write
 extern nk_buf_flush, nk_buf_cstr, nk_buf_reserve, nk_buf_commit, nk_vbprint
+extern nk_buf_size
 %endif
 
 
@@ -103,6 +106,10 @@ extern nk_buf_flush, nk_buf_cstr, nk_buf_reserve, nk_buf_commit, nk_vbprint
 %macro buf_hex 2-3.nolist 1
   __nk_load_c %1, %2, %3
   call nk_buf_hex
+%endmacro
+%macro buf_size 2.nolist
+  __nk_load_c %1, %2
+  call nk_buf_size
 %endmacro
 %macro buf_write 2.nolist
   __nk_load_c %1, %2

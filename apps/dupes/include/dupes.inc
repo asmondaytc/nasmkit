@@ -9,14 +9,6 @@
 %include "spawn.inc"
 %include "thread.inc"
 
-; struct stat fields used (x86-64 Linux)
-%define ST_DEV          0
-%define ST_INO          8
-%define ST_NLINK        16
-%define ST_MTIME        88
-%define ST_MTIME_NS     96
-%define AT_SYMLINK_NOFOLLOW_ 0x100
-
 %define HEAD_BYTES      4096            ; the first hash covers this much
 
 ; one regular file found by the scan
@@ -59,7 +51,7 @@ extern scan_root, files, opt_min, opt_name, opt_hidden, opt_depth, errors
 ; match.asm
 extern match_files, groups, links, repeats, bytes_hashed, same_content, opt_sha, opt_jobs
 ; act.asm
-extern act_choose, act_rule_group, act_plan, act_apply, confirm, human2
+extern act_choose, act_rule_group, act_plan, act_apply, confirm
 extern opt_mode, opt_rule, opt_prefer, nprefer, keep_ref
 ; ui.asm
 extern choose_ui

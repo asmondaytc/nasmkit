@@ -10,7 +10,8 @@
 ;    uses REG [, REG ...]          save callee-saved registers you change
 ;                                  (rbx, r12-r15); restored at return
 ;    local NAME [, NAME:BYTES ...] stack variables: NAME is 8 bytes,
-;                                  NAME:64 is a 64-byte buffer
+;                                  NAME:64 is a 64-byte buffer (BYTES may
+;                                  be a struc size: st:Stat_size)
 ;    return [VALUE]                leave the function (rax = VALUE if given)
 ;    endproc                       end of the function
 ;    invoke FUNC [, args...]       call a proc (or any C-ABI function)
@@ -853,6 +854,7 @@
   %assign __nk_in_proc 1
   %assign __nk_proc_id __nk_proc_id + 1
   %assign __nk_proc_off 0
+  %assign __nk_proc_nsym 0              ; locals sized by assembler symbols
   %define __nk_proc_names ""
   %define __nk_proc_uses ""
   %define __nk_proc_nuses 0
@@ -906,20 +908,65 @@
   %endrep
 %endmacro
 
+; __nk_has_symbol "text" -> __nk_found = 1 if the text names an assembler
+; symbol (a name like Item_size, or $), 0 if it is only numbers and
+; operators (0x10 and 10h are numbers: a letter after a digit is not a name)
+%define __nk_idstart "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_.?@$"
+%define __nk_idchar  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_.?@$#~0123456789"
+%macro __nk_has_symbol 1.nolist
+  %assign %%found 0
+  %strlen %%n %1
+  %assign %%i 1
+  %define %%prev ""
+  %rep %%n
+    %substr %%c %1 %%i, 1
+    __nk_strfind __nk_idstart, %%c
+    %if __nk_pos
+      %ifidn %%prev, ""
+        %assign %%found 1
+        %exitrep
+      %endif
+      __nk_strfind __nk_idchar, %%prev
+      %if __nk_pos == 0
+        %assign %%found 1
+        %exitrep
+      %endif
+    %endif
+    %xdefine %%prev %%c
+    %assign %%i %%i + 1
+  %endrep
+  %assign __nk_found %%found
+%endmacro
+
 ; local NAME [, NAME:BYTES ...]
+; BYTES is a number or a constant expression. When it names an assembler
+; symbol (local st:Stat_size, items:Item_size * 4: struc sizes are equ
+; symbols, which the preprocessor cannot always evaluate, e.g. a struc
+; defined further down), this local and every later one get their offsets
+; as equ symbols (..@nkprocN_oK) that NASM resolves when it assembles; the
+; layout rules are the same (rounded to 8, 16-byte aligned from 16 bytes).
 %macro local 1-*.nolist
   %if __nk_in_proc == 0
     %fatal "local outside a proc"
   %endif
   %rep %0
     %defstr %%spec %1
+    %assign %%symbolic 0
     __nk_strfind %%spec, ":"
     %if __nk_pos
       %strlen %%len %%spec
       %substr %%nm %%spec 1, __nk_pos - 1
       %substr %%sz %%spec __nk_pos + 1, %%len - __nk_pos
       %deftok %%size %%sz
-      %assign %%bytes ((%%size) + 7) & ~7
+      %ifnum %%size
+      %else
+        %defstr %%expanded %[%%size]
+        __nk_has_symbol %%expanded
+        %assign %%symbolic __nk_found
+      %endif
+      %if %%symbolic == 0
+        %assign %%bytes ((%%size) + 7) & ~7
+      %endif
     %else
       %define %%nm %%spec
       %assign %%bytes 8
@@ -940,12 +987,30 @@
       %strcat %%m "local ", %%nm, " is an operand size word: pick another name (inside the proc it would break every '", %%nm, " [...]')"
       %fatal %%m
     %endif
-    %if %%bytes >= 16                   ; buffers: 16-byte aligned for SSE
-      %assign __nk_proc_off ((__nk_proc_off + %%bytes + 15) & ~15)
+    %if %%symbolic || __nk_proc_nsym
+      ; offset = prev + bytes, rounded up to 16 if bytes >= 16, computed by
+      ; the assembler: ..@nkprocN_oK equ ...
+      %if __nk_proc_nsym
+        %xdefine %%prev ..@nkproc%[__nk_proc_id]_o%[__nk_proc_nsym]
+      %else
+        %xdefine %%prev __nk_proc_off
+      %endif
+      %if %%symbolic
+        %xdefine %%b (((%%size) + 7) & ~7)
+      %else
+        %xdefine %%b %%bytes
+      %endif
+      %assign __nk_proc_nsym __nk_proc_nsym + 1
+..@nkproc%[__nk_proc_id]_o%[__nk_proc_nsym] equ (%%prev) + %%b + ((%%b >= 16) * ((16 - (((%%prev) + %%b) & 15)) & 15))
+      __nk_proc_define %%nm, ..@nkproc%[__nk_proc_id]_o%[__nk_proc_nsym]
     %else
-      %assign __nk_proc_off __nk_proc_off + %%bytes
+      %if %%bytes >= 16                 ; buffers: 16-byte aligned for SSE
+        %assign __nk_proc_off ((__nk_proc_off + %%bytes + 15) & ~15)
+      %else
+        %assign __nk_proc_off __nk_proc_off + %%bytes
+      %endif
+      __nk_proc_define %%nm, __nk_proc_off
     %endif
-    __nk_proc_define %%nm, __nk_proc_off
     %rotate 1
   %endrep
 %endmacro
@@ -995,7 +1060,11 @@
   %endrep
   leave
   ret
+  %if __nk_proc_nsym
+..@nkproc%[__nk_proc_id]_frame equ (..@nkproc%[__nk_proc_id]_o%[__nk_proc_nsym] + 15) & ~15
+  %else
 ..@nkproc%[__nk_proc_id]_frame equ (__nk_proc_off + 15) & ~15
+  %endif
   %ifnidn __nk_proc_names, ""
     __nk_undef_all __nk_proc_names
   %endif
