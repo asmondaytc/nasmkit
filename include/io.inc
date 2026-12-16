@@ -29,6 +29,7 @@
 %define NASMKIT_IO_INC
 
 %include "syscalls.inc"
+%include "proc.inc"             ; proc, .if, .while ... are always available
 
 extern nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex, nk_fput_cstr
 extern nk_parse_udec, nk_errno_str, nk_die_errno, nk_exit, nk_exit_hook

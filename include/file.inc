@@ -32,6 +32,7 @@
 
 %include "syscalls.inc"
 %include "io.inc"                ; jerr, or_die, fail, quit, strlen ...
+%include "proc.inc"              ; proc, .if, .while ... come along
 
 %define NK_READER_BUFSZ 65536
 

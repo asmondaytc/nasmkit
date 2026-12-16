@@ -38,6 +38,7 @@
 
 %include "syscalls.inc"
 %include "io.inc"               ; print_* helpers, quit, or_die, fail ...
+%include "proc.inc"              ; proc, .if, .while ... come along
 
 extern nk_vfprint, nk_vsprint
 

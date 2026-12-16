@@ -308,6 +308,27 @@ grep -q "prefix/share/nasmkit/include" <("$TMP/prefix/bin/nkbuild" -f "$TMP/else
 make -s uninstall PREFIX="$TMP/prefix" >/dev/null && [[ ! -e "$TMP/prefix/bin/nkbuild" ]] && ok "make uninstall" || bad "make uninstall"
 tools/nkcheck >/dev/null && ok "nkcheck: requirements present" || bad "nkcheck"
 
+echo "== course programs"
+n_ok=0; n_bad=0
+for src in course/*/*.asm; do
+  [[ -e "$src" ]] || continue
+  base="${src%.asm}"; name="${base#course/}"
+  if ! out=$(tools/nkbuild "$src" 2>&1); then
+    bad "course: $name builds" "$(echo "$out" | grep -E 'error|fatal' | head -3)"; n_bad=$((n_bad+1)); continue
+  fi
+  if [[ -f "$base.expected" ]]; then
+    bin="$ROOT/$(dirname "$src")/build/$(basename "$base")"
+    args=(); [[ -f "$base.args" ]] && read -r -a args < "$base.args"
+    if [[ -f "$base.stdin" ]]; then got=$( (cd "$(dirname "$src")" && timeout 10 "$bin" "${args[@]}" < "$ROOT/$base.stdin") 2>&1 )
+    else got=$( (cd "$(dirname "$src")" && timeout 10 "$bin" "${args[@]}" < /dev/null) 2>&1 ); fi
+    if [[ "$got" == "$(cat "$base.expected")" ]]; then n_ok=$((n_ok+1)); else
+      bad "course: $name output" "$(diff <(echo "$got") "$base.expected" | head -6)"; n_bad=$((n_bad+1)); fi
+  else
+    n_ok=$((n_ok+1))
+  fi
+done
+(( n_ok + n_bad > 0 )) && { (( n_bad == 0 )) && ok "course: all $n_ok programs build and print what they should" || true; }
+
 echo "== Lite XL plugin"
 LXAPP=$(ls "$HOME"/bin/LiteXL*.AppImage 2>/dev/null | head -1)
 if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then

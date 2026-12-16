@@ -262,6 +262,7 @@ proc sounds
             sound_tone_then 1047, 250, 40
         .endif
     .endif
+    mov rax, [state]                            ; (the sound macros overwrote rax)
     mov [last_state], rax
 endproc
 

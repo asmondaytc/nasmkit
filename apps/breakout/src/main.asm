@@ -414,7 +414,7 @@ proc main
             invoke run_shot, rax, r12, r13
             return rax
         .endif
-        eprint "usage: breakout | --test|--check|--idle SEED STEPS | --shot FILE SEED STEPS\n"
+        eprint "usage: breakout | --test|--check|--idle SEED STEPS | --shot FILE SEED STEPS | --title-shot FILE\n"
         return 2
     .endif
     invoke run_window
