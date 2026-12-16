@@ -99,7 +99,7 @@ install: lib apps
 	for a in $(APP_CMDS); do app=$${a%%:*}; cmd=$${a##*:}; [ -f "apps/$$app/build/$$app" ] || continue; \
 	  cp "apps/$$app/build/$$app" "$(KITDIR)/bin/$$cmd" && ln -sf "$(KITDIR)/bin/$$cmd" "$(BINDIR)/$$cmd"; done
 	@echo "installed nasmkit $(VERSION) in $(KITDIR)"
-	@echo "commands in $(BINDIR): $(BIN_TOOLS) and the programs seek, ff, dupes, nkview (is $(BINDIR) on your PATH?)"
+	@echo "commands in $(BINDIR): $(BIN_TOOLS) and the programs $$(cd "$(KITDIR)/bin" && echo *) (is $(BINDIR) on your PATH?)"
 
 uninstall:
 	rm -rf "$(KITDIR)"
