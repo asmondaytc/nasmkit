@@ -56,23 +56,24 @@ PREFIX  ?= $(HOME)/.local
 KITDIR   = $(PREFIX)/share/nasmkit
 BINDIR   = $(PREFIX)/bin
 VERSION := $(shell cat VERSION)
+BIN_TOOLS := nkbuild nknew nkaddr       # linked into BINDIR / /usr/bin
+KIT_FILES := include templates tools docs editor course VERSION README.md
 
-.PHONY: install uninstall install-editor dist
+.PHONY: install uninstall install-editor dist deb
 install: lib
 	rm -rf "$(KITDIR)"
 	mkdir -p "$(KITDIR)/build" "$(BINDIR)"
-	cp -r include templates tools docs editor course VERSION README.md "$(KITDIR)/"
+	cp -r $(KIT_FILES) "$(KITDIR)/"
 	rm -rf "$(KITDIR)/docs/.obsidian/workspace"* "$(KITDIR)/course/"*/build
+	find "$(KITDIR)" -name __pycache__ -prune -exec rm -rf {} +
 	cp $(LIB) "$(KITDIR)/build/"
-	ln -sf "$(KITDIR)/tools/nkbuild" "$(BINDIR)/nkbuild"
-	ln -sf "$(KITDIR)/tools/nknew" "$(BINDIR)/nknew"
-	ln -sf "$(KITDIR)/tools/nkaddr" "$(BINDIR)/nkaddr"
+	for t in $(BIN_TOOLS); do ln -sf "$(KITDIR)/tools/$$t" "$(BINDIR)/$$t"; done
 	@echo "installed nasmkit $(VERSION) in $(KITDIR)"
 	@echo "commands: $(BINDIR)/nkbuild, $(BINDIR)/nknew, $(BINDIR)/nkaddr  (is $(BINDIR) on your PATH?)"
 
 uninstall:
 	rm -rf "$(KITDIR)"
-	rm -f "$(BINDIR)/nkbuild" "$(BINDIR)/nknew" "$(BINDIR)/nkaddr"
+	for t in $(BIN_TOOLS); do rm -f "$(BINDIR)/$$t"; done
 	@echo "removed nasmkit from $(PREFIX)"
 
 LITEXL_PLUGINS ?= $(HOME)/.config/lite-xl/plugins
@@ -95,3 +96,22 @@ dist:
 	      --transform 's,^\.,nasmkit-$(VERSION),' . && mv "$$tmp" nasmkit-$(VERSION).tar.gz; \
 	fi
 	@echo "wrote nasmkit-$(VERSION).tar.gz"
+
+# a Debian package: the kit in /usr/share/nasmkit, the tools in /usr/bin
+# (install with: sudo apt install ./nasmkit_VERSION-1_amd64.deb)
+DEB_ROOT := build/deb/nasmkit
+DEB_KIT  := $(DEB_ROOT)/usr/share/nasmkit
+deb: lib
+	rm -rf build/deb
+	mkdir -p "$(DEB_KIT)/build" "$(DEB_ROOT)/usr/bin" "$(DEB_ROOT)/DEBIAN" "$(DEB_ROOT)/usr/share/doc/nasmkit"
+	cp -r $(KIT_FILES) "$(DEB_KIT)/"
+	rm -rf "$(DEB_KIT)/docs/.obsidian/workspace"* "$(DEB_KIT)/course/"*/build
+	find "$(DEB_KIT)" -name __pycache__ -prune -exec rm -rf {} +
+	cp $(LIB) "$(DEB_KIT)/build/"
+	for t in $(BIN_TOOLS); do ln -s "../share/nasmkit/tools/$$t" "$(DEB_ROOT)/usr/bin/$$t"; done
+	ln -s ../../nasmkit/README.md "$(DEB_ROOT)/usr/share/doc/nasmkit/README.md"
+	chmod -R u=rwX,go=rX "$(DEB_ROOT)"
+	sed -e 's/@VERSION@/$(VERSION)/' -e "s/@SIZE@/$$(du -sk "$(DEB_ROOT)/usr" | cut -f1)/" \
+	    packaging/control.in > "$(DEB_ROOT)/DEBIAN/control"
+	fakeroot dpkg-deb --build --root-owner-group "$(DEB_ROOT)" nasmkit_$(VERSION)-1_amd64.deb
+

@@ -4,3 +4,5 @@ docs/.obsidian/workspace*.json
 docs/.obsidian/cache
 docs/.trash/
 __pycache__/
+nasmkit_*.deb
+.claude/

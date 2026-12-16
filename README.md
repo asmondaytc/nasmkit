@@ -13,6 +13,7 @@ From a checkout (needs NASM, binutils, gcc, make, python3, pkg-config;
 ```sh
 make install                 # kit -> ~/.local/share/nasmkit, nkbuild/nknew/nkaddr -> ~/.local/bin
 make install PREFIX=/opt/nk  # elsewhere
+make deb                     # a Debian package (sudo apt install ./nasmkit_*.deb)
 make install-editor          # link the Lite XL plugin into ~/.config/lite-xl/plugins
 make uninstall               # remove it again
 make dist                    # nasmkit-VERSION.tar.gz to copy to another machine
