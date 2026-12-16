@@ -86,6 +86,43 @@ extern cairo_surface_write_to_png, cairo_surface_destroy
 %define gdk_ev_state    48      ; dword: modifier / button mask
 %define gdk_ev_button   52      ; dword: 1 left, 2 middle, 3 right (button events)
 
+; text buffers (GtkTextView's model)
+extern gtk_text_buffer_get_bounds, gtk_text_buffer_get_text
+extern gtk_text_buffer_get_modified, gtk_text_buffer_set_modified
+extern gtk_text_buffer_get_char_count
+extern gtk_text_view_set_monospace, gtk_text_view_set_wrap_mode
+extern gtk_text_view_set_left_margin, gtk_text_view_set_right_margin
+extern gtk_widget_set_vexpand, gtk_widget_set_hexpand
+
+; dialogs
+extern gtk_file_chooser_native_new, gtk_native_dialog_run
+extern gtk_file_chooser_get_filename, gtk_file_chooser_set_do_overwrite_confirmation
+extern gtk_message_dialog_format_secondary_text
+extern g_object_unref
+
+%define GTK_TEXT_ITER_SIZE          80      ; sizeof(GtkTextIter): reserve this
+%define GTK_WRAP_NONE               0
+%define GTK_WRAP_WORD               2
+%define GTK_FILE_CHOOSER_ACTION_OPEN 0
+%define GTK_FILE_CHOOSER_ACTION_SAVE 1
+%define GTK_RESPONSE_ACCEPT        -3
+%define GTK_RESPONSE_YES           -8
+%define GTK_RESPONSE_NO            -9
+%define GTK_DIALOG_MODAL            1
+%define GTK_MESSAGE_INFO            0
+%define GTK_MESSAGE_WARNING         1
+%define GTK_MESSAGE_QUESTION        2
+%define GTK_MESSAGE_ERROR           3
+%define GTK_BUTTONS_OK              1
+%define GTK_BUTTONS_YES_NO          4
+
+; GdkEventKey ("key-press-event"): state and keyval
+%define gdk_key_state              24      ; dword: modifier mask
+%define gdk_key_keyval             28      ; dword: GDK_KEY_* value
+%define GDK_SHIFT_MASK             (1 << 0)
+%define GDK_CONTROL_MASK           (1 << 2)
+%define GDK_MOD1_MASK              (1 << 3)        ; Alt
+
 %define GTK_WINDOW_TOPLEVEL        0
 %define GTK_ORIENTATION_HORIZONTAL 0
 %define GTK_ORIENTATION_VERTICAL   1

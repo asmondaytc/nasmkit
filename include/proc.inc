@@ -42,6 +42,7 @@
 ;    RIGHT a register, immediate, or sized memory if LEFT is a register.
 ;    Or a flag test: zero carry sign overflow parity, or !zero etc.
 ;    Or a single operand: true if it is non-zero  (.if rax / .while byte [rsi])
+;    Or a constant: .while 1 ... .endw loops until .break (no test emitted)
 ;    Several comparisons can be joined with && or with || (not both).
 ;
 ;  Every condition becomes cmp/test + one conditional jump: nothing hidden.
@@ -51,6 +52,7 @@
 %define NASMKIT_PROC_INC
 
 %include "ccall.inc"
+%include "io.inc"                ; jerr, or_die, fail, quit, strlen ...
 
 %assign __nk_in_proc   0
 %assign __nk_proc_id   0
@@ -299,6 +301,15 @@
       %if %%bad
         %strcat %%m "condition ", %%trim, ": put spaces around the operator (rax > 10, not rax>10)"
         %fatal %%m
+      %endif
+      %ifnum %%tok
+        ; a constant: .while 1 loops until .break; .if 0 skips its block
+        %if %1 && (%%tok) != 0
+          jmp %2
+        %elif %1 == 0 && (%%tok) == 0
+          jmp %2
+        %endif
+        %exitmacro
       %endif
       __nk_is_reg %%tok
       %if __nk_found

@@ -265,3 +265,246 @@ nk_read_key:
 .fail:
     mov rax, -1
     ret
+
+; =============================================================================
+;  Key codes and line input
+; =============================================================================
+%define TK_UP     0x101
+%define TK_DOWN   0x102
+%define TK_RIGHT  0x103
+%define TK_LEFT   0x104
+%define TK_HOME   0x105
+%define TK_END    0x106
+%define TK_INSERT 0x107
+%define TK_DELETE 0x108
+%define TK_PGUP   0x109
+%define TK_PGDN   0x10A
+%define ESC_WAIT_MS 30          ; how long a lone Esc waits for more bytes
+
+global nk_read_keycode, nk_term_read_line
+
+; byte_ready(): ZF = 0 if a byte arrives on stdin within ESC_WAIT_MS
+byte_ready:
+    sub rsp, 8
+    mov dword [rsp], 0                  ; struct pollfd { fd = 0,
+    mov word [rsp + 4], POLLIN          ;   events = POLLIN, revents }
+    mov word [rsp + 6], 0
+    mov rdi, rsp
+    mov esi, 1
+    mov edx, ESC_WAIT_MS
+    mov eax, SYS_poll
+    syscall
+    add rsp, 8
+    cmp rax, 0
+    jle .no
+    test eax, eax                       ; ZF = 0
+    ret
+.no:
+    cmp eax, eax                        ; ZF = 1
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_read_keycode() -> rax = byte (0..255), TK_* for arrow/editing keys,
+;   27 for a lone Esc, -1 at end of input. Decodes ESC [ X, ESC O X and
+;   ESC [ n ~ sequences; unknown sequences are skipped.
+; -----------------------------------------------------------------------------
+nk_read_keycode:
+    push rbx
+.again:
+    call nk_read_key
+    cmp rax, 27
+    jne .ret
+    call byte_ready
+    jz .lone_esc
+    call nk_read_key
+    cmp rax, '['
+    je .csi
+    cmp rax, 'O'
+    je .ss3
+    mov eax, 27                         ; Esc then another key: report Esc
+    jmp .ret
+.ss3:
+    call nk_read_key                    ; ESC O A..D / H / F
+    jmp .letter
+.csi:
+    call nk_read_key
+    cmp rax, '0'
+    jb .letter
+    cmp rax, '9'
+    ja .letter
+    ; ESC [ digits ~ : number in rbx
+    lea rbx, [rax - '0']
+.digits:
+    call nk_read_key
+    cmp rax, '0'
+    jb .tilde
+    cmp rax, '9'
+    ja .tilde
+    imul rbx, rbx, 10
+    lea rbx, [rbx + rax - '0']
+    jmp .digits
+.tilde:
+    cmp rax, '~'
+    jne .skip_rest
+    cmp rbx, 1
+    je .home
+    cmp rbx, 7
+    je .home
+    cmp rbx, 4
+    je .end
+    cmp rbx, 8
+    je .end
+    cmp rbx, 2
+    je .insert
+    cmp rbx, 3
+    je .delete
+    cmp rbx, 5
+    je .pgup
+    cmp rbx, 6
+    je .pgdn
+    jmp .again                          ; F-keys etc.: ignored
+.skip_rest:                             ; e.g. ESC [ 1 ; 5 C: skip to the final byte
+    cmp rax, 0x40
+    jb .skip_more
+    cmp rax, 0x7E
+    jbe .again
+.skip_more:
+    cmp rax, -1
+    je .ret
+    call nk_read_key
+    jmp .skip_rest
+.letter:
+    cmp rax, 'A'
+    je .up
+    cmp rax, 'B'
+    je .down
+    cmp rax, 'C'
+    je .right
+    cmp rax, 'D'
+    je .left
+    cmp rax, 'H'
+    je .home
+    cmp rax, 'F'
+    je .end
+    cmp rax, -1
+    je .ret
+    jmp .again
+.up:     mov eax, TK_UP
+         jmp .ret
+.down:   mov eax, TK_DOWN
+         jmp .ret
+.right:  mov eax, TK_RIGHT
+         jmp .ret
+.left:   mov eax, TK_LEFT
+         jmp .ret
+.home:   mov eax, TK_HOME
+         jmp .ret
+.end:    mov eax, TK_END
+         jmp .ret
+.insert: mov eax, TK_INSERT
+         jmp .ret
+.delete: mov eax, TK_DELETE
+         jmp .ret
+.pgup:   mov eax, TK_PGUP
+         jmp .ret
+.pgdn:   mov eax, TK_PGDN
+         jmp .ret
+.lone_esc:
+    mov eax, 27
+.ret:
+    pop rbx
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_term_read_line(buf, size) -> rax = length (text NUL-terminated in buf),
+;   or -1 if Esc was pressed or input ended. For raw mode (term_raw): echoes
+;   printable characters itself, Backspace deletes, Enter finishes, other
+;   keys are ignored. Holds at most size-1 characters.
+; -----------------------------------------------------------------------------
+nk_term_read_line:
+    push rbx
+    push r12
+    push r13
+    mov rbx, rdi                        ; buf
+    lea r12, [rsi - 1]                  ; max characters
+    xor r13d, r13d                      ; length
+.key:
+    call nk_read_keycode
+    cmp rax, -1
+    je .cancel
+    cmp rax, 27
+    je .cancel
+    cmp rax, 10
+    je .done
+    cmp rax, 13
+    je .done
+    cmp rax, 127
+    je .backspace
+    cmp rax, 8
+    je .backspace
+    cmp rax, 32
+    jb .key                             ; other control keys
+    cmp rax, 0xFF
+    ja .key                             ; arrows etc.
+    cmp r13, r12
+    jae .key                            ; full
+    mov [rbx + r13], al
+    inc r13
+    lea rsi, [rbx + r13 - 1]            ; echo it
+    mov edx, 1
+    mov edi, STDOUT
+    mov eax, SYS_write
+    syscall
+    jmp .key
+.backspace:
+    test r13, r13
+    jz .key
+    dec r13
+    lea rsi, [bs_seq]
+    mov edx, 3
+    mov edi, STDOUT
+    mov eax, SYS_write
+    syscall
+    jmp .key
+.done:
+    mov byte [rbx + r13], 0
+    mov rax, r13
+    jmp .ret
+.cancel:
+    mov byte [rbx + r13], 0
+    mov rax, -1
+.ret:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+section .rodata
+bs_seq: db 8, ' ', 8                    ; back, blank, back
+
+section .text
+global nk_term_size
+; -----------------------------------------------------------------------------
+; nk_term_size() -> rax = rows, rdx = columns of the terminal on stdout
+;   (24 x 80 if stdout is not a terminal)
+; -----------------------------------------------------------------------------
+nk_term_size:
+    sub rsp, 8                          ; struct winsize { rows, cols, x, y }
+    mov edi, STDOUT
+    mov esi, 0x5413                     ; TIOCGWINSZ
+    mov rdx, rsp
+    mov eax, SYS_ioctl
+    syscall
+    test rax, rax
+    jnz .default
+    movzx eax, word [rsp]
+    movzx edx, word [rsp + 2]
+    test eax, eax
+    jz .default
+    add rsp, 8
+    ret
+.default:
+    mov eax, 24
+    mov edx, 80
+    add rsp, 8
+    ret

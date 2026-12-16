@@ -182,6 +182,36 @@ else
   skp "paint render" "no display"
 fi
 
+echo "== applications"
+for app in todo notes; do
+  out=$(tools/nkbuild "apps/$app" 2>&1) && ok "apps/$app builds" || bad "apps/$app builds" "$(echo "$out" | tail -5)"
+done
+T2="$TMP/todo.txt"
+apps/todo/build/todo -a "buy milk" "$T2" && apps/todo/build/todo -a "write the docs" "$T2" && apps/todo/build/todo -a "fix the bike" "$T2"
+[[ "$(apps/todo/build/todo -l "$T2")" == $'  1 [ ] buy milk\n  2 [ ] write the docs\n  3 [ ] fix the bike' ]] && ok "todo -a / -l" || bad "todo -a / -l" "$(apps/todo/build/todo -l "$T2")"
+( sleep 0.4; printf '\033[B'; sleep 0.1; printf ' '; sleep 0.1; printf 'a'; sleep 0.1; printf 'call mom\n'; sleep 0.1
+  printf 'KK'; sleep 0.1; printf '\033[H'; sleep 0.1; printf 'd'; sleep 0.2; printf 'q'; sleep 0.3 ) |
+  script -qfec "stty rows 12 cols 60; apps/todo/build/todo $T2" /dev/null >/dev/null
+[[ "$(cat "$T2")" == $'[ ] call mom\n[x] write the docs\n[ ] fix the bike' ]] && ok "todo full-screen: move, toggle, add, reorder, delete" || bad "todo full-screen" "$(cat "$T2")"
+if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+  printf 'first line\n' > "$TMP/n_in.txt"
+  cat > "$TMP/n.gdb" <<GDB
+set pagination off
+break gtk_main
+run $TMP/n_in.txt
+call (void)gtk_text_buffer_insert_at_cursor(*(void**)&buffer, "typed\\n", -1)
+printf "T1 %s\\n", (char*)gtk_window_get_title(*(void**)&window)
+printf "SAVE %ld\\n", ((long(*)(char*))doc_save)("$TMP/n_out.txt")
+printf "T2 %s\\n", (char*)gtk_window_get_title(*(void**)&window)
+kill
+GDB
+  out=$(timeout 60 gdb -q -batch -x "$TMP/n.gdb" apps/notes/build/notes 2>&1)
+  [[ "$out" == *"T1 n_in.txt * - notes"* && "$out" == *"SAVE 0"* && "$out" == *"T2 n_out.txt - notes"* && "$(cat "$TMP/n_out.txt" 2>/dev/null)" == *typed* ]] \
+    && ok "notes: load, edit (title *), save" || bad "notes" "$(echo "$out" | grep -E '^(T1|T2|SAVE)')"
+else
+  skp "notes" "no display"
+fi
+
 echo "== documentation"
 if out=$(tools/doccheck 2>&1); then ok "docs: every macro has a note, links resolve"; else bad "docs (tools/doccheck)" "$(echo "$out" | head -20)"; fi
 

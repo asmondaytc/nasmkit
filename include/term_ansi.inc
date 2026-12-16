@@ -22,6 +22,13 @@
 ;                         (automatic on die/fail/quit and on Ctrl+C etc.
 ;                         once term_raw has been called)
 ;    read_key             rax = next byte from stdin, or -1 on EOF/error
+;    read_keycode         rax = next key: a byte (0..255), TK_UP, TK_DOWN,
+;                         TK_LEFT, TK_RIGHT, TK_HOME, TK_END, TK_INSERT,
+;                         TK_DELETE, TK_PGUP, TK_PGDN, 27 for a lone Esc,
+;                         -1 at end of input (decodes escape sequences)
+;    term_size            rax = rows, rdx = columns (24 x 80 if not a tty)
+;    term_read_line BUF, SIZE  line input in raw mode (echo, Backspace,
+;                         Enter); rax = length, or -1 on Esc / end of input
 ;
 ;  Also includes io.inc (print_udec, print_hex, print_cstr, or_die, ...).
 ; =============================================================================
@@ -46,6 +53,20 @@
 
 extern nk_term_goto, nk_term_sgr, nk_term_raw, nk_term_restore
 extern nk_read_key, nk_term_cleanup, nk_term_cursor_hidden, nk_term_alt
+extern nk_read_keycode, nk_term_read_line, nk_term_size
+
+; key codes from read_keycode (above the byte range)
+%define TK_UP     0x101
+%define TK_DOWN   0x102
+%define TK_RIGHT  0x103
+%define TK_LEFT   0x104
+%define TK_HOME   0x105
+%define TK_END    0x106
+%define TK_INSERT 0x107
+%define TK_DELETE 0x108
+%define TK_PGUP   0x109
+%define TK_PGDN   0x10A
+%define TK_ESC    27
 
 ; ------------------------------------------------------------- literals ---
 %macro term_clear 0.nolist
@@ -134,5 +155,15 @@ extern nk_read_key, nk_term_cleanup, nk_term_cursor_hidden, nk_term_alt
 %endmacro
 %macro read_key 0.nolist
   call nk_read_key
+%endmacro
+%macro term_size 0.nolist
+  call nk_term_size
+%endmacro
+%macro read_keycode 0.nolist
+  call nk_read_keycode
+%endmacro
+%macro term_read_line 2.nolist
+  __nk_load_c %1, %2
+  call nk_term_read_line
 %endmacro
 %endif ; NASMKIT_TERM_ANSI_INC

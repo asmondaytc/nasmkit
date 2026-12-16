@@ -31,6 +31,7 @@
 %define NASMKIT_FILE_INC
 
 %include "syscalls.inc"
+%include "io.inc"                ; jerr, or_die, fail, quit, strlen ...
 
 %define NK_READER_BUFSZ 65536
 

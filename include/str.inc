@@ -35,6 +35,7 @@
 %define NASMKIT_STR_INC
 
 %include "syscalls.inc"
+%include "io.inc"                ; jerr, or_die, fail, quit, strlen ...
 
 %ifndef NASMKIT_BUILDING_LIB
 extern nk_str_eq, nk_str_cmp, nk_str_copy, nk_str_cat, nk_str_find
