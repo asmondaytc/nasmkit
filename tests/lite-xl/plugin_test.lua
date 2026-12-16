@@ -1,9 +1,13 @@
 -- mod-version:3
 -- plugin_test.lua - drives the nasmkit Lite XL plugin headless (run.sh):
--- build, go-to-definition, help, outline, autocomplete, breakpoints.
+-- build, go-to-definition, help, outline, autocomplete, breakpoints,
+-- diagnostics (marks, F4, following edits) and build on save.
 -- Results go to $NK_TEST_RESULT, one "name ok|FAIL detail" line each.
 local core = require "core"
 local command = require "core.command"
+local keymap = require "core.keymap"
+local common = require "core.common"
+local function common_basename(p) return common.basename(p) end
 local ROOT = os.getenv("NK_ROOT")
 local OUT = os.getenv("NK_TEST_RESULT")
 
@@ -97,6 +101,132 @@ core.add_thread(function()
       coroutine.yield(0.1)
     end
     check("edb-addresses", addr and (system.get_clipboard() or ""):match("^0x%x+") ~= nil, system.get_clipboard())
+    -- ---- diagnostics: marks from a failed build -------------------------------
+    local nk = require "plugins.nasmkit"
+    local config = require "core.config"
+    local function wait_for(pred, secs)
+      local t = system.get_time()
+      while system.get_time() - t < (secs or 20) do
+        if pred() then return true end
+        coroutine.yield(0.05)
+      end
+      return pred()
+    end
+    local function logged_count(text)
+      local n = 0
+      for _, it in ipairs(core.log_items) do if it.text:find(text, 1, true) then n = n + 1 end end
+      return n
+    end
+    local dir = OUT:match("^(.*)/[^/]*$") .. "/diag"
+    system.mkdir(dir)
+    local src = dir .. "/diag.asm"
+    local w = io.open(src, "w")
+    w:write("section .bss\nx: resq 1\nsection .text\nglobal _start\n_start:\n",
+            "    mov [x], 5\n",            -- 6: no size: nksizecheck + nasm warnings
+            "    movv rax, 1\n",           -- 7: error
+            "    mov eax, 60\n    xor edi, edi\n    syscall\n")
+    w:close()
+    local ddoc = core.open_doc(src)
+    local ddv = core.root_view:open_doc(ddoc)
+    ddoc:set_selection(1, 1)
+    local failed0 = logged_count("nasmkit: build failed")
+    command.perform("nasmkit:build")
+    wait_for(function() return logged_count("nasmkit: build failed") > failed0 end)
+    coroutine.yield(0.2)
+    local path = ddoc.abs_filename
+    local function describe()
+      local t = {}
+      for _, d in ipairs(nk.diagnostics()) do
+        table.insert(t, common_basename(d.file) .. ":" .. d.line .. ":" .. d.severity)
+      end
+      return table.concat(t, ",")
+    end
+    check("diag-jump-to-error", core.active_view.doc == ddoc and (ddoc:get_selection()) == 7, (ddoc:get_selection()))
+    local l6, l7 = nk.line_diagnostics(path, 6), nk.line_diagnostics(path, 7)
+    local warn6 = l6 and #l6 >= 2 and l6[1].severity == "warning" and l6[#l6].severity == "warning"
+    local size6 = false
+    for _, d in ipairs(l6 or {}) do if d.msg:find("memory operand has no size", 1, true) then size6 = true end end
+    check("diag-warnings", warn6 and size6, describe())
+    check("diag-error", l7 and #l7 == 1 and l7[1].severity == "error" and l7[1].msg:find("instruction expected", 1, true), describe())
+    check("diag-only-those-lines", #nk.diagnostics() == #l6 + 1, describe())
+    -- status bar text for the caret line
+    local item = core.status_view:get_item("nasmkit:diagnostic")
+    local st = item and item.predicate() and item.get_item() or {}
+    check("diag-status-bar", tostring(st[2]):find("^error: instruction expected") ~= nil, tostring(st[2]))
+    -- the drawing code runs without errors
+    local dok, derr = pcall(function()
+      ddv:draw_line_text(7, ddv.position.x, ddv.position.y)
+      ddv:draw_line_gutter(6, ddv.position.x, ddv.position.y, 40)
+    end)
+    check("diag-draw", dok, derr)
+    -- F4 / Shift+F4
+    ddoc:set_selection(1, 1)
+    local seq = {}
+    for _, cmd in ipairs({ "next", "next", "next", "previous" }) do
+      command.perform("nasmkit:" .. cmd .. "-diagnostic")
+      table.insert(seq, (ddoc:get_selection()))
+    end
+    check("diag-next-previous", table.concat(seq, ",") == "6,7,6,7", table.concat(seq, ","))
+    check("diag-keys", keymap.map["f4"] and keymap.map["f4"][1] == "nasmkit:next-diagnostic"
+          and keymap.map["shift+f4"] and keymap.map["shift+f4"][1] == "nasmkit:previous-diagnostic")
+    -- marks follow lines inserted and removed above them
+    ddoc:insert(1, 1, "; one\n; two\n")
+    local moved = nk.line_diagnostics(path, 9) and nk.line_diagnostics(path, 8) and not nk.line_diagnostics(path, 6)
+    ddoc:remove(1, 1, 3, 1)
+    local back = nk.line_diagnostics(path, 7) and nk.line_diagnostics(path, 6)
+    ddoc:insert(7, 5, "\n")                 -- split the error line after its indent
+    local split = nk.line_diagnostics(path, 8) and not nk.line_diagnostics(path, 7)
+    ddoc:remove(7, 5, 8, 1)
+    ddoc:remove(5, 1, 6, 1)                 -- delete line 5 ("_start:"): warning moves up
+    local del = nk.line_diagnostics(path, 5) and nk.line_diagnostics(path, 6) and #nk.diagnostics() == #l6 + 1
+    ddoc:remove(5, 1, 6, 1)                 -- delete the warned line itself: its marks go
+    local gone = not nk.line_diagnostics(path, 6) and nk.line_diagnostics(path, 5)
+                 and nk.line_diagnostics(path, 5)[1].severity == "error" and #nk.diagnostics() == 1
+    check("diag-follow-edits", moved and back and split and del and gone,
+          string.format("%s %s %s %s %s: %s", moved, back, split, del, gone, describe()))
+    -- restore the file's text, then a link error (ld, undefined reference)
+    ddoc:remove(1, 1, #ddoc.lines, #ddoc.lines[#ddoc.lines])
+    ddoc:insert(1, 1, "section .text\nglobal _start\nextern nowhere\n_start:\n    mov eax, 60\n    call nowhere\n    syscall\n")
+    failed0 = logged_count("nasmkit: build failed")
+    command.perform("nasmkit:build")
+    wait_for(function() return logged_count("nasmkit: build failed") > failed0 end)
+    local l6b = nk.line_diagnostics(path, 6)
+    check("diag-link-error", l6b and l6b[1].severity == "error" and l6b[1].msg:find("undefined reference to `nowhere'", 1, true)
+          and (ddoc:get_selection()) == 6, describe())
+    command.perform("nasmkit:clear-diagnostics")
+    check("diag-clear", #nk.diagnostics() == 0, describe())
+    -- ---- build on save ------------------------------------------------------------
+    config.plugins.nasmkit.build_on_save = true
+    ddoc:remove(1, 1, #ddoc.lines, #ddoc.lines[#ddoc.lines])
+    ddoc:insert(1, 1, "section .bss\nx: resq 1\nsection .text\nglobal _start\n_start:\n    mov [x], 5\n    movv rax, 1\n    mov eax, 60\n    xor edi, edi\n    syscall\n")
+    local bfail0 = logged_count("nasmkit: background build failed")
+    ddoc:save()
+    wait_for(function() return logged_count("nasmkit: background build failed") > bfail0 end)
+    check("save-build-fails", nk.line_diagnostics(path, 7) and nk.line_diagnostics(path, 7)[1].severity == "error"
+          and (ddoc:get_selection()) ~= 7, describe())
+    -- fix it and save three times quickly: one build
+    local ok0 = logged_count("nasmkit: background build ok")
+    ddoc:remove(7, 1, 8, 1)
+    ddoc:save(); coroutine.yield(0.05); ddoc:save(); coroutine.yield(0.05); ddoc:save()
+    wait_for(function() return logged_count("nasmkit: background build ok") > ok0 end)
+    coroutine.yield(1.5)
+    check("save-build-ok", logged_count("nasmkit: background build ok") == ok0 + 1
+          and not nk.line_diagnostics(path, 7) and nk.line_diagnostics(path, 6), describe())
+    -- a lone .inc (no project) builds nothing; a non-asm file neither
+    local inc = io.open(dir .. "/lone.inc", "w"); inc:write("; x\n"); inc:close()
+    local idoc = core.open_doc(dir .. "/lone.inc")
+    idoc:insert(1, 1, "; y\n"); idoc:save()
+    coroutine.yield(1)
+    check("save-build-lone-inc", logged_count("nasmkit: background build") == ok0 + 1 + (bfail0 + 1))
+    config.plugins.nasmkit.build_on_save = false
+    -- F7 when nothing changed: nkbuild says "up to date", the warnings stay
+    command.perform("nasmkit:build")
+    local built0 = logged_count("nasmkit: built ")
+    wait_for(function() return logged_count("nasmkit: built ") > built0 end)
+    check("diag-kept-when-up-to-date", nk.line_diagnostics(path, 6) and logged_count("warnings: F4 goes to them") > 0, describe())
+    ddoc:save()
+    coroutine.yield(0.6)
+    check("save-build-off", logged_count("nasmkit: background build ok") == ok0 + 1)
   end)
   if not ok then f:write("error FAIL ", tostring(err), "\n") end
   f:close()

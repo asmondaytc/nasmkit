@@ -15,14 +15,25 @@
 --    F12         nasmkit:goto-definition  find where a label/proc/macro is defined
 --    Ctrl+Alt+O  nasmkit:outline        jump to a proc/label/macro in this file
 --    F8          nasmkit:toggle-breakpoint  (Shift+F9 starts gdb at them)
+--    F4          nasmkit:next-diagnostic      next error/warning of the last build
+--    Shift+F4    nasmkit:previous-diagnostic  (also nasmkit:clear-diagnostics,
+--                                         nasmkit:toggle-build-on-save)
 --    autocomplete: every nasmkit macro and x86 instruction, with a summary
 --
 --  On a failed build the cursor jumps to the first error line.
+--  Diagnostics: every error and warning of a build (nasm, nksizecheck, ld)
+--  gets a wavy underline and a bar in the gutter (red error, yellow warning);
+--  with the caret on that line the status bar shows the message, as does
+--  hovering the line number.
+--  Marks follow inserted/deleted lines and are replaced by the next build.
 --  Settings (put in ~/.config/lite-xl/init.lua to override):
 --    config.plugins.nasmkit.root     = "/path/to/nasmkit"   (found by itself:
 --                                     $NASMKIT_HOME, ~/.local/share/nasmkit,
 --                                     /usr/local/share/nasmkit, ~/development/nasmkit)
 --    config.plugins.nasmkit.terminal = { "xfce4-terminal", "-x" }
+--    config.plugins.nasmkit.build_on_save = true   (default false): saving a
+--                                     .asm/.inc builds it, or its project, in
+--                                     the background and updates the marks
 -- =============================================================================
 local core    = require "core"
 local command = require "core.command"
@@ -51,6 +62,8 @@ config.plugins.nasmkit = common.merge({
   theme    = "energy-green",
   root     = find_root(),
   terminal = { "xfce4-terminal", "-x" },   -- command prefix; program follows
+  build_on_save = false,  -- saving a .asm/.inc builds it in the background
+  build_on_save_delay = 0.3,  -- seconds of quiet after a save before that build
 }, config.plugins.nasmkit)
 
 local function cfg() return config.plugins.nasmkit end
@@ -69,7 +82,6 @@ end)
 
 -- --------------------------------------------------------------- helpers ---
 local log_path = USERDIR .. PATHSEP .. "nasmkit_last_build.log"
-local busy = false
 local children = {}          -- keep detached processes referenced
 
 local function current_asm()
@@ -118,65 +130,372 @@ local function in_terminal(shell_cmd, cwd)
   launch(cmd, cwd)
 end
 
-local function jump_to_first_error(output)
-  -- "file.asm:12: error: ..." or "...: fatal: ..." (warnings are skipped)
-  for file, line, kind in output:gmatch("([^%s:]+%.%a+):(%d+): (%a+):") do
-    if kind == "error" or kind == "fatal" then
-      local ok, doc = pcall(core.open_doc, file)
-      if ok then
-        local dv = core.root_view:open_doc(doc)
-        local l = tonumber(line)
-        doc:set_selection(l, 1)
-        dv:scroll_to_line(l, true, true)
-        return
+-- =============================================================================
+--  Diagnostics: every error and warning of the last build, marked in the code
+-- =============================================================================
+local Doc        = require "core.doc"
+local DocView    = require "core.docview"
+local StatusView = require "core.statusview"
+
+-- diags[abs_path] = { { line =, severity = "error"|"warning", msg =,
+--                       source = the .asm whose assembly printed it (or nil) }, ... }
+local diags = {}
+local diag_order = {}        -- the same entries, in the order of the build output
+
+local function abs_path(path, dir)
+  if path:sub(1, 1) ~= "/" then path = dir .. PATHSEP .. path end
+  return system.absolute_path(path) or path
+end
+
+-- Parse nkbuild's output (nksizecheck, nasm, ld or gcc). Returns a list of
+-- entries in output order and the set of sources that were assembled.
+--   path:12: error: ...      path:12: fatal: ...      path:12: warning: ...
+--   path:12:(.text+0x6): undefined reference to `x'   (ld, from the DWARF lines)
+local function parse_diagnostics(output, dir)
+  local list, assembled, seen = {}, {}, {}
+  local source                                 -- the .asm being assembled
+  for text in output:gmatch("[^\n]+") do
+    if text:match("^%+ nasm ") then
+      local src = text:match("^.*%.o (.+)$")
+      if src then source = abs_path(src, dir); assembled[source] = true end
+    elseif text:match("^%+ ") then
+      source = nil                             -- ld / gcc from here on
+    else
+      local path, line, rest = text:match("^(.-):(%d+):(.*)$")
+      if path and path ~= "" then
+        local severity, msg
+        local kind, m = rest:match("^%s*(%a+):%s*(.*)$")
+        if kind == "error" or kind == "fatal" or kind == "panic" then
+          severity, msg = "error", m
+        elseif kind == "warning" then
+          severity, msg = "warning", m
+        else
+          local m2 = rest:match("^%([^%)]*%):%s*(.*)$")    -- ld: (.text+0x6): msg
+          if m2 then
+            if m2:match("^warning:") then severity, msg = "warning", m2:gsub("^warning:%s*", "")
+            else severity, msg = "error", m2 end
+          end
+        end
+        if severity then
+          local file = abs_path(path, dir)
+          local own = text:match("%[nkbuild%]%s*$") and file or source   -- nksizecheck runs before nasm
+          local key = file .. ":" .. line .. ":" .. msg
+          if not seen[key] then
+            seen[key] = true
+            table.insert(list, { file = file, line = tonumber(line), severity = severity,
+                                 msg = msg, source = own })
+          end
+        end
       end
+    end
+  end
+  return list, assembled
+end
+
+-- Replace the diagnostics with a build's. A warning from a source that this
+-- (incremental) build did not assemble again is still true: it is kept.
+local function set_diagnostics(list, assembled)
+  local keep = {}
+  for _, d in ipairs(diag_order) do
+    if d.severity == "warning" and d.source and not assembled[d.source] then
+      table.insert(keep, d)
+    end
+  end
+  diags, diag_order = {}, {}
+  local function add(d)
+    diags[d.file] = diags[d.file] or {}
+    table.insert(diags[d.file], d)
+    table.insert(diag_order, d)
+  end
+  for _, d in ipairs(list) do add(d) end
+  for _, d in ipairs(keep) do add(d) end
+  core.redraw = true
+end
+
+local function clear_diagnostics()
+  diags, diag_order = {}, {}
+  core.redraw = true
+end
+
+local function count_diagnostics()
+  local e, w = 0, 0
+  for _, d in ipairs(diag_order) do
+    if d.severity == "error" then e = e + 1 else w = w + 1 end
+  end
+  return e, w
+end
+
+-- the diagnostics on one line of a file (errors first), or nil
+local function line_diagnostics(file, line)
+  local list = file and diags[file]
+  if not list then return nil end
+  local res
+  for _, d in ipairs(list) do
+    if d.line == line then
+      res = res or {}
+      table.insert(res, d)
+    end
+  end
+  if res then table.sort(res, function(a, b) return a.severity < b.severity end) end
+  return res
+end
+
+local function severity_color(sev)
+  return sev == "error" and style.error or style.warn
+end
+
+local function diagnostic_text(list)
+  local parts = {}
+  for _, d in ipairs(list) do table.insert(parts, d.severity .. ": " .. d.msg) end
+  local s = table.concat(parts, "  |  ")
+  if #s > 200 then s = s:sub(1, 197) .. "..." end
+  return s
+end
+
+local function open_at(path, line)
+  local ok, doc = pcall(core.open_doc, path)
+  if not ok then return false end
+  local dv = core.root_view:open_doc(doc)
+  line = common.clamp(line, 1, #doc.lines)
+  doc:set_selection(line, 1)
+  dv:scroll_to_line(line, true, true)
+  return true
+end
+
+local function jump_to_first_error()
+  for _, d in ipairs(diag_order) do
+    if d.severity == "error" and system.get_file_info(d.file) and open_at(d.file, d.line) then
+      return
     end
   end
 end
 
+-- F4 / Shift+F4: the next / previous diagnostic, ordered by file and line,
+-- starting from the caret; wraps around.
+local function step_diagnostic(dir)
+  local all = {}
+  for _, d in ipairs(diag_order) do table.insert(all, d) end
+  if #all == 0 then core.log("nasmkit: no diagnostics"); return end
+  table.sort(all, function(a, b)
+    if a.file ~= b.file then return a.file < b.file end
+    return a.line < b.line
+  end)
+  local doc = core.active_view and core.active_view.doc
+  local file = doc and doc.abs_filename or ""
+  local line = doc and doc.abs_filename and (doc:get_selection()) or 0
+  local function after(d) return d.file > file or (d.file == file and d.line > line) end
+  local function before(d) return d.file < file or (d.file == file and d.line < line) end
+  local pick
+  if dir > 0 then
+    for _, d in ipairs(all) do if after(d) then pick = d; break end end
+    pick = pick or all[1]
+  else
+    for i = #all, 1, -1 do if before(all[i]) then pick = all[i]; break end end
+    pick = pick or all[#all]
+  end
+  if open_at(pick.file, pick.line) then
+    core.status_view:show_message("!", severity_color(pick.severity),
+      string.format("%s:%d: %s", common.basename(pick.file), pick.line,
+                    diagnostic_text(line_diagnostics(pick.file, pick.line) or { pick })))
+  end
+end
+
+-- ---- keep the marks on their lines while you edit ----------------------------
+-- Lines inserted or removed above a mark move it; a mark whose whole line is
+-- deleted goes away. Editing the marked line itself keeps the mark (it may
+-- still be wrong); the next build replaces all marks anyway.
+local raw_insert = Doc.raw_insert
+function Doc:raw_insert(line, col, text, ...)
+  local list = self.abs_filename and diags[self.abs_filename]
+  if list then
+    local _, n = text:gsub("\n", "")
+    if n > 0 then
+      local lead = #((self.lines[line] or ""):match("^[ \t]*"))
+      for _, d in ipairs(list) do
+        -- inserting at or before the first character pushes the line down
+        if d.line > line or (d.line == line and col <= lead + 1) then d.line = d.line + n end
+      end
+    end
+  end
+  return raw_insert(self, line, col, text, ...)
+end
+
+local raw_remove = Doc.raw_remove
+function Doc:raw_remove(line1, col1, line2, col2, ...)
+  local list = self.abs_filename and diags[self.abs_filename]
+  if list and line2 > line1 then
+    -- afterwards line1 = head of line1 .. tail of line2
+    local head_kept = (self.lines[line1] or ""):sub(1, col1 - 1):match("%S") ~= nil
+    local tail_kept = (self.lines[line2] or ""):sub(col2):match("%S") ~= nil
+    local keep = {}
+    for _, d in ipairs(list) do
+      if d.line > line2 then
+        d.line = d.line - (line2 - line1); table.insert(keep, d)
+      elseif d.line == line2 then
+        if tail_kept then d.line = line1; table.insert(keep, d) end
+      elseif d.line == line1 then
+        if head_kept then table.insert(keep, d) end      -- the rest of the line is gone
+      elseif d.line < line1 then
+        table.insert(keep, d)
+      end
+    end
+    if #keep ~= #list then
+      local gone = {}
+      for _, d in ipairs(list) do gone[d] = true end
+      for _, d in ipairs(keep) do gone[d] = nil end
+      for i = #diag_order, 1, -1 do if gone[diag_order[i]] then table.remove(diag_order, i) end end
+      diags[self.abs_filename] = keep
+    end
+  end
+  return raw_remove(self, line1, col1, line2, col2, ...)
+end
+
+-- ---- drawing: a wavy underline under the code, a bar in the gutter ------------
+local function squiggle(x1, x2, y, color)
+  local w = math.max(2, math.floor(2 * SCALE))
+  local h = math.max(1, math.floor(SCALE + 0.5))
+  local i = 0
+  while x1 < x2 do
+    renderer.draw_rect(x1, y + (i % 2) * h, math.min(w, x2 - x1), h, color)
+    x1, i = x1 + w, i + 1
+  end
+end
+
+local draw_line_text = DocView.draw_line_text
+function DocView:draw_line_text(line, x, y)
+  local lh = draw_line_text(self, line, x, y)
+  local list = line_diagnostics(self.doc.abs_filename, line)
+  if list then
+    local text = self.doc.lines[line] or ""
+    local first = text:find("%S") or 1
+    local last = #text:gsub("%s+$", "") + 1
+    local x1 = x + self:get_col_x_offset(line, first)
+    local x2 = x + self:get_col_x_offset(line, math.max(last, first))
+    x2 = math.max(x2, x1 + self:get_font():get_width("    "))
+    x2 = math.min(x2, self.position.x + self.size.x)
+    local font_h = self:get_font():get_height()
+    local uy = y + self:get_line_text_y_offset() + font_h - math.max(1, math.floor(SCALE))
+    squiggle(x1, x2, uy, severity_color(list[1].severity))
+  end
+  return lh
+end
+
+-- the status bar shows the message of the line with the caret
+if not core.status_view:get_item("nasmkit:diagnostic") then core.status_view:add_item({
+  name = "nasmkit:diagnostic",
+  alignment = StatusView.Item.LEFT,
+  predicate = function()
+    local dv = core.active_view
+    if not (dv and dv:is(DocView) and dv.doc and dv.doc.abs_filename) then return false end
+    return line_diagnostics(dv.doc.abs_filename, (dv.doc:get_selection())) ~= nil
+  end,
+  get_item = function()
+    local dv = core.active_view
+    local list = line_diagnostics(dv.doc.abs_filename, (dv.doc:get_selection()))
+    if not list then return {} end
+    return { severity_color(list[1].severity), diagnostic_text(list) }
+  end,
+  command = "nasmkit:next-diagnostic",
+  tooltip = "F4: next diagnostic, Shift+F4: previous",
+}) end
+
+-- hovering the gutter marker shows the message too
+local hover_tip = false
+local on_mouse_moved = DocView.on_mouse_moved
+function DocView:on_mouse_moved(x, y, ...)
+  local r = on_mouse_moved(self, x, y, ...)
+  local list
+  if self.hovering_gutter and self.doc.abs_filename and diags[self.doc.abs_filename] then
+    local line = self:resolve_screen_position(x, y)
+    list = line_diagnostics(self.doc.abs_filename, line)
+  end
+  if list then
+    core.status_view:show_tooltip({ severity_color(list[1].severity), diagnostic_text(list) })
+    hover_tip = true
+  elseif hover_tip then
+    core.status_view:remove_tooltip()
+    hover_tip = false
+  end
+  return r
+end
+
+local on_mouse_left = DocView.on_mouse_left
+function DocView:on_mouse_left(...)
+  if hover_tip then core.status_view:remove_tooltip(); hover_tip = false end
+  return on_mouse_left(self, ...)
+end
+
+-- =============================================================================
+--  Building (F7 and friends, and build on save)
+-- =============================================================================
+local busy_fg = false          -- an F7/F5/F9 build is running or waiting
+local busy_bg = false          -- a build-on-save build is running
+local saving_for_build = false -- F7 is saving the documents: no build on save
+
+-- Run nkbuild on TARGET in DIR (call from a thread). Returns output, rc;
+-- rc is nil if nkbuild could not be started.
+local function run_nkbuild(target, dir)
+  local nkbuild = cfg().root .. "/tools/nkbuild"
+  local ok, proc = pcall(process.start, { nkbuild, target },
+                         { cwd = dir, stderr = process.REDIRECT_STDOUT })
+  if not ok then return string.format("cannot run %s (%s)", nkbuild, tostring(proc)), nil end
+  local chunks = {}
+  while true do
+    local s = proc:read_stdout()
+    if s and #s > 0 then
+      table.insert(chunks, s)
+    elseif not proc:running() then
+      local rest = proc:read_stdout()
+      if rest and #rest > 0 then table.insert(chunks, rest) else break end
+    else
+      coroutine.yield(0.05)
+    end
+  end
+  local output = table.concat(chunks)
+  local f = io.open(log_path, "w")
+  if f then f:write(output); f:close() end
+  local list, assembled = parse_diagnostics(output, dir)
+  set_diagnostics(list, assembled)
+  return output, proc:returncode()
+end
+
+local function count_text()
+  local e, w = count_diagnostics()
+  local parts = {}
+  if e > 0 then table.insert(parts, e .. (e == 1 and " error" or " errors")) end
+  if w > 0 then table.insert(parts, w .. (w == 1 and " warning" or " warnings")) end
+  return table.concat(parts, ", ")
+end
+
 -- Build the current file; calls on_ok(binary, dir) when it succeeds.
 local function build(on_ok)
-  if busy then core.warn("nasmkit: a build is already running"); return end
+  if busy_fg then core.warn("nasmkit: a build is already running"); return end
   local doc = current_asm()
   if not doc then return end
-  save_all_dirty()
+  saving_for_build = true
+  local ok, err = pcall(save_all_dirty)
+  saving_for_build = false
+  if not ok then core.error("nasmkit: %s", tostring(err)); return end
 
   local src = doc.abs_filename
   local dir = common.dirname(src)
-  local nkbuild = cfg().root .. "/tools/nkbuild"
-  busy = true
+  busy_fg = true
   core.log_quiet("nasmkit: building %s", common.basename(src))
 
   core.add_thread(function()
-    local ok, proc = pcall(process.start, { nkbuild, src },
-                           { cwd = dir, stderr = process.REDIRECT_STDOUT })
-    if not ok then
-      busy = false
-      core.error("nasmkit: cannot run %s (%s)", nkbuild, tostring(proc))
-      return
-    end
-    local chunks = {}
-    while true do
-      local s = proc:read_stdout()
-      if s and #s > 0 then
-        table.insert(chunks, s)
-      elseif not proc:running() then
-        local rest = proc:read_stdout()
-        if rest and #rest > 0 then table.insert(chunks, rest) else break end
-      else
-        coroutine.yield(0.05)
-      end
-    end
-    local output = table.concat(chunks)
-    local rc = proc:returncode()
-    busy = false
-
-    local f = io.open(log_path, "w")
-    if f then f:write(output); f:close() end
+    while busy_bg do coroutine.yield(0.05) end   -- let a build on save finish
+    local output, rc = run_nkbuild(src, dir)
+    busy_fg = false
+    if rc == nil then core.error("nasmkit: %s", output); return end
 
     if rc == 0 then
       local bin = output:match("built: ([^\n]+)")
-      core.log("nasmkit: built %s", bin or "?")
+      local counts = count_text()
+      if counts ~= "" then
+        core.log("nasmkit: built %s  (%s: F4 goes to them)", bin or "?", counts)
+      else
+        core.log("nasmkit: built %s", bin or "?")
+      end
       if on_ok and bin then on_ok(bin, dir) end
     else
       local first = output:match("[^\n]*error:[^\n]*") or output:match("[^\n]*fatal:[^\n]*")
@@ -188,17 +507,91 @@ local function build(on_ok)
       end
       first = first or ("exit code " .. tostring(rc))
       core.error("nasmkit: build failed: %s  (Ctrl+F7 for full log)", first)
-      jump_to_first_error(output)
+      jump_to_first_error()
     end
   end)
 end
 
+-- ---- build on save ------------------------------------------------------------
+-- Saving a .asm/.inc file builds it (or its project) in the background: no
+-- terminal, no jump; the marks and the status bar show the result. Saves that
+-- come quickly after each other give one build; a save during a build gives
+-- one more build after it.
+local bg_request             -- { target =, dir =, at = time } waiting to run
+local bg_thread = false
+
+local function find_project(dir)
+  local d = dir
+  while d and d ~= "" do
+    if system.get_file_info(d .. PATHSEP .. "nkproject") then return d end
+    local up = common.dirname(d)
+    if not up or up == d then return nil end
+    d = up
+  end
+end
+
+-- what a save of FILE should build: the file, its project, or nothing
+local function save_build_target(file)
+  if not (file:match("%.asm$") or file:match("%.inc$")) then return nil end
+  local root = cfg().root
+  for _, kit in ipairs({ root .. "/lib/", root .. "/include/" }) do
+    if file:sub(1, #kit) == kit then return nil end   -- the kit itself: use make
+  end
+  local dir = common.dirname(file)
+  local project = find_project(dir)
+  if project then return project, project end
+  if file:match("%.asm$") then return file, dir end
+  return nil                                          -- a lone .inc: nothing to build
+end
+
+local function request_background_build(target, dir)
+  bg_request = { target = target, dir = dir, at = system.get_time() + (cfg().build_on_save_delay or 0.3) }
+  if bg_thread then return end
+  bg_thread = true
+  core.add_thread(function()
+    while bg_request do
+      local r = bg_request
+      if system.get_time() < r.at or busy_fg or busy_bg then
+        coroutine.yield(0.05)
+      else
+        bg_request = nil
+        busy_bg = true
+        local output, rc = run_nkbuild(r.target, r.dir)
+        busy_bg = false
+        local name = common.basename(r.target)
+        if rc == nil then
+          core.error("nasmkit: %s", output)
+        elseif rc == 0 then
+          local counts = count_text()
+          core.log_quiet("nasmkit: background build ok: %s", name)
+          core.status_view:show_message("i", style.good,
+            "nasmkit: built " .. name .. (counts ~= "" and ("  (" .. counts .. ": F4)") or ""))
+        else
+          local counts = count_text()
+          core.log_quiet("nasmkit: background build failed: %s", name)
+          core.status_view:show_message("!", style.error, "nasmkit: build of " .. name .. " failed"
+            .. (counts ~= "" and ("  (" .. counts .. ": F4 goes to them)") or "  (Ctrl+F7 for the log)"))
+        end
+      end
+    end
+    bg_thread = false
+  end)
+end
+
+local doc_save = Doc.save
+function Doc:save(...)
+  local res = doc_save(self, ...)
+  if cfg().build_on_save and not saving_for_build and self.abs_filename then
+    local target, dir = save_build_target(self.abs_filename)
+    if target then request_background_build(target, dir) end
+  end
+  return res
+end
 
 -- =============================================================================
 --  Help (F1), go to definition (F12), outline (Ctrl+Alt+O), autocomplete,
 --  breakpoints (F8)
 -- =============================================================================
-local DocView  = require "core.docview"
 
 -- ---- the documentation vault: name -> { path, summary } --------------------
 local docs_index        -- built on first use
@@ -567,6 +960,11 @@ function DocView:draw_line_gutter(line, x, y, width)
     renderer.draw_rect(x + style.padding.x / 2, y + (self:get_line_height() - size) / 2,
                        size, size, breakpoint_color)
   end
+  local list = line_diagnostics(self.doc and self.doc.abs_filename, line)
+  if list then                 -- a bar at the left edge of the gutter
+    renderer.draw_rect(x, y, math.max(2, math.floor(3 * SCALE)), self:get_line_height(),
+                       severity_color(list[1].severity))
+  end
   return lh
 end
 
@@ -587,6 +985,16 @@ command.add(nil, {
   ["nasmkit:clear-breakpoints"] = function()
     breakpoints = {}
     core.log("nasmkit: all breakpoints removed")
+  end,
+  ["nasmkit:next-diagnostic"] = function() step_diagnostic(1) end,
+  ["nasmkit:previous-diagnostic"] = function() step_diagnostic(-1) end,
+  ["nasmkit:clear-diagnostics"] = function()
+    clear_diagnostics()
+    core.log("nasmkit: diagnostics cleared")
+  end,
+  ["nasmkit:toggle-build-on-save"] = function()
+    cfg().build_on_save = not cfg().build_on_save
+    core.log("nasmkit: build on save %s", cfg().build_on_save and "on" or "off")
   end,
   ["nasmkit:reload-docs"] = function()
     build_docs_index()
@@ -695,4 +1103,13 @@ keymap.add {
   ["f12"]        = "nasmkit:goto-definition",
   ["ctrl+alt+o"] = "nasmkit:outline",
   ["f8"]         = "nasmkit:toggle-breakpoint",
+  ["f4"]         = "nasmkit:next-diagnostic",
+  ["shift+f4"]   = "nasmkit:previous-diagnostic",
+}
+
+-- for scripts and tests: require "plugins.nasmkit"
+return {
+  diagnostics      = function() return diag_order end,  -- { file, line, severity, msg }
+  line_diagnostics = line_diagnostics,                    -- (abs_path, line) -> list or nil
+  clear_diagnostics = clear_diagnostics,
 }

@@ -3,7 +3,7 @@ tags: [getting-started, editor]
 ---
 # Lite XL Workflow
 
-The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and debugs the `.asm` file you are editing with one key, jumps to the first error, opens the documentation for the word under the cursor, finds definitions, lists a file's procs, completes macro and instruction names, keeps breakpoints for gdb, and highlights `.inc` files as assembly. This note describes everything the plugin does. Installation is in [[Installation and Toolchain#Lite XL]].
+The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and debugs the `.asm` file you are editing with one key, jumps to the first error, marks every error and warning in the code, can build each time you save, opens the documentation for the word under the cursor, finds definitions, lists a file's procs, completes macro and instruction names, keeps breakpoints for gdb, and highlights `.inc` files as assembly. This note describes everything the plugin does. Installation is in [[Installation and Toolchain#Lite XL]].
 
 ## Keys and commands
 
@@ -19,6 +19,10 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | F12 | `nasmkit:goto-definition` | jump to where the label, proc, macro, constant or struc under the cursor is defined |
 | Ctrl+Alt+O | `nasmkit:outline` | list this file's procs, labels, macros and strucs; pick one to jump there |
 | F8 | `nasmkit:toggle-breakpoint` | set or remove a breakpoint on the current line (for Shift+F9) |
+| F4 | `nasmkit:next-diagnostic` | go to the next error or warning of the last build ([[#Diagnostics]]) |
+| Shift+F4 | `nasmkit:previous-diagnostic` | go to the previous one |
+| | `nasmkit:clear-diagnostics` | remove all error and warning marks |
+| | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
 | | `nasmkit:reload-docs` | read the docs vault again (after you add or rename notes) |
 
@@ -33,17 +37,64 @@ Build, run and debug work on the **active document**, which must be a saved file
 1. Every modified document that has a file name is saved, not only the current one. An edited `.inc` file is saved too, so the build sees it.
 2. `nkbuild FILE.asm` runs in the background, in the file's directory. The editor stays usable. Pressing F7 again while it runs shows `nasmkit: a build is already running`.
 3. All output (stdout and stderr together) is written to the build log.
-4. On success the status bar shows `nasmkit: built /path/to/build/prog`.
+4. On success the status bar shows `nasmkit: built /path/to/build/prog`, followed by `(2 warnings: F4 goes to them)` when there were warnings.
 5. On failure it shows the first line that contains `error:` or `fatal:` (or, for a link failure, `undefined reference`), then `(Ctrl+F7 for full log)`, and the cursor jumps to that error.
+6. Either way every error and warning is marked in the code ([[#Diagnostics]]).
 
 ### Jumping to the error
 
-The plugin looks for the first line of the form `FILE.ext:LINE: error:` or `FILE.ext:LINE: fatal:`, which is how NASM reports errors. `fatal:` is what [[proc.inc]]'s checks print (`fatal: .endif without a matching .if`). It opens that file (if it is not the current one) and moves the cursor to the line. An error inside an include file therefore opens the include file.
+The cursor goes to the first **error** of the output: a line of the form `FILE:LINE: error:` or `FILE:LINE: fatal:`, which is how NASM reports errors (`fatal:` is what [[proc.inc]]'s checks print: `fatal: .endif without a matching .if`), or a linker error such as `` FILE:LINE:(.text+0x6): undefined reference to `nowhere' `` (ld finds the line in the debug information). The plugin opens that file (if it is not the current one) and moves the cursor to the line. An error inside an include file therefore opens the include file.
 
-Things that are **not** jumped to:
+Warnings are not jumped to, since the build succeeded, but they are marked like the errors and F4 visits them. Some NASM warnings matter, for example `signed dword exceeds bounds` (see [[Troubleshooting#signed dword exceeds bounds]]).
 
-- warnings (`FILE:LINE: warning: ...`). The build succeeds and the warning is only in the log. Some NASM warnings matter, for example `signed dword exceeds bounds` (see [[Troubleshooting#signed dword exceeds bounds]]). Look at the log with Ctrl+F7 after a build that printed more than usual.
-- linker errors (`undefined reference to ...`). They have a different format. The status bar shows the first `undefined reference` line (or, failing that, the last line of output); the details are in the log.
+## Diagnostics
+
+After every build (F7, F5, F9, Shift+F9, and [[#Build on save]]) the plugin reads the whole output and marks each error and warning in the code:
+
+- a **wavy underline** under the line's code and a **bar at the left edge of the line numbers**: red for an error, yellow for a warning (the theme's error and warning colours). A line with both gets the error colour.
+- with the **caret on a marked line**, the status bar shows the message, for example `` error: instruction expected, found `movv rax' ``. Several messages on one line are joined with `|`.
+- **hovering the line number** of a marked line shows the message in the status bar too.
+
+The marks belong to the file, so a file you open after the build shows its marks as well.
+
+What is recognised:
+
+| Output line | Comes from | Mark |
+|---|---|---|
+| `prog.asm:12: error: ...` | NASM | error |
+| `prog.asm:12: fatal: ...` | NASM, nasmkit's macro checks | error |
+| `prog.asm:12: warning: ... [-w+...]` | NASM | warning |
+| `prog.asm:7: warning: memory operand has no size ... [nkbuild]` | nkbuild's size check (`tools/nksizecheck`) | warning |
+| `` prog.asm:6:(.text+0x6): undefined reference to `x' `` | ld (also when gcc links) | error |
+
+Lines without a line number (`collect2: error: ld returned 1 exit status`) are not marked; the status bar and the log (Ctrl+F7) have them. NASM's `` ... from macro `foo' defined here `` lines only point at the macro and are skipped: the error is marked on the line that used the macro.
+
+### Moving between them (F4, Shift+F4)
+
+F4 goes to the next marked line after the caret, Shift+F4 to the previous one, in file order and then line order; at the end they wrap around. Both open the file if needed and show the message in the status bar. With no marks the status bar says `nasmkit: no diagnostics`.
+
+### When marks go away
+
+- The **next build replaces them**. One exception: nkbuild reassembles only changed files, so a source that was not assembled again prints no warnings; its old warnings are still true and are kept. Errors never need this: a file with an error has no object file and is always assembled again.
+- `nasmkit:clear-diagnostics` removes them all.
+- While you **edit**, the marks move with their lines: inserting or deleting lines above a mark moves it, and a mark on a line you delete goes away. Editing the marked line itself keeps the mark (the plugin cannot know whether you fixed it) until the next build. This is the reason the plugin does not simply clear all marks on the first keypress: with marks that follow the lines you can fix several errors one after the other with F4 before building again.
+
+## Build on save
+
+With
+
+```lua
+config.plugins.nasmkit = { build_on_save = true }
+```
+
+in `init.lua` (or the command `nasmkit:toggle-build-on-save` for the current session), saving (Ctrl+S) a `.asm` or `.inc` file builds it in the background:
+
+- a `.asm` file on its own is built like F7 builds it; a `.asm` or `.inc` file inside a [[Multi-file Projects|project]] builds the whole project. A `.inc` file that belongs to no project builds nothing (there is no program to build), and neither do nasmkit's own `lib/` and `include/` files (use `make` for those).
+- no terminal opens, nothing runs, and the cursor does not jump; the marks ([[#Diagnostics]]) and a short status message show the result: `nasmkit: built prog.asm`, `nasmkit: built prog.asm  (1 warning: F4)` or `nasmkit: build of prog.asm failed  (2 errors: F4 goes to them)`.
+- saves that come quickly after each other (Save All, or Ctrl+S pressed twice) start one build, 0.3 seconds after the last one (`config.plugins.nasmkit.build_on_save_delay`). A save during a build starts one more build when it ends, so the marks always end up matching the saved files.
+- F7 and friends wait for a running background build and then build as usual. The saves F7 itself makes do not start background builds.
+
+The build log (Ctrl+F7) always holds the output of the last build, background or not.
 
 ### The build log (Ctrl+F7)
 
@@ -132,12 +183,14 @@ Lite XL's x86 assembly syntax (from the bundled `language_assembly_x86` plugin, 
 
 ## Configuration
 
-The plugin has two settings. Defaults:
+The plugin's settings and their defaults (the theme is described [[#The energy-green theme|below]]):
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `config.plugins.nasmkit.root` | found by itself (below) | where nasmkit is; the plugin runs `ROOT/tools/nkbuild` and `ROOT/tools/nknew` and reads `ROOT/docs` |
 | `config.plugins.nasmkit.terminal` | `{ "xfce4-terminal", "-x" }` | the command that opens a terminal; the program to run is appended as `sh -c "..."` |
+| `config.plugins.nasmkit.build_on_save` | `false` | `true`: saving a `.asm`/`.inc` file builds it in the background ([[#Build on save]]) |
+| `config.plugins.nasmkit.build_on_save_delay` | `0.3` | seconds after the last save before that build starts |
 
 The plugin finds `nkbuild` **only** through `root`; it does not search your `PATH`. Unless you set it, `root` is the first of these that contains `include/syscalls.inc`:
 
@@ -159,7 +212,7 @@ config.plugins.nasmkit = {
 }
 ```
 
-You may set only one of the two; the other keeps its default. Common terminal prefixes:
+You may set only some of them; the others keep their defaults. Common terminal prefixes:
 
 | Terminal | `terminal = ` |
 |---|---|
@@ -195,7 +248,7 @@ keymap.add({ ["ctrl+r"] = "nasmkit:run" })
 
 ## How the plugin is tested
 
-`make test` starts a real Lite XL headless (SDL's dummy video driver, `SDL_VIDEODRIVER=dummy`) with the plugin and a test plugin, `tests/lite-xl/plugin_test.lua`, that drives it like a user: F12 into another file of `apps/todo`, F12 on a struct field, F1 on `print`, the outline, autocomplete names, a breakpoint, and an F7 build of a project file. It runs only when a `~/bin/LiteXL*.AppImage` is present. See [[Running the Tests]].
+`make test` starts a real Lite XL headless (SDL's dummy video driver, `SDL_VIDEODRIVER=dummy`) with the plugin and a test plugin, `tests/lite-xl/plugin_test.lua`, that drives it like a user: F12 into another file of `apps/todo`, F12 on a struct field, F1 on `print`, the outline, autocomplete names, a breakpoint, and an F7 build of a project file. It then builds a file with a deliberate error and an unsized `mov` and checks the marks (lines, severity, messages, the status bar text), F4/Shift+F4, marks following inserted and deleted lines, a linker error, clearing, and build on save (a failing and a fixed save, three quick saves giving one build, a lone `.inc` building nothing). It runs only when a `~/bin/LiteXL*.AppImage` is present. See [[Running the Tests]].
 
 
 ## The energy-green theme
