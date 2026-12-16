@@ -91,7 +91,8 @@ dist:
 	@if git rev-parse --git-dir >/dev/null 2>&1; then \
 	  git archive --format=tar.gz --prefix=nasmkit-$(VERSION)/ -o nasmkit-$(VERSION).tar.gz HEAD; \
 	else \
-	  tar -czf nasmkit-$(VERSION).tar.gz --exclude=build --exclude='nasmkit-*.tar.gz' \
-	      --transform 's,^\.,nasmkit-$(VERSION),' .; \
+	  tmp=$$(mktemp); \
+	  tar -czf "$$tmp" --exclude=build --exclude='nasmkit-*.tar.gz' \
+	      --transform 's,^\.,nasmkit-$(VERSION),' . && mv "$$tmp" nasmkit-$(VERSION).tar.gz; \
 	fi
 	@echo "wrote nasmkit-$(VERSION).tar.gz"
