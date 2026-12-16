@@ -36,4 +36,5 @@ out=$(cd "$TMP/tdir" && "$ROOT/tools/nk" test -- adds 2>&1); rc=$?
 # a program that uses the C library (main): the runner comes in through main
 out=$("$ROOT/tools/nk" test $D/money.asm 2>&1 | cat); rc=${PIPESTATUS[0]}
 [[ "$out" == *"PASS  dollars with cents"*"PASS  dollars below one"*$'hello from printf\n  PASS  printf output comes before the PASS line'*"3 tests: 3 passed, 0 failed"* ]] && ok "a C-library program (main, printf, snprintf) is tested the same way; printf output is flushed before its PASS line, also into a pipe" || bad "test a libc program" "$out"
+tools/nkbuild $D/money.asm >/dev/null 2>&1
 [[ "$("$D/build/money" 98765)" == '$987.65' ]] && ok "the C-library program itself still runs normally" || bad "money program"
