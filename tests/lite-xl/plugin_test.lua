@@ -53,6 +53,18 @@ core.add_thread(function()
     for _, s in ipairs(cv.suggestions) do if s.text == "ui_run" then found = true end end
     check("outline", found, #cv.suggestions .. " entries")
     cv:exit()
+    -- theme and macro highlighting
+    local style = require "core.style"
+    local bg = style.background
+    local want = os.getenv("NK_EXPECT_THEME") ~= "user"
+    local is_green = bg[1] == 10 and bg[2] == 11 and bg[3] == 9
+    check("theme", is_green == want, string.format("background %d,%d,%d", bg[1], bg[2], bg[3]))
+    local syntax = require "core.syntax"
+    local x86
+    for _, sy in ipairs(syntax.items) do if sy.name == "x86 Assembly" then x86 = sy end end
+    check("macro-highlighting", x86 and x86.symbols["proc"] == "keyword2" and x86.symbols["print"] == "keyword2"
+          and x86.symbols["if"] == "keyword2" and x86.symbols["mov"] == "keyword")
+    if os.getenv("NK_EXPECT_THEME") == "user" then f:close(); os.exit(0) end
     -- autocomplete
     local ac = require "plugins.autocomplete"
     local have = {}

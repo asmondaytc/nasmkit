@@ -74,7 +74,9 @@ LITEXL_PLUGINS ?= $(HOME)/.config/lite-xl/plugins
 install-editor:
 	mkdir -p "$(LITEXL_PLUGINS)"
 	ln -sf "$(CURDIR)/editor/lite-xl/nasmkit.lua" "$(LITEXL_PLUGINS)/nasmkit.lua"
-	@echo "Lite XL plugin linked into $(LITEXL_PLUGINS)"
+	mkdir -p "$(LITEXL_PLUGINS)/../colors"
+	ln -sf "$(CURDIR)/editor/lite-xl/colors/energy-green.lua" "$(LITEXL_PLUGINS)/../colors/energy-green.lua"
+	@echo "Lite XL plugin linked into $(LITEXL_PLUGINS) (theme: colors/energy-green)"
 
 dist:
 	git archive --format=tar.gz --prefix=nasmkit-$(VERSION)/ -o nasmkit-$(VERSION).tar.gz HEAD

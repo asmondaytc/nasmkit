@@ -29,6 +29,7 @@ local keymap  = require "core.keymap"
 local config  = require "core.config"
 local common  = require "core.common"
 local syntax  = require "core.syntax"
+local style   = require "core.style"
 
 -- where nasmkit lives: $NASMKIT_HOME, an installed kit (make install), or
 -- the source checkout; the first one that has include/syscalls.inc
@@ -44,6 +45,9 @@ local function find_root()
 end
 
 config.plugins.nasmkit = common.merge({
+  -- colour theme applied while Lite XL still has its stock colours;
+  -- false = leave the colours alone. Any file in the colors folder works.
+  theme    = "energy-green",
   root     = find_root(),
   terminal = { "xfce4-terminal", "-x" },   -- command prefix; program follows
 }, config.plugins.nasmkit)
@@ -193,7 +197,6 @@ end
 --  Help (F1), go to definition (F12), outline (Ctrl+Alt+O), autocomplete,
 --  breakpoints (F8)
 -- =============================================================================
-local style    = require "core.style"
 local DocView  = require "core.docview"
 
 -- ---- the documentation vault: name -> { path, summary } --------------------
@@ -435,6 +438,48 @@ local function outline(doc)
     submit = function(_, item) jump_to(doc.abs_filename, item.line) end,
   })
 end
+
+-- ---- theme ----------------------------------------------------------------
+-- Applied only while the colours are still Lite XL's stock theme, so a theme
+-- you load yourself in init.lua (it runs before plugins) is never replaced.
+do
+  local theme = cfg().theme
+  local stock = { common.color "#2e2e32" }
+  local bg = style.background
+  local untouched = bg and bg[1] == stock[1] and bg[2] == stock[2] and bg[3] == stock[3]
+  if theme and untouched then
+    local file = cfg().root .. "/editor/lite-xl/colors/" .. theme .. ".lua"
+    local ok, err
+    if system.get_file_info(file) then
+      ok, err = pcall(dofile, file)
+    else
+      ok, err = pcall(core.reload_module, "colors." .. theme)
+    end
+    if not ok then core.warn("nasmkit: theme %s: %s", theme, tostring(err)) end
+  end
+end
+
+-- ---- highlighting: nasmkit's macros as assembler words ------------------------
+-- The x86 syntax knows instructions and registers; this adds every nasmkit
+-- macro (print, proc, .if ...) with the "keyword2" colour used for db/equ.
+core.add_thread(function()
+  pcall(require, "plugins.language_assembly_x86")
+  for _, s in ipairs(syntax.items) do
+    if s.name == "x86 Assembly" and s.symbols then
+      for name, entry in pairs(docs()) do
+        if entry.rank == 1 then
+          local word = entry.shown:gsub("^%.", "")
+          if not s.symbols[word] and not s.symbols[word:lower()] then
+            s.symbols[word] = "keyword2"
+          end
+        end
+      end
+      for _, word in ipairs({ "proc", "endproc", "uses", "local", "invoke", "return" }) do
+        s.symbols[word] = s.symbols[word] or "keyword2"
+      end
+    end
+  end
+end)
 
 -- ---- autocomplete: every macro and instruction, with its summary -------------
 core.add_thread(function()

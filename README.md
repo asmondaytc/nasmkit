@@ -310,6 +310,10 @@ ln -s ~/development/nasmkit/editor/lite-xl/nasmkit.lua ~/.config/lite-xl/plugins
 | Ctrl+Alt+O | outline: jump to a proc/label/macro in the file |
 | F8 | toggle a breakpoint (Shift+F9 starts gdb with them set) |
 
+The plugin's default colour theme is **energy-green** (neon green on black);
+a theme set in your `init.lua` takes precedence, and
+`config.plugins.nasmkit = { theme = false }` turns it off.
+
 Override defaults in `~/.config/lite-xl/init.lua`:
 
 ```lua

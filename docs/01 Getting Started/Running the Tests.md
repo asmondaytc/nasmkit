@@ -22,7 +22,7 @@ The output is one line per check, grouped, then a summary. The exit status is 0 
 == documentation
   PASS  docs: every macro has a note, links resolve
 
-96 passed, 0 failed, 0 skipped
+99 passed, 0 failed, 0 skipped
 ```
 
 A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
@@ -107,6 +107,8 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | nkcheck: requirements present | `tools/nkcheck` exits with 0 |
 | **Lite XL plugin** | plugin: Lua syntax | `luac5.4 -p editor/lite-xl/nasmkit.lua` |
 | | plugin: goto-definition, goto-struct, help, outline, autocomplete, breakpoint, build | the Lite XL AppImage is extracted and run headless (`SDL_VIDEODRIVER=dummy`) with the plugin and `tests/lite-xl/plugin_test.lua`, which drives it: F12 on `list_toggle` in `apps/todo/src/ui.asm` must open `list.asm` at `proc list_toggle`; F12 on `Item.done` must reach `struc Item`; F1 on `print` must open `print.md`; the outline must list `ui_run`; autocomplete must offer `print`, `.while`, `imul`, `map_slot`; F8 must log a breakpoint; F7 must build the project. Skipped without `~/bin/LiteXL*.AppImage` ([[Lite XL Workflow#How the plugin is tested]]) |
+| | plugin: theme, macro-highlighting | in the same run: the energy-green theme is applied (fresh profile) and nasmkit macros (`proc`, `print`, `.if`) are highlighted as `keyword2` ([[Lite XL Workflow#The energy-green theme]]) |
+| | plugin: a theme set in init.lua is kept | a second profile whose `init.lua` loads `colors.summer` must keep it |
 | **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
 
 The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.

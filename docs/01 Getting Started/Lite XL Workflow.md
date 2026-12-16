@@ -197,6 +197,37 @@ keymap.add({ ["ctrl+r"] = "nasmkit:run" })
 
 `make test` starts a real Lite XL headless (SDL's dummy video driver, `SDL_VIDEODRIVER=dummy`) with the plugin and a test plugin, `tests/lite-xl/plugin_test.lua`, that drives it like a user: F12 into another file of `apps/todo`, F12 on a struct field, F1 on `print`, the outline, autocomplete names, a breakpoint, and an F7 build of a project file. It runs only when a `~/bin/LiteXL*.AppImage` is present. See [[Running the Tests]].
 
+
+## The energy-green theme
+
+The plugin brings its own colour theme, **energy-green**: neon green on black, after the colours of a well-known green-and-black energy drink can. It is applied while Lite XL still has its stock colours, so it is the default for nasmkit, but a theme you load yourself in `~/.config/lite-xl/init.lua` (for example `core.reload_module("colors.summer")`) always wins: `init.lua` runs before plugins, and the plugin leaves changed colours alone.
+
+![The energy-green theme on code from the Snake game](../attachments/energy-green.png)
+
+*(A rendering of the theme's colours on code from the Snake game, made with the same token rules as Lite XL's x86 highlighter.)*
+
+| Colour | Used for | Contrast on the background |
+|---|---|---|
+| `#8fd400` bright green | instructions, `%` directives | 10.9 : 1 |
+| `#d6f59a` pale lime | registers | 16.3 : 1 |
+| `#b6ff2e` neon | labels, the caret | 16.3 : 1 |
+| `#5fa316` deep green | `db`, `equ`, and nasmkit's macros (`proc`, `.if`, `print` ...) | 6.3 : 1 |
+| `#f2f5ee` white | numbers | 17.9 : 1 |
+| `#d9e85f` yellow-green | strings | 14.7 : 1 |
+| `#73806a` olive grey | comments | 4.7 : 1 |
+| `#c4ccbd` light grey | everything else | 11.9 : 1 |
+
+The plugin also teaches the x86 highlighter every nasmkit macro name, so `proc`, `endproc`, `uses`, `.if`, `print` and the rest are coloured as assembler words (the syntax category `keyword2`, which every theme defines) instead of plain names.
+
+Settings, in `init.lua`:
+
+```lua
+config.plugins.nasmkit = { theme = false }            -- keep Lite XL's colours
+config.plugins.nasmkit = { theme = "dracula" }        -- or any theme in a colors folder
+```
+
+`make install-editor` also links the theme into `~/.config/lite-xl/colors/`, so it can be picked by name anywhere: `core.reload_module("colors.energy-green")`.
+
 ## See also
 - [[Multi-file Projects]]
 - [[Your First Program]]
