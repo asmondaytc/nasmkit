@@ -70,4 +70,5 @@ hex ff, char A, UTF-8: déjà vu
 ```
 
 ## See also
+- [[curses_print]] (at the cursor), [[curses_addn]] (cut to columns)
 - [[print]], [[sprint]], [[print#Conversions|print (conversions)]], [[curses_color]], [[ncurses.inc]]
