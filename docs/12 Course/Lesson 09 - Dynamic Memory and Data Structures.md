@@ -683,6 +683,7 @@ date
 ## Going further
 
 - [[heap.inc]], [[vec.inc]], [[map.inc]]: how they work, and their limits.
+- Memory bugs: run a program with `NK_HEAP_DEBUG=1` and a use after free or a write past a block crashes at the bad line ([[heap.inc#Debug mode: NK_HEAP_DEBUG=1]]).
 - [[Recipe - Count Words with a Map]] and [[Recipe - Dynamic Arrays]].
 - [[Recipe - Allocate Memory]]: `mmap`, `brk` and the heap compared.
 

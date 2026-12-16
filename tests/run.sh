@@ -453,7 +453,7 @@ out=$(tools/nkbuild --static examples/sdl_demo.asm 2>&1); rc=$?
 
 echo "== audit"
 A="$ROOT/tests/audit"
-for f in abi_test heap_stress regress readline_fuzz bad_heap bad_heap2 bad_heap3 bad_rbp; do
+for f in abi_test heap_stress regress readline_fuzz bad_heap bad_heap2 bad_heap3 bad_small bad_rbp; do
   out=$(tools/nkbuild -f "$A/$f.asm" 2>&1) || bad "audit: $f builds" "$out"
 done
 out=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$A/build/abi_test" < /dev/null 2>&1 >/dev/null)
@@ -469,6 +469,14 @@ out=$("$A/build/bad_heap3" use 2>&1); [[ "$out" == *"SIGSEGV"*"at bad_heap3.asm:
 out=$("$A/build/bad_heap3" over 2>&1); [[ "$out" == *"SIGSEGV"*"at bad_heap3.asm:"* ]] && ok "writing past a big block hits its guard page" || bad "overrun" "$out"
 out=$("$A/build/bad_heap3" maps 2>&1); [[ "$out" =~ ^[0-9]+$ && $out -lt 100 ]] && ok "big-block churn keeps the mapping count small ($out)" || bad "mapping count" "$out"
 out=$(ulimit -v 400000; "$A/build/heap_stress" 2>&1); [[ "$out" == *", 0 errors" ]] && ok "heap works without spare address space (ulimit -v)" || bad "heap under ulimit -v" "$out"
+out=$("$A/build/bad_small" reuse 2>&1); [[ "$out" == *"block already freed (double free)"* && "$out" != *"handed out again"* ]] && ok "small blocks: a double free after 1000 same-size allocations is reported" || bad "small double free" "$out"
+out=$("$A/build/bad_small" written 2>&1); [[ "$out" == *"written after mem_free"* ]] && ok "small blocks: a write after free is reported when the block leaves the holding area" || bad "small write after free" "$out"
+out=$("$A/build/bad_small" ok 2>&1); [[ "$out" == "ok" ]] && ok "small blocks: a normal workload passes silently" || bad "small blocks ok" "$out"
+out=$(NK_HEAP_DEBUG=1 "$A/build/bad_small" written 2>&1); [[ "$out" == *"SIGSEGV"*"at bad_small.asm:"*" in _start"* ]] && ok "NK_HEAP_DEBUG=1: a write after free crashes at that line" || bad "debug write after free" "$out"
+out=$(NK_HEAP_DEBUG=1 "$A/build/bad_small" over 2>&1); [[ "$out" == *"SIGSEGV"*"at bad_small.asm:"* ]] && ok "NK_HEAP_DEBUG=1: a write past a small block crashes at that line" || bad "debug overrun" "$out"
+out=$(NK_HEAP_DEBUG=1 "$A/build/bad_small" reuse 2>&1); [[ "$out" == *"double free"* ]] && ok "NK_HEAP_DEBUG=1: double free reported" || bad "debug double free" "$out"
+out=$(NK_HEAP_DEBUG=1 "$A/build/heap_stress" 2>&1); [[ "$out" == *"NK_HEAP_DEBUG=1"*", 0 errors" ]] && ok "NK_HEAP_DEBUG=1: heap stress passes (and the mode is announced)" || bad "debug heap stress" "$out"
+out=$(echo x | NK_HEAP_DEBUG=1 "$A/build/regress" 2>&1 | grep -v '^ok' | grep -v 'NK_HEAP_DEBUG=1: every block'); [[ -z "$out" ]] && ok "NK_HEAP_DEBUG=1: the regression checks (map, vec, sizes) pass" || bad "debug regress" "$out"
 out=$("$A/build/bad_rbp" 2>&1); [[ "$out" == *"at bad_rbp.asm:12"* ]] && ok "crash report survives a garbage rbp" || bad "crash with garbage rbp" "$out"
 out=$(tools/nkbuild tests/should_fail/elseif_after_else.asm 2>&1) && bad ".elseif after .else rejected" "it assembled" || { [[ "$out" == *".elseif after .else"* ]] && ok ".elseif after .else rejected" || bad ".elseif after .else" "$out"; }
 out=$(tools/nkbuild tests/should_fail/big_equ.asm 2>&1) && bad "too-large equ constant rejected" "it assembled" || { [[ "$out" == *"exceeds bounds"* ]] && ok "too-large equ constant rejected" || bad "too-large equ constant" "$out"; }

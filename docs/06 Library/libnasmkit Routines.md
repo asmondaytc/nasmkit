@@ -374,7 +374,7 @@ The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) 
 `void *nk_mem_realloc(void *p, long size)`. `p` = 0 allocates; `size` = 0 frees and returns 0; a block that still fits is returned unchanged; big → bigger uses `mremap`; otherwise allocate, copy the old capacity, free. Returns 0 if out of memory, leaving `p` valid. Wrapped by [[mem_realloc]].
 
 ### nk_mem_free
-`void nk_mem_free(void *p)`. `p` = 0 does nothing. Checks the tag at `[p - 8]`: a double free or a pointer that is not a live block writes a message to stderr and raises `SIGABRT`. Small blocks go on their class's free list; big blocks are unmapped. Wrapped by [[mem_free]].
+`void nk_mem_free(void *p)`. `p` = 0 does nothing. Checks the tag at `[p - 8]`: a double free or a pointer that is not a live block writes a message to stderr and raises `SIGABRT`. Small blocks are filled with 0xDD and held back (1 MiB in all) before they go on their class's free list, where the fill is checked; big blocks give their memory back and lose all access, their addresses never reused. With `NK_HEAP_DEBUG=1` every block is a page-guarded big-style block. Wrapped by [[mem_free]].
 
 ### nk_mem_size
 `long nk_mem_size(void *p)`. The capacity stored at `[p - 16]` (after the same tag check). Wrapped by [[mem_size]].

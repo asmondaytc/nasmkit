@@ -20,7 +20,8 @@ mem_free PTR
 - The block can be handed out again by a later [[mem_alloc]]. `PTR` = 0 does nothing.
 - If `PTR` was **already freed**, or is **not a block from mem_alloc**, a message goes to stderr and the program is stopped with `SIGABRT` (exit status 134).
 - **Big blocks (over 2048 bytes) are checked completely.** Their addresses are never handed out twice: freeing one gives its memory back to the system at once but keeps its addresses reserved with no access, and a bitmap records which big blocks are live. So a second free is always reported as a double free, however much was allocated in between, and any read or write through the stale pointer crashes immediately (SIGSEGV, with a [[crash_report]] naming the line). Only if the process has no spare address space (a small `ulimit -v`) do big blocks fall back to plain mappings, and then a double free is caught only until the address is reused.
-- **Small blocks** are reused at once: a second free is caught until another [[mem_alloc]] of the same size class takes the block. Set pointers to 0 after freeing (`mem_free 0` is allowed).
+- **Small blocks are held back before they are reused**: a freed small block waits until 1 MiB of other small blocks has been freed, filled with the byte 0xDD. So a second free is reported unless that much was freed in between, and a write through the stale pointer is reported when the block leaves the holding area (`nasmkit: a block was written after mem_free`). Set pointers to 0 after freeing (`mem_free 0` is allowed).
+- **To catch everything at the faulty line**, run the program with `NK_HEAP_DEBUG=1`: every block gets pages of its own, so every use after free, double free and overrun crashes or is reported where it happens. See [[heap.inc#Debug mode: NK_HEAP_DEBUG=1]].
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

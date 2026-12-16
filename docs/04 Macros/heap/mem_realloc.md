@@ -76,7 +76,7 @@ first 20: abcdefghijklmnopabcd
 - **Always use the returned address.** After a move, `PTR` points to freed memory. Keep the result in the same register or variable: `mem_realloc rbx, r13` / `mov rbx, rax` (after checking for 0).
 - Growing inside the current capacity (see [[mem_size]]) costs nothing: the block stays.
 - Shrinking never moves the block and keeps the capacity.
-- A small block that has to grow is copied into a bigger class (or a big block); a big block (over 2048 bytes) that grows is resized by the kernel with `mremap`, which can move pages without copying them.
+- A small block that has to grow is copied into a bigger class (or a big block); a big block (over 2048 bytes) that grows gets a new block and the contents are copied (big-block addresses are never reused, so the old one cannot simply be extended); only a big block with a plain mapping of its own (the fallback when address space is short) is resized by the kernel with `mremap`.
 - Growing by doubling (as in the example) keeps the total copying cost proportional to the final size. [[vec.inc]] does this for you.
 
 ## Under the hood

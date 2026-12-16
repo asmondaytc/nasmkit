@@ -40,6 +40,16 @@ NASM's macros create internal labels such as `..@123.next0` (every `.if`, loop a
 
 Procs (and [[cfunc]]s) keep the standard `rbp` frame chain, which is what lets `bt` (and [[crash_report]]) walk from a crash back through the callers.
 
+## Memory bugs: NK_HEAP_DEBUG=1
+
+A program that uses [[mem_alloc]] (directly, or through [[vec.inc]] and [[map.inc]]) and misbehaves in strange places may be writing to a block it already freed, or past the end of one. Run it once with `NK_HEAP_DEBUG=1`:
+
+```sh
+NK_HEAP_DEBUG=1 ./build/prog
+```
+
+Every block then gets pages of its own with an inaccessible page right after it and freed blocks lose all access, so the bad read or write crashes at once, and with [[crash_report]] (or under gdb) you see the exact line. Nothing needs to be rebuilt. It is slow and uses much more memory, so use it for finding the bug only. Details: [[heap.inc#Debug mode: NK_HEAP_DEBUG=1]].
+
 ## Set up gdb once
 
 gdb shows AT&T syntax by default (`mov $0x6,%rbx`). Make it show Intel syntax, as NASM uses, by adding this to `~/.gdbinit`:

@@ -9,26 +9,39 @@
 ;                                       move; 0 if out of memory (p unchanged)
 ;  long  nk_mem_size(p)              -> usable bytes in the block
 ;
-;  Blocks up to 2048 bytes come from 8 size classes (16, 32 ... 2048) kept
-;  on free lists and carved from 64 KiB chunks. Every block has a 16-byte
-;  header:
+;  Every block has a 16-byte header:
 ;      [p - 16]  capacity (usable bytes)
 ;      [p - 8]   tag: HEAP_LIVE | class (0..7, CLASS_BIG, CLASS_MMAP)
 ;  A freed block's tag becomes HEAP_FREED, so freeing it again, or freeing a
 ;  pointer that did not come from nk_mem_alloc, is reported and the program
 ;  is stopped with SIGABRT instead of silently corrupting memory.
 ;
-;  Big blocks (over 2048 bytes) come from a REGION: 1 TiB of address space
-;  reserved once with no access and no memory behind it (MAP_NORESERVE).
-;  Blocks are handed out from it in increasing order, each followed by an
-;  inaccessible guard page, and an address is NEVER handed out twice. Freeing
-;  gives the memory back (madvise) and makes the block inaccessible again
-;  (mprotect), so: any use of a freed big block faults at once, running off
-;  the end of a big block faults at the guard page, and a second free is
-;  always recognised, because a bitmap (one bit per page of the region) says
-;  which blocks are live. When a region is used up another is reserved (up to
-;  MAX_REGIONS); if address space runs out (ulimit -v) big blocks fall back
-;  to plain mmap/munmap (CLASS_MMAP), with the weaker checks of a header tag.
+;  SMALL blocks (up to 2048 bytes) come from 8 size classes (16 ... 2048),
+;  carved from 64 KiB chunks. A freed small block is not reused at once: it
+;  waits in a holding area (HOLD_BYTES in all, oldest out first), filled with
+;  FREE_FILL. When it leaves, the fill is checked (a write through a stale
+;  pointer is reported) and the block goes onto its class's free list. So a
+;  second free is caught unless 1 MiB of other small blocks was freed in
+;  between.
+;
+;  BIG blocks (over 2048 bytes) come from a REGION: 1 TiB of address space
+;  reserved with no access and no memory behind it (MAP_NORESERVE). Blocks
+;  are handed out in increasing order, each followed by an inaccessible
+;  guard page, and an address is NEVER handed out twice. Freeing gives the
+;  memory back (madvise) and removes all access (mprotect): any use of a
+;  freed big block faults at once, running off the end faults at the guard
+;  page, and a second free is always recognised, because a bitmap (one bit
+;  per page of the region) marks the first page of every live block. When
+;  a region is used up another is reserved (up to MAX_REGIONS); if address
+;  space runs out (ulimit -v) or the kernel's mapping limit is reached, big
+;  blocks fall back to plain mmap/munmap (CLASS_MMAP).
+;
+;  DEBUG MODE: with NK_HEAP_DEBUG=1 in the environment, EVERY block is a
+;  region block, placed at the END of its pages so its last byte touches
+;  the guard page (like Electric Fence). Every use after free and every
+;  write past a block (beyond the 16-byte rounding) crashes at the faulty
+;  instruction. It costs at least 4 KiB of memory per block: a mode for
+;  finding bugs, not for normal runs.
 ;  Not thread-safe.
 ; =============================================================================
 
@@ -49,6 +62,12 @@
 %define BITMAP_BYTES    (REGION_PAGES >> 3)     ; 32 MiB, touched sparsely
 %define MAX_REGIONS     64
 %define MAP_NORESERVE   0x4000
+%define HOLD_BYTES      (1 << 20)               ; freed small blocks held back
+%define HOLD_MAX        (HOLD_BYTES / 16)       ; entries (a power of two)
+%define FREE_FILL       0xDD
+%define FREE_FILL8      0xDDDDDDDDDDDDDDDD
+%define MODE_NORMAL     1
+%define MODE_DEBUG      2
 
 section .bss
 free_lists: resq NCLASSES               ; head of each class's free list
@@ -60,6 +79,12 @@ reg_count:  resq 1
 reg_next:   resq 1                      ; next free address in the newest region
 reg_end:    resq 1
 no_regions: resb 1                      ; 1 = reserving failed: use plain mmap
+heap_mode:  resb 1                      ; 0 = not decided yet
+alignb 8
+hold_ring:  resq HOLD_MAX               ; freed small blocks, oldest first
+hold_first: resq 1                      ; index of the oldest
+hold_count: resq 1
+hold_bytes: resq 1                      ; their capacities, added up
 
 section .rodata
 msg_double:  db "nasmkit: mem_free/mem_realloc: block already freed (double free): "
@@ -68,6 +93,13 @@ msg_invalid: db "nasmkit: mem_free/mem_realloc: not a block from mem_alloc: "
 msg_invalid_len equ $ - msg_invalid
 msg_unmapped: db "nasmkit: mem_free/mem_realloc/mem_size: not a live block (a big block freed already, or a wild pointer): "
 msg_unmapped_len equ $ - msg_unmapped
+msg_written: db "nasmkit: a block was written after mem_free (use after free; run with NK_HEAP_DEBUG=1 to stop at the write): "
+msg_written_len equ $ - msg_written
+msg_debug:   db "nasmkit: NK_HEAP_DEBUG=1: every block on its own pages (slow; much more memory)", 10
+msg_debug_len equ $ - msg_debug
+environ_path: db "/proc/self/environ", 0
+debug_var:   db "NK_HEAP_DEBUG=1", 0       ; matched with its NUL
+debug_var_len equ $ - debug_var
 
 section .text
 global nk_mem_alloc, nk_mem_alloc_zero, nk_mem_free, nk_mem_realloc, nk_mem_size
@@ -89,152 +121,73 @@ size_class:
 .done:
     ret
 
-; -----------------------------------------------------------------------------
-nk_mem_alloc:
-    call size_class
-    test rax, rax
-    js .big
-    ; small: pop from the free list, or carve from the chunk
-    lea rdx, [free_lists]
-    mov r8, [rdx + rax*8]
-    test r8, r8
-    jz .carve
-    mov r9, [r8]                        ; next free block
-    mov [rdx + rax*8], r9
-    jmp .tag
-.carve:
-    mov r8, [chunk_next]
-    lea r9, [r8 + rcx + 16]             ; header + capacity
-    cmp r9, [chunk_end]
-    jbe .take
-    ; new chunk (the rest of the old one is left unused)
-    push rax
-    push rcx
-    push rdi
-    xor edi, edi
-    mov esi, CHUNK
-    mov edx, PROT_READ | PROT_WRITE
-    mov r10d, MAP_PRIVATE | MAP_ANONYMOUS
-    mov r8, -1
-    xor r9d, r9d
-    mov eax, SYS_mmap
-    syscall
-    pop rdi
-    pop rcx
-    test rax, rax
-    js .oom_pop
-    mov r8, rax
-    add rax, CHUNK
-    mov [chunk_end], rax
-    pop rax
-    lea r9, [r8 + rcx + 16]
-.take:
-    mov [chunk_next], r9
-    add r8, 16                          ; user pointer
-.tag:
-    mov [r8 - 16], rcx                  ; capacity
-    mov rdx, HEAP_LIVE
-    or rdx, rax
-    mov [r8 - 8], rdx
-    mov rax, r8
-    ret
-.oom_pop:
-    pop rax
-.oom:
-    xor eax, eax
-    ret
-.big:
-    ; header + size, rounded up to whole pages
-    mov rsi, rdi
-    add rsi, 16 + 4095
-    jc .oom                             ; size near 2^64: cannot exist
-    and rsi, -4096
-    cmp byte [no_regions], 0
-    jne .own_mapping
-    mov rax, REGION / 2
-    cmp rsi, rax
-    jae .own_mapping                    ; enormous: does not fit a region
-    ; from the region: pages [reg_next, +rsi), then one guard page
-    mov rax, [reg_next]
-    lea rax, [rax + rsi + 4096]
-    cmp rax, [reg_end]
-    jbe .room
-    push rsi
-    call new_region
-    pop rsi
-    test rax, rax
-    js .own_mapping
-.room:
+; heap_init() - decide the mode once: NK_HEAP_DEBUG=1 in the environment?
+;   Reads /proc/self/environ, so it works whether or not the program called
+;   args_init. Clobbers caller-saved registers.
+heap_init:
     push rbx
     push r12
-    mov rbx, [reg_next]                 ; the block's first page
-    mov r12, rsi                        ; its length
-    lea rax, [rbx + r12 + 4096]
-    mov [reg_next], rax
+    push r13
+    sub rsp, 4096 + 8                   ; read buffer (keeps 16-alignment)
+    mov byte [heap_mode], MODE_NORMAL
+    mov eax, SYS_open
+    lea rdi, [environ_path]
+    xor esi, esi                        ; O_RDONLY
+    xor edx, edx
+    syscall
+    test rax, rax
+    js .out
+    mov rbx, rax                        ; fd
+    xor r12d, r12d                      ; how much of debug_var matches (-1: no)
+.read:
+    mov eax, SYS_read
     mov rdi, rbx
-    mov rsi, r12
-    mov edx, PROT_READ | PROT_WRITE
-    mov eax, SYS_mprotect
+    mov rsi, rsp
+    mov edx, 4096
     syscall
     test rax, rax
-    jnz .region_oom
-    ; mark it live: bit (page number) in the newest region's bitmap
-    mov rcx, [reg_count]
-    dec rcx
-    mov rax, rbx
-    sub rax, [reg_start + rcx*8]
-    shr rax, 12
-    mov rdx, [reg_bits + rcx*8]
-    bts [rdx], rax
-    lea rax, [r12 - 16]
-    mov [rbx], rax                      ; capacity
-    mov rdx, HEAP_LIVE | CLASS_BIG
-    mov [rbx + 8], rdx
-    lea rax, [rbx + 16]
+    jle .close
+    xor r13d, r13d                      ; position in the buffer
+.byte:
+    cmp r13, rax
+    jae .read
+    movzx ecx, byte [rsp + r13]
+    inc r13
+    test r12, r12
+    js .skip
+    lea rdx, [debug_var]
+    cmp cl, [rdx + r12]
+    jne .nomatch
+    inc r12
+    cmp r12, debug_var_len
+    jne .byte
+    mov byte [heap_mode], MODE_DEBUG    ; the whole entry matched
+    jmp .close
+.nomatch:
+    mov r12, -1
+.skip:
+    test ecx, ecx                       ; a NUL starts the next entry
+    jnz .byte
+    xor r12d, r12d
+    jmp .byte
+.close:
+    mov rdi, rbx
+    mov eax, SYS_close
+    syscall
+    cmp byte [heap_mode], MODE_DEBUG
+    jne .out
+    mov edi, STDERR
+    lea rsi, [msg_debug]
+    mov edx, msg_debug_len
+    mov eax, SYS_write
+    syscall
+.out:
+    add rsp, 4096 + 8
+    pop r13
     pop r12
     pop rbx
     ret
-.region_oom:
-    ; usually the kernel's limit on memory mappings (vm.max_map_count, one
-    ; per live region block and its guard): give this block a plain mapping
-    mov rsi, r12
-    pop r12
-    pop rbx
-.own_mapping:
-    push rsi
-    xor edi, edi
-    mov edx, PROT_READ | PROT_WRITE
-    mov r10d, MAP_PRIVATE | MAP_ANONYMOUS
-    mov r8, -1
-    xor r9d, r9d
-    mov eax, SYS_mmap
-    syscall
-    pop rsi
-    test rax, rax
-    js .oom
-    sub rsi, 16
-    mov [rax], rsi                      ; capacity
-    mov rdx, HEAP_LIVE | CLASS_MMAP
-    mov [rax + 8], rdx
-    add rax, 16
-    ret
 
-; -----------------------------------------------------------------------------
-nk_mem_alloc_zero:
-    push rdi
-    call nk_mem_alloc
-    pop rdx
-    test rax, rax
-    jz .done
-    push rax
-    mov rdi, rax
-    xor esi, esi
-    call nk_mem_set                     ; recycled blocks are not zero
-    pop rax
-.done:
-    ret
-
-; check_block(rdi = p): returns rax = tag (live); aborts on a bad pointer
 ; find_region(rdi = user pointer) -> rax = index of the region holding it,
 ;   or -1; clobbers rcx, rdx
 find_region:
@@ -301,33 +254,102 @@ new_region:
     mov rax, -1
     ret
 
+; region_take(rdi = length, whole pages) -> rax = first page of a fresh,
+;   accessible block in the region (marked live, guard page after it), or 0
+;   if the region cannot be used (then use own_mapping); rdx = the length
+region_take:
+    push rbx
+    push r12
+    mov r12, rdi
+    cmp byte [no_regions], 0
+    jne .fail
+    mov rax, REGION / 2
+    cmp r12, rax
+    jae .fail                           ; enormous: does not fit a region
+    mov rax, [reg_next]
+    lea rax, [rax + r12 + 4096]
+    cmp rax, [reg_end]
+    jbe .room
+    call new_region
+    test rax, rax
+    js .fail
+.room:
+    mov rbx, [reg_next]
+    lea rax, [rbx + r12 + 4096]         ; the next block starts after a guard
+    mov [reg_next], rax
+    mov rdi, rbx
+    mov rsi, r12
+    mov edx, PROT_READ | PROT_WRITE
+    mov eax, SYS_mprotect
+    syscall
+    test rax, rax
+    jnz .fail                           ; usually vm.max_map_count reached
+    mov rcx, [reg_count]
+    dec rcx
+    mov rax, rbx
+    sub rax, [reg_start + rcx*8]
+    shr rax, 12
+    mov rdx, [reg_bits + rcx*8]
+    bts [rdx], rax                      ; live
+    mov rax, rbx
+    mov rdx, r12
+    pop r12
+    pop rbx
+    ret
+.fail:
+    xor eax, eax
+    mov rdx, r12
+    pop r12
+    pop rbx
+    ret
+
+; own_mapping(rdi = length, whole pages) -> rax = user pointer of a block
+;   with a mapping of its own (CLASS_MMAP), or 0
+own_mapping:
+    push rdi
+    mov rsi, rdi
+    xor edi, edi
+    mov edx, PROT_READ | PROT_WRITE
+    mov r10d, MAP_PRIVATE | MAP_ANONYMOUS
+    mov r8, -1
+    xor r9d, r9d
+    mov eax, SYS_mmap
+    syscall
+    pop rsi
+    test rax, rax
+    js .oom
+    sub rsi, 16
+    mov [rax], rsi                      ; capacity
+    mov rdx, HEAP_LIVE | CLASS_MMAP
+    mov [rax + 8], rdx
+    add rax, 16
+    ret
+.oom:
+    xor eax, eax
+    ret
+
+; check_block(rdi = user pointer) -> rax = its tag (al = class) if it is a
+;   live block; otherwise reports and stops the program. Keeps rdi, rsi.
 check_block:
-    ; the header must be readable: a big block that was already freed (its
-    ; pages are returned to the system) or a wild pointer would fault here
     test dil, 15
     jnz .unmapped                       ; blocks are 16-byte aligned
     cmp rdi, 4096
     jb .unmapped
-    ; inside a big-block region? Then the bitmap knows whether it is live
-    ; (a freed block's memory must not be read: it has no access)
+    ; inside a region? Then the bitmap knows whether the block whose header
+    ; is on this page is live (a freed block must not be read: no access)
     call find_region                    ; rax = region index, or -1
     test rax, rax
     js .not_region
-    mov rcx, rdi
-    sub rcx, 16
-    test ecx, 4095
-    jnz .invalid_region                 ; region blocks start on a page
+    lea rcx, [rdi - 16]
+    and rcx, -4096
     sub rcx, [reg_start + rax*8]
     shr rcx, 12                         ; page number in the region
     mov rax, [reg_bits + rax*8]
     bt [rax], rcx
     jnc .double                         ; not live: freed already
     jmp .read_tag
-.invalid_region:
-    lea rsi, [msg_invalid]
-    mov edx, msg_invalid_len
-    jmp .report
 .not_region:
+    ; the header must be readable: a wild pointer would fault here
     push rdi
     push rsi
     push rdx
@@ -356,20 +378,24 @@ check_block:
 .double:
     lea rsi, [msg_double]
     mov edx, msg_double_len
-    jmp .report
+    jmp report
 .unmapped:
     lea rsi, [msg_unmapped]
     mov edx, msg_unmapped_len
-    jmp .report
+    jmp report
 .bad:
     mov rdx, HEAP_FREED
     cmp rax, rdx
     lea rsi, [msg_double]
     mov edx, msg_double_len
-    je .report
+    je report
     lea rsi, [msg_invalid]
     mov edx, msg_invalid_len
-.report:
+    ; fall through
+
+; report(rsi = message, edx = its length, rdi = pointer) - print, then stop
+;   the program with SIGABRT (a crash_report shows where)
+report:
     push rdi
     mov edi, STDERR
     mov eax, SYS_write
@@ -396,48 +422,179 @@ check_block:
     syscall
 
 ; -----------------------------------------------------------------------------
+nk_mem_alloc:
+    movzx eax, byte [heap_mode]
+    cmp eax, MODE_NORMAL
+    je .normal
+    test eax, eax
+    jnz .debug
+    push rdi
+    call heap_init
+    pop rdi
+    jmp nk_mem_alloc
+.normal:
+    call size_class
+    test rax, rax
+    js .big
+    ; small: pop from the free list, or carve from the chunk
+    lea rdx, [free_lists]
+    mov r8, [rdx + rax*8]
+    test r8, r8
+    jz .carve
+    mov r9, [r8]                        ; next free block
+    mov [rdx + rax*8], r9
+    jmp .tag
+.carve:
+    mov r8, [chunk_next]
+    lea r9, [r8 + rcx + 16]             ; header + capacity
+    cmp r9, [chunk_end]
+    jbe .take
+    ; new chunk (the rest of the old one is left unused)
+    push rax
+    push rcx
+    push rdi
+    xor edi, edi
+    mov esi, CHUNK
+    mov edx, PROT_READ | PROT_WRITE
+    mov r10d, MAP_PRIVATE | MAP_ANONYMOUS
+    mov r8, -1
+    xor r9d, r9d
+    mov eax, SYS_mmap
+    syscall
+    pop rdi
+    pop rcx
+    test rax, rax
+    js .oom_pop
+    mov r8, rax
+    add rax, CHUNK
+    mov [chunk_end], rax
+    pop rax
+    lea r9, [r8 + rcx + 16]
+.take:
+    mov [chunk_next], r9
+    add r8, 16                          ; user pointer
+.tag:
+    mov [r8 - 16], rcx                  ; capacity
+    mov rdx, HEAP_LIVE
+    or rdx, rax
+    mov [r8 - 8], rdx
+    mov rax, r8
+    ret
+.oom_pop:
+    pop rax
+.oom:
+    xor eax, eax
+    ret
+.big:
+    ; header + size, rounded up to whole pages; the block fills them
+    mov rsi, rdi
+    add rsi, 16 + 4095
+    jc .oom                             ; size near 2^64: cannot exist
+    and rsi, -4096
+    mov rdi, rsi
+    push rdi
+    call region_take
+    pop rdi
+    test rax, rax
+    jz own_mapping
+    lea rcx, [rdx - 16]
+    mov [rax], rcx                      ; capacity
+    mov rdx, HEAP_LIVE | CLASS_BIG
+    mov [rax + 8], rdx
+    add rax, 16
+    ret
+.debug:
+    ; every block on its own pages, ending exactly at the guard page
+    mov rsi, rdi
+    add rsi, 15
+    jc .oom
+    and rsi, -16                        ; capacity: size rounded up to 16
+    jnz .sized
+    mov esi, 16
+.sized:
+    mov rdi, rsi
+    add rdi, 16 + 4095
+    jc .oom
+    and rdi, -4096
+    push rsi
+    push rdi
+    call region_take
+    pop rdi
+    pop rsi
+    test rax, rax
+    jz own_mapping                      ; (then it starts at its page)
+    add rax, rdx
+    sub rax, rsi                        ; user pointer: capacity before the end
+    mov [rax - 16], rsi
+    mov rdx, HEAP_LIVE | CLASS_BIG
+    mov [rax - 8], rdx
+    ret
+
+; -----------------------------------------------------------------------------
+nk_mem_alloc_zero:
+    push rdi
+    call nk_mem_alloc
+    pop rdx
+    test rax, rax
+    jz .done
+    push rax
+    mov rdi, rax
+    xor esi, esi
+    call nk_mem_set                     ; recycled blocks are not zero
+    pop rax
+.done:
+    ret
+
+; -----------------------------------------------------------------------------
 nk_mem_free:
     test rdi, rdi
     jz .done
     call check_block
     movzx eax, al                       ; class
     cmp eax, CLASS_BIG
-    je .big
+    je .region
     cmp eax, CLASS_MMAP
     je .own
+    ; small: mark freed, fill, and hold it back before it can be reused
     mov rdx, HEAP_FREED
     mov [rdi - 8], rdx
-    lea rdx, [free_lists]
-    mov rcx, [rdx + rax*8]
-    mov [rdi], rcx                      ; push on the class's free list
-    mov [rdx + rax*8], rdi
+    push rdi
+    mov rdx, [rdi - 16]
+    mov esi, FREE_FILL
+    call nk_mem_set
+    pop rdi
+    jmp hold
 .done:
     ret
-.big:
-    ; a region block: memory back to the system, addresses kept, no access,
-    ; and its live bit cleared (the address is never handed out again)
+.region:
+    ; memory back to the system, addresses kept with no access, live bit
+    ; cleared: the address is never handed out again
     push rbx
     push r12
+    push r13
     mov rbx, rdi                        ; user pointer
-    mov r12, [rdi - 16]
-    add r12, 16                         ; length in pages
+    lea r12, [rdi - 16]
+    and r12, -4096                      ; the block's first page
+    mov r13, rdi
+    add r13, [rdi - 16]
+    sub r13, r12                        ; length: up to the end of its pages
     call find_region
-    mov rcx, rbx
-    sub rcx, 16
+    mov rcx, r12
     sub rcx, [reg_start + rax*8]
     shr rcx, 12
     mov rax, [reg_bits + rax*8]
     btr [rax], rcx
-    lea rdi, [rbx - 16]
-    mov rsi, r12
+    mov rdi, r12
+    mov rsi, r13
     mov edx, MADV_DONTNEED
     mov eax, SYS_madvise
     syscall
-    lea rdi, [rbx - 16]
-    mov rsi, r12
+    mov rdi, r12
+    mov rsi, r13
     mov edx, PROT_NONE
     mov eax, SYS_mprotect
     syscall
+    pop r13
     pop r12
     pop rbx
     ret
@@ -451,6 +608,64 @@ nk_mem_free:
     mov eax, SYS_munmap
     syscall
     ret
+
+; hold(rdi = freed small block) - put it at the end of the holding area;
+;   while the area is over its limit, the oldest block leaves: its fill is
+;   checked and it goes onto its class's free list
+hold:
+    mov rcx, [hold_first]
+    add rcx, [hold_count]
+    and rcx, HOLD_MAX - 1
+    lea rax, [hold_ring]
+    mov [rax + rcx*8], rdi
+    inc qword [hold_count]
+    mov rax, [rdi - 16]
+    add [hold_bytes], rax
+.trim:
+    cmp qword [hold_bytes], HOLD_BYTES
+    ja .release
+    cmp qword [hold_count], HOLD_MAX
+    jae .release
+    ret
+.release:
+    mov rcx, [hold_first]
+    lea rax, [hold_ring]
+    mov rdi, [rax + rcx*8]
+    inc rcx
+    and rcx, HOLD_MAX - 1
+    mov [hold_first], rcx
+    dec qword [hold_count]
+    mov rax, [rdi - 16]
+    sub [hold_bytes], rax
+    ; still exactly as it was left? (tag and fill)
+    mov rax, [rdi - 8]
+    mov rdx, HEAP_FREED
+    cmp rax, rdx
+    jne .written
+    mov rcx, [rdi - 16]
+    shr rcx, 3
+    mov rax, FREE_FILL8
+    mov rdx, rdi
+.check:
+    cmp [rdx], rax
+    jne .written
+    add rdx, 8
+    dec rcx
+    jnz .check
+    ; onto the free list of its class
+    push rdi
+    mov rdi, [rdi - 16]
+    call size_class
+    pop rdi
+    lea rdx, [free_lists]
+    mov rcx, [rdx + rax*8]
+    mov [rdi], rcx
+    mov [rdx + rax*8], rdi
+    jmp .trim
+.written:
+    lea rsi, [msg_written]
+    mov edx, msg_written_len
+    jmp report
 
 ; -----------------------------------------------------------------------------
 nk_mem_size:
@@ -485,6 +700,8 @@ nk_mem_realloc:
     jne .move                           ; old addresses are never reused
     cmp r12, MAX_SMALL
     jbe .move
+    cmp byte [heap_mode], MODE_DEBUG
+    je .move
     ; a fallback big block -> bigger: let the kernel move the pages
     mov rdx, r12
     add rdx, 16 + 4095

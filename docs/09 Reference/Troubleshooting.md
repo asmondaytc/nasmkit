@@ -391,6 +391,16 @@ Read it from the top:
 
 The report does not list frames of hand-written functions that do not set up `rbp` (use [[proc]] or [[cfunc]] and they appear), and in a crash inside a library routine the call site inside the innermost proc is missing (see [[crash_report#Notes]]). For more, run the program under gdb: [[Debugging with edb and gdb]].
 
+### a block was written after mem_free
+
+```text
+nasmkit: a block was written after mem_free (use after free; run with NK_HEAP_DEBUG=1 to stop at the write): 0x7f0c5e69a010
+```
+
+**Cause:** the program wrote through a pointer to a small block it had already freed. A freed small block is filled with 0xDD and checked when it leaves the holding area; this message comes from that check, so the line in the crash report is a later [[mem_free]], not the bad write.
+
+**Fix:** run the program again with `NK_HEAP_DEBUG=1`: the bad write then crashes at its own line. Typical causes: using an item address from [[vec_at]] after a [[vec_add]] moved the data, keeping a pointer to a value after [[map_del]], or freeing a block that something else still uses. See [[heap.inc#Debug mode: NK_HEAP_DEBUG=1]].
+
 ### Segfault at the end of _start
 
 ```text

@@ -1,5 +1,5 @@
 alloc 10 -> size 16, address mod 16 = 0
-freed block reused: 1
+freed block reused at once: 0
 big realloc keeps data: A, size >= 5000000: 5001200
 small->big keeps data: abc
 alloc_zero sum 0

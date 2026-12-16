@@ -23,11 +23,11 @@ _start:
     and rcx, 15
     print "alloc 10 -> size %d, address mod 16 = %d\n", rax, rcx
     mem_free rbx
-    mem_alloc 12
+    mem_alloc 12                  ; a freed block waits before reuse
     cmp rax, rbx                  ; (compare before print overwrites rax)
     sete al
     movzx eax, al
-    print "freed block reused: %d\n", rax
+    print "freed block reused at once: %d\n", rax
     mem_alloc 100000
     mov rbx, rax
     mem_set rbx, 'A', 100000
