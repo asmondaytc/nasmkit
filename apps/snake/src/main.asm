@@ -254,6 +254,7 @@ proc run_window
         invoke update_title
         invoke SDL_Delay, 1
     .endw
+    invoke game_over                    ; a record set before quitting counts too
     invoke SDL_DestroyRenderer, qword [renderer]
     invoke SDL_DestroyWindow, qword [window]
     invoke SDL_Quit

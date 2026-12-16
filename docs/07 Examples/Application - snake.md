@@ -198,7 +198,7 @@ Small helper procs (`color`, `box`, `cell`) keep the drawing code short: `invoke
 
 ## The score file
 
-At startup, `load_best` reads `$HOME/.snake_best` ([[env_get]], [[read_file]], [[parse_udec]]); after a crash with a new record, `save_best` writes it back with [[sprint]] and [[write_file]]. A missing or unreadable file only means the record starts at 0.
+At startup, `load_best` reads `$HOME/.snake_best` ([[env_get]], [[read_file]], [[parse_udec]]); after a crash with a new record, and also when you quit (Esc or closing the window) with one, `save_best` writes it back with [[sprint]] and [[write_file]]. A missing or unreadable file only means the record starts at 0.
 
 ## How it is tested
 
