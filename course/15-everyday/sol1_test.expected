@@ -1,0 +1,6 @@
+  PASS  Celsius stays as it is
+  PASS  -40 F is -40 C
+  PASS  a number without a unit is not a reading
+  PASS  an empty text is not a reading
+  PASS  the value of a reading
+5 tests: 5 passed, 0 failed
