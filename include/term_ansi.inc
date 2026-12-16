@@ -19,15 +19,15 @@
 ;    term_raw             no echo, no line buffering (key at a time)
 ;    term_restore         restore the mode saved by term_raw
 ;    read_key             rax = next byte from stdin, or -1 on EOF/error
-;    print_udec VALUE     print unsigned decimal to stdout
-;    print_cstr PTR       print NUL-terminated string to stdout
-;    strlen PTR           rax = length of NUL-terminated string
+;
+;  Also includes io.inc (print_udec, print_hex, print_cstr, or_die, ...).
 ; =============================================================================
 
 %ifndef NASMKIT_TERM_ANSI_INC
 %define NASMKIT_TERM_ANSI_INC
 
 %include "syscalls.inc"
+%include "io.inc"
 
 %define ESC 27
 
@@ -42,7 +42,7 @@
 %define DEFAULT  9
 
 extern nk_term_goto, nk_term_sgr, nk_term_raw, nk_term_restore
-extern nk_read_key, nk_print_udec, nk_print_cstr, nk_strlen
+extern nk_read_key
 
 ; ------------------------------------------------------------- literals ---
 %macro term_clear 0.nolist
@@ -122,17 +122,4 @@ extern nk_read_key, nk_print_udec, nk_print_cstr, nk_strlen
 %macro read_key 0.nolist
   call nk_read_key
 %endmacro
-%macro print_udec 1.nolist
-  __nk_load_c %1
-  call nk_print_udec
-%endmacro
-%macro print_cstr 1.nolist
-  __nk_load_c %1
-  call nk_print_cstr
-%endmacro
-%macro strlen 1.nolist
-  __nk_load_c %1
-  call nk_strlen
-%endmacro
-
 %endif ; NASMKIT_TERM_ANSI_INC

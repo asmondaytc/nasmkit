@@ -33,4 +33,8 @@ run-%: examples/build/%
 	./$<
 
 clean:
-	rm -rf build examples/build
+	rm -rf build examples/build tests/build
+
+.PHONY: test
+test:
+	@tests/run.sh

@@ -2,7 +2,7 @@
 ;   build: tools/nkbuild examples/hello.asm
 
 %include "syscalls.inc"
-%include "term_ansi.inc"
+%include "io.inc"
 
 section .text
 global _start

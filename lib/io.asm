@@ -1,0 +1,260 @@
+; =============================================================================
+;  lib/io.asm - number/string output, parsing, errors for io.inc    (nasmkit)
+; =============================================================================
+;  System V ABI: args rdi, rsi, rdx; result rax; rbx, rbp, r12-r15 preserved.
+;  Only system calls are used: works with or without libc.
+; =============================================================================
+
+%include "syscalls.inc"
+
+section .rodata
+hexdigits: db "0123456789abcdef"
+
+; errno -> message table: dq errno, dq string ; terminated by errno 0
+%macro errmsg 2
+  [section .rodata]
+  %%s: db %2, 0
+  [section .data.rel.ro]
+  dq %1, %%s
+%endmacro
+section .data.rel.ro
+errno_table:
+errmsg EPERM,        "Operation not permitted"
+errmsg ENOENT,       "No such file or directory"
+errmsg EINTR,        "Interrupted system call"
+errmsg EIO,          "Input/output error"
+errmsg EBADF,        "Bad file descriptor"
+errmsg ECHILD,       "No child processes"
+errmsg EAGAIN,       "Resource temporarily unavailable"
+errmsg ENOMEM,       "Cannot allocate memory"
+errmsg EACCES,       "Permission denied"
+errmsg EFAULT,       "Bad address"
+errmsg EEXIST,       "File exists"
+errmsg ENOTDIR,      "Not a directory"
+errmsg EISDIR,       "Is a directory"
+errmsg EINVAL,       "Invalid argument"
+errmsg EMFILE,       "Too many open files"
+errmsg ENOSPC,       "No space left on device"
+errmsg EPIPE,        "Broken pipe"
+errmsg ENOSYS,       "Function not implemented"
+errmsg EADDRINUSE,   "Address already in use"
+errmsg ECONNRESET,   "Connection reset by peer"
+errmsg ETIMEDOUT,    "Connection timed out"
+errmsg ECONNREFUSED, "Connection refused"
+section .data.rel.ro
+dq 0, unknown_err
+section .rodata
+unknown_err: db "Unknown error", 0
+errno_open:  db " (errno "
+errno_open_len equ $ - errno_open
+
+section .bss
+io_buf: resb 48
+
+section .text
+global nk_utoa, nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex
+global nk_fput_cstr, nk_parse_udec, nk_errno_str, nk_die_errno
+
+; -----------------------------------------------------------------------------
+; nk_utoa - write unsigned decimal of rax at [rdi]   (internal convention)
+;   in:  rax = value, rdi = destination
+;   out: rdi = one past the last digit written
+;   clobbers rax, rcx, rdx, rsi
+; -----------------------------------------------------------------------------
+nk_utoa:
+    push rbx
+    mov rbx, rsp
+    sub rsp, 32                 ; scratch: digits are built backwards
+    mov rsi, rbx
+    mov ecx, 10
+.digit:
+    xor edx, edx
+    div rcx
+    add dl, '0'
+    dec rsi
+    mov [rsi], dl
+    test rax, rax
+    jnz .digit
+.copy:
+    mov al, [rsi]
+    mov [rdi], al
+    inc rsi
+    inc rdi
+    cmp rsi, rbx
+    jne .copy
+    mov rsp, rbx
+    pop rbx
+    ret
+
+; write io_buf .. rdi to fd ebx   (internal)
+flush_io_buf:
+    lea rsi, [io_buf]
+    mov rdx, rdi
+    sub rdx, rsi
+    mov edi, ebx
+    mov eax, SYS_write
+    syscall
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_fput_udec(fd, value)            unsigned decimal
+; -----------------------------------------------------------------------------
+nk_fput_udec:
+    push rbx
+    mov ebx, edi
+    mov rax, rsi
+    lea rdi, [io_buf]
+    call nk_utoa
+    call flush_io_buf
+    pop rbx
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_fput_sdec(fd, value)            signed decimal
+; -----------------------------------------------------------------------------
+nk_fput_sdec:
+    push rbx
+    mov ebx, edi
+    lea rdi, [io_buf]
+    test rsi, rsi
+    jns .pos
+    mov byte [rdi], '-'
+    inc rdi
+    neg rsi
+.pos:
+    mov rax, rsi
+    call nk_utoa
+    call flush_io_buf
+    pop rbx
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_fput_hex(fd, value, min_digits)  "0x" + hex, zero-padded to min_digits
+; -----------------------------------------------------------------------------
+nk_fput_hex:
+    push rbx
+    mov ebx, edi
+    mov rax, rsi
+    mov rcx, rdx
+    cmp rcx, 16
+    jbe .w_ok
+    mov ecx, 16
+.w_ok:
+    lea r10, [hexdigits]
+    lea rdi, [io_buf + 40]      ; end of output; digits built backwards
+    mov r8, rdi
+.digit:
+    mov edx, eax
+    and edx, 15
+    mov dl, [r10 + rdx]
+    dec r8
+    mov [r8], dl
+    shr rax, 4
+    dec rcx
+    test rax, rax
+    jnz .digit
+    test rcx, rcx
+    jg .digit                   ; pad with zeros up to min_digits
+    sub r8, 2
+    mov word [r8], "0x"
+    mov rsi, r8
+    mov rdx, rdi
+    sub rdx, r8
+    mov edi, ebx
+    mov eax, SYS_write
+    syscall
+    pop rbx
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_strlen(ptr) -> rax
+; -----------------------------------------------------------------------------
+nk_strlen:
+    mov rax, rdi
+.scan:
+    cmp byte [rax], 0
+    je .end
+    inc rax
+    jmp .scan
+.end:
+    sub rax, rdi
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_fput_cstr(fd, ptr)              NUL-terminated string
+; -----------------------------------------------------------------------------
+nk_fput_cstr:
+    push rbx
+    mov ebx, edi
+    mov rdi, rsi
+    call nk_strlen
+    mov rdx, rax
+    mov rsi, rdi
+    mov edi, ebx
+    mov eax, SYS_write
+    syscall
+    pop rbx
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_parse_udec(ptr) -> rax = value, rdx = first non-digit
+;   No digits at all: rax = 0 and rdx = ptr (compare to detect).
+; -----------------------------------------------------------------------------
+nk_parse_udec:
+    xor eax, eax
+    mov rdx, rdi
+.next:
+    movzx ecx, byte [rdx]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .done
+    imul rax, rax, 10
+    add rax, rcx
+    inc rdx
+    jmp .next
+.done:
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_errno_str(errno) -> rax = message (NUL-terminated); errno positive
+; -----------------------------------------------------------------------------
+nk_errno_str:
+    lea rax, [errno_table]
+.next:
+    mov rcx, [rax]
+    test rcx, rcx
+    jz .found
+    cmp rcx, rdi
+    je .found
+    add rax, 16
+    jmp .next
+.found:
+    mov rax, [rax + 8]
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_die_errno(errno) - "<message> (errno N)\n" to stderr, exit status 1
+; -----------------------------------------------------------------------------
+nk_die_errno:
+    mov rbx, rdi                ; never returns: no need to preserve rbx
+    call nk_errno_str
+    mov edi, STDERR
+    mov rsi, rax
+    call nk_fput_cstr
+    mov edi, STDERR
+    lea rsi, [errno_open]
+    mov edx, errno_open_len
+    mov eax, SYS_write
+    syscall
+    mov edi, STDERR
+    mov rsi, rbx
+    call nk_fput_udec
+    mov word [io_buf], `)\n`
+    mov edi, STDERR
+    lea rsi, [io_buf]
+    mov edx, 2
+    mov eax, SYS_write
+    syscall
+    mov edi, 1
+    mov eax, SYS_exit_group
+    syscall

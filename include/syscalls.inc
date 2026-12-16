@@ -128,6 +128,38 @@ default rel
 %define SIGINT           2
 %define SIGKILL          9
 %define SIGTERM         15
+%define SIGCHLD         17
+
+%define WNOHANG          1
+
+; errno values (syscalls return -errno in rax)
+%define EPERM            1
+%define ENOENT           2
+%define EINTR            4
+%define EIO              5
+%define EBADF            9
+%define ECHILD          10
+%define EAGAIN          11
+%define ENOMEM          12
+%define EACCES          13
+%define EFAULT          14
+%define EEXIST          17
+%define ENOTDIR         20
+%define EISDIR          21
+%define EINVAL          22
+%define EMFILE          24
+%define ENOSPC          28
+%define EPIPE           32
+%define ENOSYS          38
+%define EADDRINUSE      98
+%define ECONNRESET     104
+%define ETIMEDOUT      110
+%define ECONNREFUSED   111
+
+; byte-order helpers for constants (sockaddr_in port / address)
+%define htons(x)  ((((x) >> 8) & 0xFF) | (((x) & 0xFF) << 8))
+%define INADDR_ANY        0
+%define INADDR_LOOPBACK   0x0100007F    ; 127.0.0.1 as stored in memory
 
 ; struct stat (x86-64): useful field offsets
 %define STAT_SIZE      144     ; sizeof(struct stat)

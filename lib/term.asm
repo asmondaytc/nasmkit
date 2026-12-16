@@ -6,7 +6,6 @@
 ;  no particular stack alignment and work with or without libc.
 ; =============================================================================
 
-default rel
 %include "syscalls.inc"
 
 %define TCGETS   0x5401
@@ -26,39 +25,8 @@ nk_keybuf:       resb 1
 nk_outbuf:       resb 48
 
 section .text
-global nk_utoa, nk_term_goto, nk_term_sgr, nk_term_raw, nk_term_restore
-global nk_read_key, nk_print_udec, nk_print_cstr, nk_strlen
-
-; -----------------------------------------------------------------------------
-; nk_utoa - write unsigned decimal of rax at [rdi]
-;   in:  rax = value, rdi = destination
-;   out: rdi = one past the last digit written
-;   clobbers rax, rcx, rdx, rsi
-; -----------------------------------------------------------------------------
-nk_utoa:
-    push rbx
-    mov rbx, rsp
-    sub rsp, 32                 ; scratch: digits are built backwards
-    mov rsi, rbx
-    mov ecx, 10
-.digit:
-    xor edx, edx
-    div rcx
-    add dl, '0'
-    dec rsi
-    mov [rsi], dl
-    test rax, rax
-    jnz .digit
-.copy:
-    mov al, [rsi]
-    mov [rdi], al
-    inc rsi
-    inc rdi
-    cmp rsi, rbx
-    jne .copy
-    mov rsp, rbx
-    pop rbx
-    ret
+global nk_term_goto, nk_term_sgr, nk_term_raw, nk_term_restore, nk_read_key
+extern nk_utoa                  ; lib/io.asm
 
 ; write nk_outbuf .. rdi to stdout
 nk_flush_outbuf:
@@ -103,41 +71,6 @@ nk_term_sgr:
     mov byte [rdi], 'm'
     inc rdi
     jmp nk_flush_outbuf
-
-; -----------------------------------------------------------------------------
-; nk_print_udec(value)
-; -----------------------------------------------------------------------------
-nk_print_udec:
-    mov rax, rdi
-    lea rdi, [nk_outbuf]
-    call nk_utoa
-    jmp nk_flush_outbuf
-
-; -----------------------------------------------------------------------------
-; nk_strlen(ptr) -> rax
-; -----------------------------------------------------------------------------
-nk_strlen:
-    mov rax, rdi
-.scan:
-    cmp byte [rax], 0
-    je .end
-    inc rax
-    jmp .scan
-.end:
-    sub rax, rdi
-    ret
-
-; -----------------------------------------------------------------------------
-; nk_print_cstr(ptr)
-; -----------------------------------------------------------------------------
-nk_print_cstr:
-    call nk_strlen
-    mov rsi, rdi
-    mov rdx, rax
-    mov edi, STDOUT
-    mov eax, SYS_write
-    syscall
-    ret
 
 ; -----------------------------------------------------------------------------
 ; nk_term_raw() -> rax = 0, or -errno (e.g. stdin is not a terminal)
