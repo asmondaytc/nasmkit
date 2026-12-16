@@ -54,6 +54,7 @@ examples/           hello, cat, wc, echo_server, ansi_demo, curses_demo, gtk_hel
                     paint, sdl_demo
 apps/todo/          a full-screen to-do list (3 source files, terminal)
 apps/notes/         a GTK text editor (2 source files)
+apps/snake/         a Snake game with SDL2 (3 source files)
 templates/          starting points for new programs (see nknew)
 tests/              make test
 tools/nkbuild       build one .asm file
@@ -112,6 +113,9 @@ endproc
 
     invoke classify, -5         ; procs use the C calling convention
 ```
+
+Doubles compare with `f< f<= f> f>= f== f!=` (`.if xmm0 f< qword [limit]`),
+NaN-safe like C.
 
 Loops: `.while COND` ... `.endw`, `.repeat` ... `.until COND`, with
 `.break` / `.continue` (optionally `.break rax == 0`). Conditions can be
