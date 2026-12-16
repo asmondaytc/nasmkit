@@ -1,0 +1,7 @@
+5 arguments (counting the program itself)
+  arg 0 is the program's own path
+  arg 1: [hello]
+  arg 2: [42]
+  arg 3: [two-words]
+  arg 4: [-x]
+an unset variable gives 0

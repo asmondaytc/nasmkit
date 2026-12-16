@@ -1,0 +1,4 @@
+-7 as unsigned: 18446744073709551609
+-7 as signed:   -7
+-7 in hex:      0xfffffffffffffff9
+-7 / 2 = -3 remainder -1

@@ -92,10 +92,21 @@ aliases:
   - nk_sleep_ms
   - nk_time_format
   - nk_time_split
+  - nk_text_draw
+  - nk_text_width
+  - nk_font5x7
+  - nk_sound_init
+  - nk_sound_tone
+  - nk_sound_slide
+  - nk_sound_noise
+  - nk_sound_load
+  - nk_sound_play
+  - nk_sound_free
+  - nk_sound_busy
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]] and [[str.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C.
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]] and [[str.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
@@ -103,7 +114,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 - **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
 - **Preserved:** rbx, rbp, r12–r15 (and rsp).
 - **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
-- **No stack-alignment requirement:** they make no libc calls and use no aligned SSE loads (the double formatting uses scalar SSE2 only), so a plain `call` works at any `rsp`.
+- **No stack-alignment requirement:** they make no libc calls and use no aligned SSE loads (the double formatting uses scalar SSE2 only), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
 - **Not reentrant:** the number printers and `nk_term_*` share static buffers (`nk_vfprint`/`nk_vsprint` and the `str` routines keep everything on the stack and are reentrant). Do not call them from several threads at once or from a signal handler.
 
@@ -165,6 +176,11 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_rand`, `nk_rand_range`, `nk_rand_double` | `lib/random.asm` | [[rand]], [[rand_range]], [[rand_double]] | random numbers |
 | `nk_time_now`, `nk_time_mono`, `nk_sleep_ms` | `lib/time.asm` | [[time_now]], [[time_mono]], [[sleep_ms]] | clocks, sleeping |
 | `nk_time_format`, `nk_time_split` | `lib/time.asm` | [[time_format]], [[time_split]] | dates (UTC) |
+| `nk_text_draw`, `nk_text_width` | `lib/game.asm` | [[text_draw]], [[text_center]], [[text_width]] | pixel-font text with an SDL renderer |
+| `nk_font5x7` | `lib/font5x7.asm` | none (data) | the font: 7 bytes per ASCII character 32–126 |
+| `nk_sound_init`, `nk_sound_busy` | `lib/game.asm` | [[sound_init]], [[sound_busy]] | open the audio device; queued milliseconds |
+| `nk_sound_tone`, `nk_sound_slide`, `nk_sound_noise` | `lib/game.asm` | [[sound_tone]], [[sound_slide]], [[sound_noise]] and their `_then` forms | generated sounds |
+| `nk_sound_load`, `nk_sound_play`, `nk_sound_free` | `lib/game.asm` | [[sound_load]], [[sound_play]], [[sound_play_then]], [[sound_free]] | WAV files |
 
 ## lib/io.asm
 
@@ -477,6 +493,43 @@ One generator (xoshiro256\*\*, 256-bit state) per program; not thread-safe, not 
 ### nk_time_split
 `void nk_time_split(unsigned long seconds, Tm *tm)`. Fills the eight qword fields of a `Tm` (see [[time.inc]]). Wrapped by [[time_split]].
 
+## lib/game.asm
+Text and sound for [[game.inc]]. Unlike the rest of the library these routines **call SDL2** (and through it libc), so they belong in programs linked with SDL and need a 16-byte aligned stack: use the macros, which go through [[ccall]]. All sound routines return at once when no audio device is open.
+
+### nk_text_draw
+`long nk_text_draw(SDL_Renderer *r, long x, long y, long scale, const char *s, long center)`. Draws `s` in the 5×7 font (`nk_font5x7`) with `SDL_RenderFillRect`, one rectangle per run of lit pixels in a row, in the renderer's current colour. `center` = 0: `x` is the left edge; 1: each line is centred on `x`. `\n` starts a line `9 × scale` lower; bytes outside 32–126 are drawn as `?`. Returns the width of the longest line. Wrapped by [[text_draw]] (`center` 0) and [[text_center]] (1).
+
+### nk_text_width
+`long nk_text_width(const char *s, long scale)`. `(6 × longest line − 1) × scale`, or 0 for an empty string. Wrapped by [[text_width]].
+
+### nk_sound_init
+`long nk_sound_init(void)`. `SDL_InitSubSystem(SDL_INIT_AUDIO)`, then `SDL_OpenAudioDevice` for 44100 Hz `AUDIO_S16LSB` mono with no callback, and un-pauses it. 0 on success (also when already open), −1 without audio. Wrapped by [[sound_init]].
+
+### nk_sound_slide
+`void nk_sound_slide(long f1, long f2, long ms, long volume, long append)`. Computes `ms × 44100 / 1000` samples of a square wave into a heap buffer: a 32-bit phase advancing by `f × 2³² / 44100` per sample (the step moving linearly from `f1`'s to `f2`'s), sign from the phase's top bit, amplitude `volume × 300` (volume clamped to 100), faded in over 44 samples and out over 220. Then `SDL_ClearQueuedAudio` unless `append`, `SDL_QueueAudio`, and the buffer is freed. Wrapped by [[sound_slide]] / [[sound_slide_then]].
+
+### nk_sound_tone
+`void nk_sound_tone(long freq, long ms, long volume, long append)`. `nk_sound_slide(freq, freq, ...)`. Wrapped by [[sound_tone]] / [[sound_tone_then]].
+
+### nk_sound_noise
+`void nk_sound_noise(long ms, long volume, long append)`. xorshift64 noise (its own generator, separate from [[rand]]) scaled by a volume falling linearly to 0. Wrapped by [[sound_noise]] / [[sound_noise_then]].
+
+### nk_sound_load
+`Sound *nk_sound_load(const char *path)`. `SDL_LoadWAV_RW`, then an `SDL_AudioStream` from the file's format to 44100 Hz mono 16-bit; returns a 16-byte heap block `{ int16 *samples; long count; }`, or 0. Works without an audio device. Wrapped by [[sound_load]].
+
+### nk_sound_play
+`void nk_sound_play(Sound *s, long append)`. Queues the samples (after clearing the queue unless `append`). `s` = 0 does nothing. Wrapped by [[sound_play]] / [[sound_play_then]].
+
+### nk_sound_free
+`void nk_sound_free(Sound *s)`. Frees the samples and the block; 0 is allowed. Wrapped by [[sound_free]].
+
+### nk_sound_busy
+`long nk_sound_busy(void)`. `SDL_GetQueuedAudioSize` converted to milliseconds (0 without a device). Wrapped by [[sound_busy]].
+
+## lib/font5x7.asm
+### nk_font5x7
+Data, not code: 95 × 7 bytes for ASCII 32–126, one byte per row from the top, bit 4 = leftmost column. **Generated** by `tools/mkfont.py` from the glyph pictures in that script; edit those and regenerate ([[game.inc#The font]]).
+
 ## Calling the routines from assembly
 The macros are thin wrappers: [[print_udec]] is `__nk_load_c STDOUT, VALUE` then `call nk_fput_udec`. You can make the same calls yourself, which is useful when the arguments are already in the right registers.
 
@@ -596,11 +649,12 @@ $(LIB): $(LIBOBJ)
 | any [[heap.inc]] macro | `heap.o` (about 740 bytes of code), plus `io.o` and `str.o` (`nk_fput_hex` for its error message, `nk_mem_set`/`nk_mem_copy`) |
 | any [[vec.inc]] macro | `vec.o` (about 340 bytes), plus `heap.o`, `io.o`, `str.o` |
 | any [[map.inc]] macro | `map.o` (about 880 bytes), plus `heap.o`, `vec.o` (for `nk_oom`), `io.o`, `str.o` |
+| any [[game.inc]] macro | `game.o` (about 2.4 KB of code) and `font5x7.o` (665 bytes of font data), plus `heap.o`, `io.o`, `str.o`; the program must link SDL2 |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]

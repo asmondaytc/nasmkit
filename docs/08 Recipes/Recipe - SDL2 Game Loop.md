@@ -242,9 +242,10 @@ On quit: print the statistics with `printf` (`%u` with the values in `rsi`, `rdx
 
 ## Variations
 
+- **Text and sound:** include [[game.inc]] (it brings in `sdl2.inc`), call [[sound_init]] after `SDL_Init`, then draw a score with [[sprint]] + [[text_draw]] after clearing the frame, and play [[sound_tone]] / [[sound_slide]] / [[sound_noise]] when something happens. A complete small program is in [[game.inc#A complete program]].
 - **Mouse:** `SDL_GetMouseState(&x, &y)` fills two `int`s and returns the button mask; or handle `SDL_MOUSEMOTION` / `SDL_MOUSEBUTTONDOWN` events and read `ev_motion_x` / `ev_button_x` (dwords).
 - **Collision of two rectangles:** they overlap when `a.x < b.x + b.w` and `b.x < a.x + a.w` and the same for `y`; four `cmp`/`jge` pairs on dwords.
-- **Random numbers:** declare `extern rand` and `ccall rand` (result in `eax`), or read bytes with the `getrandom` syscall (318) through [[sys]].
+- **Random numbers:** [[random.inc]] ([[rand_range]] for a die, [[rand_seed]] with a number for a repeatable game); or declare `extern rand` and `ccall rand` (result in `eax`).
 - **Pause on focus loss:** handle `SDL_WINDOWEVENT` (type 0x200, not in `sdl2.inc`; `%define` it).
 - **Pixels:** `SDL_CreateTexture` + `SDL_UpdateTexture` from a buffer you fill yourself, then `SDL_RenderCopy`.
 - **Message box:** `SDL_ShowSimpleMessageBox(0, title, text, window)` for a quick dialog.
@@ -253,7 +254,8 @@ All functions used here are declared in [[sdl2.inc]], except `printf` (declared 
 
 ## See also
 - [[Application - snake]]: a complete game on this loop, with a fixed time step, a turn queue and headless tests
-- [[Application - breakout]]: a game with continuous physics in doubles, mouse and held-key input, and the score drawn with rectangles
+- [[Application - breakout]]: a game with continuous physics in doubles, mouse and held-key input, a title screen and sound
+- [[game.inc]]: text and sound for SDL games
 - [[Example - sdl_demo]]
 - [[sdl2.inc]], [[SDL2 Constants]]
 - [[Recipe - Measure Time and Sleep]]: timing without SDL

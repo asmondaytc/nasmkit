@@ -3,7 +3,7 @@ tags: [example, application, sdl2, game]
 ---
 # Application - breakout
 
-Breakout in assembly: a paddle, a ball and a wall of bricks, in an [[sdl2.inc]] window. Where [[Application - snake|Snake]] moves on a grid, Breakout needs continuous physics: the ball's position and velocity are doubles, compared with the `f<`/`f>` conditions of [[if]]. It is a three-file [[Multi-file Projects|project]] in `apps/breakout`, about 1000 lines.
+Breakout in assembly: a paddle, a ball and a wall of bricks, in an [[sdl2.inc]] window. Where [[Application - snake|Snake]] moves on a grid, Breakout needs continuous physics: the ball's position and velocity are doubles, compared with the `f<`/`f>` conditions of [[if]]. It is a three-file [[Multi-file Projects|project]] in `apps/breakout`, about 1080 lines, with a title screen, messages drawn in the window and sound effects from [[game.inc]].
 
 ![Breakout after 2500 steps with seed 4](../attachments/breakout.png)
 
@@ -14,12 +14,13 @@ Breakout in assembly: a paddle, a ball and a wall of bricks, in an [[sdl2.inc]] 
 | Key | Does |
 |---|---|
 | Left / Right, A / D, or the mouse | move the paddle |
+| Space or Enter | start (on the title screen) |
 | Space (or a mouse click) | serve the ball; after the game is over, start a new one; continue when paused |
 | P | pause / continue |
-| O | autopilot on / off |
+| O | autopilot on / off; on the title screen it starts a game on autopilot |
 | Esc | quit |
 
-Each brick row is worth points (top to bottom: 7, 7, 5, 5, 3, 1). Clearing the wall starts the next level with a different layout (full wall, checkerboard, pyramid, then again) and a faster ball. Three lives. The score, level and lives are drawn at the top of the window, and repeated in the window title with a hint (`Space: serve`, `paused - P to continue`, `GAME OVER - Space for a new game`).
+Each brick row is worth points (top to bottom: 7, 7, 5, 5, 3, 1). Clearing the wall starts the next level with a different layout (full wall, checkerboard, pyramid, then again) and a faster ball. Three lives. The game opens on a title screen. The score, level and lives are drawn at the top of the window; "LEVEL n", "PAUSED" and "GAME OVER" appear in the middle, and the window title repeats them with a hint. Every bounce, brick, lost ball, cleared level and the end of the game has its own sound.
 
 ## Building and running
 
@@ -36,6 +37,7 @@ The test modes run without a window:
 | `breakout --check SEED STEPS` | the same, and check the physics after **every** step |
 | `breakout --idle SEED STEPS` | the paddle never moves: every ball is lost |
 | `breakout --shot FILE SEED STEPS` | autopilot, then draw one frame into FILE (a BMP picture) |
+| `breakout --title-shot FILE` | the title screen into FILE |
 
 ```text
 $ breakout --test 1 30000
@@ -58,8 +60,8 @@ apps/breakout/
 ├── include/breakout.inc   sizes, states, and the externs of the two other files
 └── src/
     ├── game.asm           rules and physics (no SDL): ball, paddle, bricks, levels, checks
-    ├── draw.asm           one frame with SDL rectangles, including a 3x5 pixel font
-    └── main.asm           window, input, timing, the test modes
+    ├── draw.asm           one frame: bricks, paddle, ball, the score bar (text from game.inc)
+    └── main.asm           window, input, timing, title screen, messages, sound, test modes
 ```
 
 `game.asm` knows nothing about SDL, so the test modes can run the whole game without a display. The header follows the project convention: `extern` for everything shared, included by every file, the defining one too ([[Multi-file Projects]]).
@@ -195,16 +197,37 @@ proc game_autopilot
 
 `main.asm` uses the same fixed-step loop as [[Application - snake#Timing: a fixed step, with a catch-up limit|Snake]]: one physics step every 1/120 s on [[time_mono]], independent of the frame rate, and at most 10 steps of catch-up after a stall. Held keys are read with `SDL_GetKeyboardState` once per step (scancodes 79/80 for the arrows, 4/7 for A/D), so the paddle moves smoothly at 9 pixels per step; mouse motion sets the paddle's position directly.
 
-## Numbers without a font
+## Text and sound
 
-SDL has no text drawing, so the score is drawn with rectangles: each digit is a 3×5 grid of pixels stored as 15 bits, row by row from the top-left (bit 14):
+The top bar and every message are drawn with [[game.inc]]'s 5×7 pixel font. `draw.asm` formats the numbers with [[sprint]] and draws them with [[text_draw]] / [[text_center]]:
 
 ```nasm
-; digits 0-9: 15 bits, row by row from the top-left (bit 14) to bottom-right
-font3x5: dw 0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef, 0x7bcf
+    invoke color, 230, 230, 240, 255
+    sprint line, 64, "SCORE %d", qword [score]
+    text_draw qword [ren], 18, 20, 3, line
+    invoke color, 120, 130, 160, 255
+    sprint line, 64, "LEVEL %d", qword [level]
+    text_center qword [ren], WIN_W / 2, 20, 3, line
 ```
 
-`digit` tests each bit with [[BT|bt]] and draws a `scale`×`scale` square for each set one; `number` splits a value into digits with [[DIV|div]] by 10 and draws them left to right. At scale 6 a digit is 18×30 pixels.
+(An earlier version drew the digits from its own 3×5 bit patterns; the font in `game.inc` replaced it.) `main.asm` adds the messages on top: a title screen, "LEVEL n / SPACE or click to serve" while the ball waits on the paddle, "PAUSED", and "GAME OVER" with the score.
+
+![The title screen](../attachments/breakout-title.png)
+
+*`breakout --title-shot FILE` draws the title screen without a window.*
+
+**Sound effects from event counters.** The rules in `game.asm` stay free of SDL. They only count what happens: `paddle_hits`, `wall_hits`, `brick_hits` (and `brick_row`, the row of the last brick), besides `lives`, `level` and `state`. Once per frame `sounds` in `main.asm` compares them with the values it heard last time (kept by `sync_events`) and plays one effect, the most important first:
+
+| Event | Sound |
+|---|---|
+| game over | [[sound_noise]] 300 ms, then a long falling [[sound_slide_then]] 400 → 60 Hz |
+| a ball lost | [[sound_slide]] 500 → 90 Hz |
+| a level cleared | C E G C with [[sound_tone]] and three [[sound_tone_then]] |
+| a brick | a 45 ms tone, higher for higher rows: `440 + (5 − row) × 90` Hz (890 Hz for the top row, 440 for the bottom) |
+| the paddle | 262 Hz, 40 ms |
+| a wall | 196 Hz, 25 ms, quieter |
+
+Because the plain sound macros interrupt the sound that is playing, fast bounces never pile up: each new hit cuts the last one short. The test modes never call `sounds`, so `--check` and the other test results are the same with or without the sound code.
 
 ## How it is tested
 
@@ -217,7 +240,7 @@ font3x5: dw 0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7b
 | 3 | the score equals the points of the bricks destroyed (counted separately) |
 | 4 | `bricks_left` equals the number of standing bricks |
 
-`make test` ([[Running the Tests]]) builds the project, runs `--check` on 3 seeds × 100000 steps, checks that `--idle` ends with `lives 0`, that `--shot` writes an 800×600 BMP, and that the real game loop runs under SDL's dummy video driver.
+`make test` ([[Running the Tests]]) builds the project, runs `--check` on 3 seeds × 100000 steps, checks that `--idle` ends with `lives 0`, that `--shot` writes an 800×600 BMP and `--title-shot` a title screen, and that the real game loop runs under SDL's dummy video and audio drivers.
 
 ## Things worth noticing
 
@@ -230,10 +253,11 @@ font3x5: dw 0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7b
 - **Tougher bricks:** store a hit count instead of 0/1 in `bricks` and draw them darker.
 - **Power-ups:** a falling capsule from some bricks that widens the paddle or adds a ball (the ball would become an array).
 - **Spin:** add part of the paddle's own movement to `vx` at a hit.
-- **Sound:** SDL's audio queue (`SDL_OpenAudioDevice`, `SDL_QueueAudio`) with a short generated beep per hit.
+- **Recorded sounds:** load WAV files with [[sound_load]] at start-up and [[sound_play]] them instead of the generated tones.
+- **A high-score table** on the title screen, drawn with [[text_draw]] and saved like Snake's best score.
 
 ## See also
 - [[Application - snake]]: the grid-based game with the same structure
 - [[Recipe - SDL2 Game Loop]]
-- [[sdl2.inc]], [[if]], [[Doubles and SSE Registers]]
+- [[sdl2.inc]], [[game.inc]], [[if]], [[Doubles and SSE Registers]]
 - [[Multi-file Projects]]

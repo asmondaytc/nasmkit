@@ -1,0 +1,4 @@
+puts adds a newline by itself
+toupper of q is Q
+atoi of '  -1234xyz' is -1234
+nasmkit's print, after fflush

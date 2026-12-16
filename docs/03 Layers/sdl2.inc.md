@@ -15,6 +15,7 @@ global main
 - Real-time programs with a frame loop: games, simulations, visualisations.
 - Drawing individual pixels fast (a streaming texture updated each frame).
 - For forms, buttons and text widgets use [[gtk.inc]]; for text-mode screens use [[ncurses.inc]] or [[term_ansi.inc]].
+- **Text and sound:** SDL draws no text and has no simple sound effects; include [[game.inc]] instead of (or as well as) `sdl2.inc` for a pixel font ([[text_draw]], [[text_center]]) and generated or WAV sounds ([[sound_tone]], [[sound_play]]). It includes `sdl2.inc` itself.
 
 ## What it includes
 - [[ccall.inc]] (and through it [[syscalls.inc]]).
@@ -202,6 +203,7 @@ quit after 300 frames
 - `SDL_GetMouseState` and `SDL_GetKeyboardState` read the current state, useful for continuous movement while a key is held; events are better for single presses.
 
 ## See also
+- [[game.inc]]: text and sound on top of this layer
 - [[Application - snake]], [[Application - breakout]]: complete games built on this layer
 - [[Recipe - SDL2 Game Loop]]
 - [[Example - sdl_demo]]

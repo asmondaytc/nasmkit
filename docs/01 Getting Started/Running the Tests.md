@@ -22,7 +22,7 @@ The output is one line per check, grouped, then a summary. The exit status is 0 
 == documentation
   PASS  docs: every macro has a note, links resolve
 
-99 passed, 0 failed, 0 skipped
+107 passed, 0 failed, 0 skipped
 ```
 
 A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
@@ -52,6 +52,11 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | crash report: fpe | `crash_test fpe`: division by zero in `divide`, called from `run`; status 136 |
 | | crash report: stack | `crash_test stack`: endless recursion; the report runs on its own stack, collapses the repeats (`the same call`) and says `more callers not shown`; status 139 |
 | | crash report: abort | `crash_test abort`: a failed [[assert]]; the report names the caller line in `run` (taken from `[rsp]` for SIGABRT); status 134 |
+| **game layer (text, sound)** | text_width / text_center measure correctly | `tests/game_test` prints the widths [[text_center]] and [[text_width]] return: `GAME OVER` at scale 6 must be 318 pixels, the longer line of `ab\nabcd` at scale 1 must be 23 |
+| | sound_init and queued lengths | run with SDL's disk audio driver (`SDL_AUDIODRIVER=disk`, `SDL_DISKAUDIOFILE`): [[sound_init]] must return 0 and [[sound_busy]] must report 450 ms after a 100 ms tone, a 200 ms slide and a 150 ms noise |
+| | generated audio: 440 Hz tone, falling slide, fading noise | the recorded samples are analysed in Python: the tone's zero crossings must give 420–460 Hz at a peak of exactly 15000 (volume 50), the slide's pitch must be higher at its start than at its end, and the noise's peak must fall to under a third ([[game.inc#Testing sound without speakers]]) |
+| | text drawn into a picture | the program's text, drawn through a software renderer, must be saved as a BMP |
+| | sound_load converts a WAV (22050 Hz stereo -> 44100 Hz mono) | a 0.5 s stereo 22050 Hz WAV written by Python must load as 22050 samples, and a missing file must give 0 ([[sound_load]]) |
 | **heap and collections** | heap/vec/map basics | `tests/collections_test` output equals `tests/collections_test.expected`: block sizes and alignment, reuse of a freed block, big `mremap` growth keeping the data, small → big [[mem_realloc]], [[mem_alloc_zero]], 100000 [[vec_push]]es, [[vec_remove]]/[[vec_pop]], 20000 map updates over 1000 keys, delete, re-set, walk ([[map_next]]) |
 | | map matches a Python dict after 200000 random operations | `tests/map_stress_test` runs a xorshift64-driven sequence of [[map_setn]]/[[map_deln]] over 3000 keys; `run.sh` replays the same sequence on a Python `dict` and compares the final contents |
 | | mem_free stops on double_free | `tests/runtime_fail/double_free.asm` must die with exit status 134 and the `nasmkit: mem_free` message |
@@ -96,15 +101,17 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | notes: load, edit (title *), save | `apps/notes` under gdb: loads a file, inserts text, checks the window title shows `*`, calls `doc_save`, checks the new title and the saved file (needs a display; see [[Application - notes]]) |
 | | snake rules match an independent model (8 seeds) | `apps/snake/build/snake --test SEED 3000` and `tests/snake_model.py SEED 3000` (a Python re-implementation of the rules, generator and autopilot) must print the same line for 8 seeds (see [[Application - snake]]) |
 | | snake draws a frame without a window | `snake --shot FILE 7 400` must write a 768×576 BMP, drawn through a software renderer (no display needed) |
-| | snake game loop runs (dummy video) | the windowed game with `SDL_VIDEODRIVER=dummy` must still be running after 1 s |
+| | snake game loop runs (dummy video) | the windowed game with `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy` must still be running after 1 s |
 | | breakout physics checked every step (3 x 100000 steps) | `breakout --check SEED 100000` for 3 seeds: after every step the ball is in the field, not inside a standing brick, the score equals the bricks destroyed, the brick count is right ([[Application - breakout#How it is tested]]) |
 | | breakout: lives run out, game over | `breakout --idle 1 100000` (the paddle never moves) must end with `lives 0` |
 | | breakout draws a frame without a window | `breakout --shot FILE 4 2500` must write an 800×600 BMP |
-| | breakout game loop runs (dummy video) | the windowed game with `SDL_VIDEODRIVER=dummy` must still be running after 1 s |
+| | breakout game loop runs (dummy video) | the windowed game with `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy` must still be running after 1 s |
+| | snake title screen draws, breakout title screen draws | `snake --title-shot FILE` and `breakout --title-shot FILE` must write a picture of the title screen |
 | **install** | make install: installed nknew/nkbuild work anywhere | `make install PREFIX=$TMP/prefix`, then the installed `nknew structured` and `nkbuild` build and run a program in another directory ([[Installation and Toolchain#Installing the kit]]) |
 | | installed nkbuild uses the installed headers | its `nasm` command line must use `PREFIX/share/nasmkit/include` |
 | | make uninstall | removes `PREFIX/bin/nkbuild` again |
 | | nkcheck: requirements present | `tools/nkcheck` exits with 0 |
+| **course programs** | course: all N programs build and print what they should | every `course/LESSON/NAME.asm` of the [[Course Overview|course]] is built with nkbuild. If `NAME.expected` exists, the program is run in its own folder (input from `NAME.stdin` if present, otherwise none; arguments from `NAME.args`, one line) and its output must equal `NAME.expected` exactly. A program without `.expected` (a window, an interactive one) only has to build. One `PASS` line covers them all; each failure gets its own `FAIL` line with the build error or the first lines of the difference. See `course/README.md` |
 | **Lite XL plugin** | plugin: Lua syntax | `luac5.4 -p editor/lite-xl/nasmkit.lua` |
 | | plugin: goto-definition, goto-struct, help, outline, autocomplete, breakpoint, build | the Lite XL AppImage is extracted and run headless (`SDL_VIDEODRIVER=dummy`) with the plugin and `tests/lite-xl/plugin_test.lua`, which drives it: F12 on `list_toggle` in `apps/todo/src/ui.asm` must open `list.asm` at `proc list_toggle`; F12 on `Item.done` must reach `struc Item`; F1 on `print` must open `print.md`; the outline must list `ui_run`; autocomplete must offer `print`, `.while`, `imul`, `map_slot`; F8 must log a breakpoint; F7 must build the project. Skipped without `~/bin/LiteXL*.AppImage` ([[Lite XL Workflow#How the plugin is tested]]) |
 | | plugin: theme, macro-highlighting | in the same run: the energy-green theme is applied (fresh profile) and nasmkit macros (`proc`, `print`, `.if`) are highlighted as `keyword2` ([[Lite XL Workflow#The energy-green theme]]) |
@@ -128,6 +135,8 @@ tools/doccheck -v
 ## Adding a test
 
 Most tests are a small program whose output is compared with a file.
+
+The course works the same way with no edit to `run.sh` at all: a new `course/LESSON/NAME.asm` with a `NAME.expected` (and, if needed, `NAME.stdin` / `NAME.args`) is picked up by the **course programs** group.
 
 1. Write `tests/NAME_test.asm`. Print results with [[print_udec]], [[print_hex]], [[print_lit]] and friends, one result per line. The build step builds every `tests/*_test.asm` automatically, so a test that does not assemble already fails `make + nkbuild`.
 2. Run it and check the output by hand. When it is right, save it:

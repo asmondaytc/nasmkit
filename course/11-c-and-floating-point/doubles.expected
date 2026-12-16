@@ -1,0 +1,6 @@
+a+b = 9.500000  a*b = 15.000000  a/b = 3.750000  sqrt(a) = 2.738613
+22 / 2 * 7.5 = 82.500000, as an integer 82
+a > b
+0/0 = -nan
+NaN is not even equal to itself
+NaN != NaN is true

@@ -14,6 +14,10 @@ x86-64 Linux assembly with NASM, minus the busywork. nasmkit gives you:
 
 You write plain assembly. The macros remove boilerplate; they never hide what the machine does, and every one is documented down to the instructions it produces.
 
+## Learn assembly: the course
+
+New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the first system call to a small game in twelve lessons, each with exercises whose solutions are tested programs in `course/`.
+
 ## Start here
 
 1. [[Installation and Toolchain]]: what to install (`tools/nkcheck` lists what is missing), and `make install`
@@ -82,6 +86,7 @@ Each include file is a layer. Include only what a program needs.
 | [[ncurses.inc]] | curses terminal UIs | ncursesw |
 | [[gtk.inc]] | GTK 3 windows and widgets, Cairo drawing | gtk+-3.0 |
 | [[sdl2.inc]] | SDL2 windows, rendering, input, games | sdl2 |
+| [[game.inc]] | text (a pixel font) and sound effects for SDL2 games | sdl2 |
 
 Every macro has its own note. The full alphabetical list is in [[Macro Index]]. Constant tables are under `05 Constants`, for example [[Syscall Numbers]] and [[Errno Values]]. The runtime routines are in [[libnasmkit Routines]].
 

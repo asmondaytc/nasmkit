@@ -3,11 +3,15 @@ tags: [example, application]
 ---
 # Application - snake
 
-The classic Snake game for SDL2, in about 730 lines of assembly over three source files. It shows how a real-time game is put together with nasmkit: a fixed-step game loop, keyboard input with a turn queue, rules kept separate from drawing, doubles for the speed, random food placement, a score file, and test modes that check both the rules and the picture without a window.
+The classic Snake game for SDL2, in about 830 lines of assembly over three source files. It shows how a real-time game is put together with nasmkit: a fixed-step game loop, keyboard input with a turn queue, rules kept separate from drawing, doubles for the speed, random food placement, a title screen and messages drawn with [[game.inc]]'s pixel font, sound effects, a score file, and test modes that check both the rules and the picture without a window.
 
 ![Snake after 400 steps with seed 7](../attachments/snake.png)
 
-*A frame rendered by `snake --shot FILE 7 400` (no window involved): the snake has eaten 23 times, its head (with eyes) is moving up towards the food.*
+*A frame rendered by `snake --shot FILE 7 400` (no window involved): the snake has eaten 23 times, its head (with eyes) is moving up towards the food. The score and best score are drawn in the window (`--shot` shows a sample record of 42).*
+
+![The title screen](../attachments/snake-title.png)
+
+*The title screen, rendered by `snake --title-shot FILE`.*
 
 ## Playing
 
@@ -18,13 +22,14 @@ apps/snake/build/snake
 
 | Key | What it does |
 |---|---|
+| Space or Enter | start (on the title screen) |
 | arrows or W A S D | steer |
 | P or Space | pause / continue |
 | Space or Enter | play again after a crash |
-| O | autopilot on/off (the snake plays itself) |
+| O | autopilot on/off (the snake plays itself); on the title screen it starts a game on autopilot |
 | Esc | quit |
 
-The score, the best score and the state (paused, game over, autopilot) are shown in the window title. The snake speeds up by 3% with every piece of food, down to 55 ms per step. The best score is kept in `~/.snake_best`.
+The game starts on a title screen. While playing, the score and the best score are drawn at the top of the board; "PAUSED" and "GAME OVER" appear in the middle (the window title shows the same information). Eating plays a short rising blip, a crash a noise and a falling tone, and a new record a four-note tune. The snake speeds up by 3% with every piece of food, down to 55 ms per step. The best score is kept in `~/.snake_best`.
 
 ## Building and running
 
@@ -37,7 +42,7 @@ $ nkbuild apps/snake
 built: .../apps/snake/build/snake
 ```
 
-`nkbuild` links with `gcc` and the SDL2 libraries because the sources include [[sdl2.inc]] and define `main` (see [[Building with nkbuild#Linking rules]]). The `nkproject` file is three lines: `name = snake`, `sources = src/*.asm`, `include = include` (see [[Multi-file Projects]]).
+`nkbuild` links with `gcc` and the SDL2 libraries because the sources include [[game.inc]] (which brings in [[sdl2.inc]]) and define `main` (see [[Building with nkbuild#Linking rules]]). The `nkproject` file is three lines: `name = snake`, `sources = src/*.asm`, `include = include` (see [[Multi-file Projects]]).
 
 ## How it is organised
 
@@ -46,7 +51,7 @@ built: .../apps/snake/build/snake
 | `include/snake.inc` | 36 | board size, directions, states, and `extern` declarations of everything shared |
 | `src/game.asm` | 245 | the rules: movement, growth, collisions, food, the turn queue, the autopilot. **No SDL at all.** |
 | `src/draw.asm` | 148 | one frame: board, food, snake, eyes, the dimming overlay |
-| `src/main.asm` | 303 | the window, events, timing, the score file, and the two test modes |
+| `src/main.asm` | 404 | the window, events, timing, the title screen and messages, sound effects, the score file, and the test modes |
 
 Keeping the rules free of SDL is what makes them testable: `--test` runs `game.asm` with no window, no display and no timing, and the test suite compares the result with an independent model of the game.
 
@@ -192,6 +197,42 @@ Multiplying by 0.97 makes each piece of food a little harder than the last, whic
 
 Small helper procs (`color`, `box`, `cell`) keep the drawing code short: `invoke cell, rbx, r12, 0`. Note that a proc argument cannot be named like a register: `cx` (the 16-bit `rcx`) was rejected when this file was written, and `cell` takes `col, row`.
 
+## Title screen, text and sound
+
+Everything that is text or sound lives in `main.asm`, on top of the picture `draw_frame` makes. After drawing the board, every frame calls `draw_overlay`, which uses [[text_draw]] and [[text_center]] from [[game.inc]]:
+
+```nasm
+    .elseif qword [state] == ST_OVER
+        invoke ink, 255, 90, 70, 255
+        text_center qword [renderer], WIN_W / 2, 200, 8, "GAME OVER"
+        invoke ink, 230, 240, 220, 255
+        sprint text, 64, "score %d", qword [score]
+        text_center qword [renderer], WIN_W / 2, 290, 4, text
+```
+
+(`ink` sets the renderer's draw colour; the text macros draw in whatever colour is set.) The best score on the right is placed with [[text_width]]: `x = WIN_W - 10 - width`. The title screen covers the board with an almost opaque rectangle (alpha 240) so the snake waiting underneath does not show through the text.
+
+**Sound effects without touching the rules.** `game.asm` knows nothing about sound; it only changes `score` and `state`. Once per frame, after drawing, `sounds` compares them with the values it saw last frame:
+
+```nasm
+proc sounds
+    mov rax, [score]
+    .if rax > [last_score]
+        sound_slide 520, 880, 70, 40            ; ate: a rising blip
+    .endif
+    mov [last_score], rax
+    mov rax, [state]
+    .if rax == ST_OVER && qword [last_state] != ST_OVER
+        sound_noise 250, 60                     ; crash
+        sound_slide_then 300, 80, 350, 40
+        ...                                     ; a tune for a new record
+    .endif
+    mov [last_state], rax
+endproc
+```
+
+The crash is [[sound_noise]] followed by [[sound_slide_then]], so the falling tone plays after the noise. A new record queues four [[sound_tone_then]] notes (C, E, G, high C) after both. [[sound_init]] is called once at start-up; on a machine without sound it returns −1 and every sound call does nothing, so the game needs no special case.
+
 ## The autopilot
 
 `game_autopilot` looks at the three moves that are not a U-turn, skips those that would hit a wall or the body right away, and takes the one that ends closest to the food (Manhattan distance, `|dx| + |dy|`, with `neg` and `cmovns` for the absolute values). It is greedy, so it eventually traps itself, which makes it a good test driver: it plays long, varied games and dies in all kinds of ways. Press O to watch it.
@@ -215,6 +256,8 @@ $ snake --test 7 100
 steps 100  score 6  length 9  playing
 $ snake --shot frame.bmp 7 400
 saved frame.bmp (score 23)
+$ snake --title-shot title.bmp
+saved title.bmp (score 0)
 ```
 
 `--test SEED STEPS` seeds the random generator with SEED ([[rand_seed]]), resets the game and lets the autopilot play up to STEPS steps, then prints the result. With the same seed the game is always the same.
@@ -224,7 +267,8 @@ saved frame.bmp (score 23)
 1. it builds (`nkbuild apps/snake`);
 2. **the rules match an independent model:** `tests/snake_model.py` is a Python re-implementation of the same game (the same xoshiro256** generator and SplitMix64 seeding, the same food choice, movement, growth, collisions and autopilot). For eight seeds, `snake --test SEED 3000` and the model must print exactly the same line. Any difference in a path, a food position or a collision shows up as a different step count or score;
 3. **the picture:** `snake --shot` must write a 768×576 BMP. It draws with the same `draw_frame` into a surface through `SDL_CreateSoftwareRenderer`, so no display is needed (the image at the top of this note was made that way);
-4. **the game loop runs:** with `SDL_VIDEODRIVER=dummy` the real windowed mode starts and is still running after one second.
+4. **the game loop runs:** with `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy` the real windowed mode starts and is still running after one second;
+5. **the title screen draws:** `snake --title-shot` must write a picture.
 
 While the game was written, the model comparison caught nothing in the assembly but one mistake in the model itself (it measured the length after removing the tail on the fatal step).
 
@@ -232,11 +276,13 @@ While the game was written, the model comparison caught nothing in the assembly 
 
 - **Walls and levels:** mark obstacle cells in `occ` at the start of a level; the collision check already handles them. Draw them in `draw_frame`.
 - **Wrap-around edges:** instead of a crash at the border, take the new coordinate modulo `GRID_W` / `GRID_H` in `game_step`.
-- **A score on screen:** draw digits from 3×5 blocks of cells (a tiny bitmap font as `db` rows), since SDL2 itself has no text drawing.
-- **Sound:** `SDL_OpenAudioDevice` with a callback written as a [[proc]] that fills a square wave when food is eaten.
+- **A high-score table:** keep the ten best scores in the score file and list them on the title screen with [[text_draw]].
+- **Music:** a short tune of [[sound_tone_then]] notes, queued again whenever [[sound_busy]] reaches 0.
+- **Sound files:** replace the generated blips with recorded ones: [[sound_load]] at start-up, [[sound_play]] when eating.
 - **A smarter autopilot:** a breadth-first search to the food over `occ`, or follow a Hamiltonian cycle to fill the board.
 
 ## See also
+- [[game.inc]]: the text and sound macros
 - [[Recipe - SDL2 Game Loop]]: the loop structure in a smaller program
 - [[sdl2.inc]], [[SDL2 Constants]]
 - [[Application - todo]], [[Application - notes]]: the other two applications

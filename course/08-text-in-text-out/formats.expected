@@ -1,0 +1,7 @@
+decimal 255, unsigned 255, hex ff, HEX FF, octal 377, binary 11111111
+negative: -5   as unsigned: 18446744073709551611
+a character: A, a string: hello
+widths: [   42] [42   ] [00042] [+42]
+strings: [     right] [left      ] [tru]
+a double: 3.141593  3.14  3.141593e+00
+100% sure, and \n starts a new line

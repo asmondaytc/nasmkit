@@ -1,0 +1,2 @@
+3e9 * 1000:   overflow = 0
+3e9 * 4e9:    overflow = 1
