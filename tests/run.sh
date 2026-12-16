@@ -45,6 +45,29 @@ if tools/nkbuild "$TMP/cmp/cmp.asm" >/dev/null 2>&1 && diff <("$TMP/cmp/build/cm
 out=$(tests/build/str_test 2>&1)
 if diff <(echo "$out") tests/str_test.expected >"$TMP/d"; then ok "str.inc functions"; else bad "str.inc functions" "$(cat "$TMP/d")"; fi
 
+echo "== debug, random, time"
+out=$(tests/build/debug_test 2>&1); rc=$?
+[[ "$out" == *"registers and flags preserved"* && "$out" == *"asserts passed"* && "$out" == *"assertion failed: rbx > 7"* && $rc -eq 134 ]] \
+  && ok "dump_regs preserves registers/flags; assert" || bad "dump_regs/assert" "rc=$rc $out"
+out=$(tests/build/random_test)
+[[ "$(echo "$out" | head -2 | tr '\n' ' ')" == "be6a36374160d49b 214aaa0637a688c6 " ]] && ok "rand matches xoshiro256** reference" || bad "rand reference" "$out"
+python3 -I -c "
+import sys
+c=[int(x) for x in sys.argv[1:7]]
+sys.exit(0 if all(abs(x-100000)<2000 for x in c) else 1)" $(echo "$out" | sed -n 's/^dice: //p') && ok "rand_range is uniform (600000 dice)" || bad "rand_range uniform" "$out"
+mkdir -p "$TMP/tm"; python3 -I - "$TMP/tm" <<'PY'
+import random, datetime, sys
+S=sys.argv[1]; vals=[0,86399,86400,951782400,951868800,4107542399,4102444800,253402300799]+[random.randint(0,253402300799) for _ in range(200)]
+lines=[f"    mov rax, {v}\n    invoke one, rax" for v in vals]
+exp=[]
+for v in vals:
+    d=datetime.datetime.fromtimestamp(v, datetime.timezone.utc)
+    exp.append(d.strftime("%Y-%m-%d %H:%M:%S")+f" wd={(d.weekday()+1)%7} yd={d.timetuple().tm_yday-1}")
+open(S+"/t.asm","w").write('%include "time.inc"\n%include "fmt.inc"\n%include "proc.inc"\nsection .bss\nbuf: resb 64\ntm: resb Tm_size\nsection .text\nglobal _start\nproc one, t\n    time_format buf, 64, qword [t]\n    time_split qword [t], tm\n    print "%s wd=%d yd=%d\\n", buf, qword [tm + Tm.weekday], qword [tm + Tm.yearday]\nendproc\n_start:\n'+"\n".join(lines)+"\n    sys_exit 0\n")
+open(S+"/t.expected","w").write("\n".join(exp)+"\n")
+PY
+if tools/nkbuild "$TMP/tm/t.asm" >/dev/null 2>&1 && diff <("$TMP/tm/build/t") "$TMP/tm/t.expected" >/dev/null; then ok "time_format/time_split match Python on 208 dates"; else bad "time_format"; fi
+
 echo "== heap and collections"
 out=$(tests/build/collections_test 2>&1)
 if diff <(echo "$out") tests/collections_test.expected >"$TMP/d"; then ok "heap/vec/map basics"; else bad "heap/vec/map basics" "$(cat "$TMP/d")"; fi

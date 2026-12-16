@@ -16,7 +16,8 @@ OUT = ROOT / "docs" / "09 Reference" / "Macro Index.md"
 LAYER_FILE = {"syscalls": "syscalls.inc", "io": "io.inc", "file": "file.inc",
               "term": "term_ansi.inc", "ccall": "ccall.inc", "proc": "proc.inc",
               "fmt": "fmt.inc", "str": "str.inc", "heap": "heap.inc",
-              "vec": "vec.inc", "map": "map.inc"}
+              "vec": "vec.inc", "map": "map.inc", "args": "args.inc",
+              "debug": "debug.inc", "random": "random.inc", "time": "time.inc"}
 
 
 def summary(text):
