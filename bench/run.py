@@ -43,11 +43,16 @@ def build():
         sh(*cxx, "-o", os.path.join(BUILD, src + "_cpp"), os.path.join(HERE, "cpp", src + ".cpp"), *libs)
     sh("g++", "-O3", "-march=native", "-std=c++20", "-o", os.path.join(BUILD, "hashspeed_cpp_native"),
        os.path.join(HERE, "cpp", "hashspeed.cpp"), "-lcrypto")
+    # static C++ needs the static libraries (libssl-dev, zlib1g-dev,
+    # libzstd-dev); without them those variants are left out
     static_libs = ["-lcrypto", "-lz", "-lzstd", "-ldl", "-lpthread"]
     for src in ("dupes", "hello"):
-        subprocess.run([*cxx, "-static", "-o", os.path.join(BUILD, src + "_cpp_static"),
-                        os.path.join(HERE, "cpp", src + ".cpp"), *(static_libs if src == "dupes" else [])],
-                       check=True, capture_output=True)
+        r = subprocess.run([*cxx, "-static", "-o", os.path.join(BUILD, src + "_cpp_static"),
+                            os.path.join(HERE, "cpp", src + ".cpp"), *(static_libs if src == "dupes" else [])],
+                           capture_output=True)
+        if r.returncode != 0:
+            print(f"note: no static C++ {src} (static libraries missing): left out")
+            drop_static()
 
 # the report-only build (same scan and match code as apps/dupes), so all
 # three versions do exactly the same job
@@ -78,6 +83,11 @@ HASH = [
     ("C++ -O3 -march=native", [os.path.join(BUILD, "hashspeed_cpp_native")]),
     ("Python", [PY, os.path.join(HERE, "python", "hashspeed.py")]),
 ]
+
+def drop_static():
+    """Leave out the static C++ variants (they could not be built)."""
+    DUPES[:] = [d for d in DUPES if "static" not in d[0]]
+    HELLO[:] = [h for h in HELLO if "static" not in h[0]]
 
 # ---- measuring ------------------------------------------------------------------
 MEASURE = os.path.join(HERE, "asm", "build", "measure")

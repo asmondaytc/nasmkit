@@ -14,10 +14,10 @@
 set -u
 keys=$1; shift
 sock="nk-test-$$-$RANDOM"
-t() { tmux -L "$sock" -f /dev/null "$@"; }
+t() { tmux -u -L "$sock" -f /dev/null "$@"; }   # -u: UTF-8 whatever the locale
 dir=$(mktemp -d); trap 't kill-server 2>/dev/null; rm -rf "$dir"' EXIT
 printf '%q ' "$@" > "$dir/cmd"
-t new-session -d -x 80 -y 24 -e TERM=xterm-256color \
+t new-session -d -x 80 -y 24 -e TERM=xterm-256color -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 \
   "bash -c '$(cat "$dir/cmd") ; echo \$? > $dir/rc; sleep 30'"
 t set-option -g remain-on-exit off >/dev/null
 snap() { t capture-pane -p | sed -e 's/[[:space:]]*$//' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'; }

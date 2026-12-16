@@ -61,7 +61,7 @@ fresh
 printf 'resize: 34x12\nwait: 0.3\nkeys: Right\nsnap\nkeys: Escape\n' > "$W/k6"
 out=$(cd "$W/td" && "$TS" "$W/k6" "$D" -i)
 screen=$(sed -n '1,/^----$/p' <<< "$out" | head -n -1)
-long=$(awk 'length($0) > 0 { if (system("test $(printf %s \"" $0 "\" | wc -m) -gt 34") == 0) print }' <<< "$screen")
+long=$(python3 -I -c 'import sys; [print(l) for l in sys.stdin.buffer.read().decode().split("\n") if len(l) > 34]' <<< "$screen")
 [[ "$screen" == *"…"* && -z "$long" ]]
 say "-i: a 34-column window: long paths shortened with an ellipsis, nothing wider" $? "$screen"
 
