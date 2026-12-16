@@ -16,3 +16,5 @@ out=$(timeout 20 $T overflow 2>&1); rc=$?
 [[ $rc -eq 139 && "$out" == *"at thread_test.asm:"*" in deep"* ]] && ok "threads: a stack overflow in a thread is reported (its guard page and signal stack)" || bad "thread overflow" "rc=$rc $out"
 out=$(timeout 20 $T crash 2>&1); [[ "$out" == *"address 0x0"*"in nullread"* ]] && ok "threads: a crash in a thread is reported at its line" || bad "thread crash" "$out"
 out=$(timeout 20 $T abi 2>&1); [[ "$out" == "abi: callee-saved registers kept" ]] && ok "threads: callee-saved registers kept" || bad "thread abi" "$out"
+out=$(timeout 60 $T queue 2>&1); [[ "$out" == "queue: 300000 items, sum 45000150000, then 0" ]] && ok "queue: 1 producer, 6 consumers that wait, 300000 items each taken exactly once; finished = 0" || bad "queue" "$out"
+out=$(timeout 60 $T feed 2>&1); [[ "$out" == "feed: 8 threads, 200000 items, sum 20000100000" ]] && ok "queue: items that push items (8 threads) end when all work is done" || bad "queue feed" "$out"

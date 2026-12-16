@@ -34,6 +34,14 @@ if [[ $(id -u) -ne 0 ]]; then
   got=$("$D" -q "$T" 2>&1); rc=$?; chmod 700 "$T/locked"
   [[ $rc -eq 1 && "$got" == *"dupes: $T/locked: Permission denied"* && "$got" == *"2 groups"* ]] \
     && ok "dupes: an unreadable folder is reported, the rest still searched, exit 1" || bad "dupes unreadable" "rc=$rc $got"
+  # the folders are read by several threads: 40 unreadable ones, 40 whole lines
+  P="$TMP/dupes/par"; for i in $(seq 40); do mkdir -p "$P/d$i/sub"; echo "same" > "$P/d$i/sub/f"; mkdir "$P/d$i/locked"; chmod 000 "$P/d$i/locked"; done
+  got=$("$D" -q -j 0 "$P" 2>&1 >/dev/null); rc=$?
+  n=$(grep -cE "^dupes: $P/d[0-9]+/locked: Permission denied$" <<< "$got"); m=$(wc -l <<< "$got")
+  a=$("$D" -j 1 "$P" 2>/dev/null); b=$("$D" -j 0 "$P" 2>/dev/null)
+  chmod -R 700 "$P"
+  [[ $rc -eq 1 && $n -eq 40 && $m -eq 40 && "$a" == "$b" && "$a" == "40 identical files"*"39 extra copies"* ]] \
+    && ok "dupes: folders read by all threads (40 unreadable: 40 whole error lines; same report as -j 1)" || bad "dupes parallel walk" "rc=$rc n=$n m=$m $(head -3 <<< "$got")"
 fi
 got=$("$D" -k 2>&1); rc=$?; [[ $rc -eq 2 && "$got" == "usage: dupes"* ]] && ok "dupes: a bad option gives the usage, exit 2" || bad "dupes usage" "rc=$rc"
 got=$("$D" -m 12q "$T" 2>&1); rc=$?; [[ $rc -eq 2 ]] && ok "dupes: a bad size is refused" || bad "dupes -m" "rc=$rc"

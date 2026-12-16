@@ -1,4 +1,8 @@
 ; scan.asm - walk the folders and collect the regular files
+;   With -j 1 one thread walks depth first (dir_walk); otherwise
+;   dir_walk_parallel reads several folders at once, so on_entry runs on
+;   several threads: adding to `files` and reporting take scan_lock.
+;   The order of `files` then varies, but every later step sorts it.
 %include "dupes.inc"
 
 section .bss
@@ -8,22 +12,25 @@ opt_name:   resq 1                      ; glob pattern for names, or 0
 opt_hidden: resq 1                      ; 1 = skip names starting with '.'
 opt_depth:  resq 1                      ; deepest level walked (-1: no limit)
 errors:     resq 1                      ; files or folders that could not be read
-statbuf:    resb STAT_SIZE
+scan_lock:  resd 1
 
 section .text
 
 ; report(path, -errno) - "dupes: PATH: reason" on stderr, and count it
 proc report, path, err
+    mutex_lock scan_lock                ; one whole line at a time
     eprint "dupes: %s: ", qword [path]
     mov rax, [err]
     eprint_errno
     eprint_lit 10
     inc qword [errors]
+    mutex_unlock scan_lock
 endproc
 
 ; on_entry(path, type, depth, context) - dir_walk's callback
 proc on_entry, path, type, depth, ctx
     uses rbx, r12
+    local st:STAT_SIZE                  ; on the stack: one per thread
     mov rax, [type]
     .if rax < 0                         ; a folder that could not be read
         invoke report, qword [path], rax
@@ -60,38 +67,41 @@ proc on_entry, path, type, depth, ctx
             return WALK_CONTINUE
         .endif
     .endif
-    sys_fstatat AT_FDCWD, qword [path], statbuf, AT_SYMLINK_NOFOLLOW_
+    lea rbx, [st]
+    sys_fstatat AT_FDCWD, qword [path], rbx, AT_SYMLINK_NOFOLLOW_
     .if rax < 0
         invoke report, qword [path], rax
         return WALK_CONTINUE
     .endif
-    mov rax, [statbuf + st_size]
+    mov rax, [rbx + st_size]
     .if rax < qword [opt_min]
         return WALK_CONTINUE
     .endif
     ; keep a copy of the path (dir_walk reuses its buffer)
     strlen qword [path]
-    lea rbx, [rax + 1]
-    mem_alloc rbx
+    lea r12, [rax + 1]
+    mem_alloc r12
     .if rax == 0
         fail "dupes: out of memory"
     .endif
+    mem_copy rax, qword [path], r12
     mov r12, rax
-    mem_copy r12, qword [path], rbx
+    mutex_lock scan_lock
     vec_add files                       ; a zeroed File
     mov [rax + File.path], r12
-    mov rcx, [statbuf + st_size]
+    mov rcx, [rbx + st_size]
     mov [rax + File.size], rcx
-    mov rcx, [statbuf + ST_DEV]
+    mov rcx, [rbx + ST_DEV]
     mov [rax + File.dev], rcx
-    mov rcx, [statbuf + ST_INO]
+    mov rcx, [rbx + ST_INO]
     mov [rax + File.ino], rcx
-    mov rcx, [statbuf + ST_MTIME]
+    mov rcx, [rbx + ST_MTIME]
     mov [rax + File.mtime], rcx
-    mov rcx, [statbuf + ST_MTIME_NS]
+    mov rcx, [rbx + ST_MTIME_NS]
     mov [rax + File.mtns], rcx
-    mov rcx, [statbuf + ST_NLINK]
+    mov rcx, [rbx + ST_NLINK]
     mov [rax + File.nlink], rcx
+    mutex_unlock scan_lock
     return WALK_CONTINUE
 endproc
 
@@ -106,5 +116,9 @@ proc scan_root, root
         invoke on_entry, qword [root], DT_REG, 0, 0
         return
     .endif
-    dir_walk qword [root], on_entry, 0
+    .if qword [opt_jobs] == 1
+        dir_walk qword [root], on_entry, 0
+    .else
+        dir_walk_parallel qword [root], on_entry, 0, qword [opt_jobs]
+    .endif
 endproc

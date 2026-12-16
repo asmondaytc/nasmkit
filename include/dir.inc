@@ -31,6 +31,17 @@
 ;        Result: rax = 0 (all walked) or 1 (stopped by the callback),
 ;        rdx = number of errors reported.
 ;
+;  Walking a tree on several threads
+;    dir_walk_parallel PATH, CALLBACK, CONTEXT [, THREADS]
+;        the same callback, results and errors as dir_walk, but the
+;        directories are read by THREADS threads at once (0 or left out:
+;        one per CPU), so the CALLBACK runs on several threads at the same
+;        time: it must be thread-safe (lock what it shares; see
+;        thread.inc). The order is not fixed: a directory is still
+;        reported before what is in it, but not depth first. The path is
+;        valid only during the call. WALK_STOP stops all threads soon (a
+;        few more entries can still be reported).
+;
 ;  Paths (pure string work, no system calls)
 ;    path_join DST, A, B, SIZE  DST = A "/" B with exactly one slash between
 ;                               (none if A is empty); rax = length of the
@@ -102,6 +113,7 @@ endstruc
 
 %ifndef NASMKIT_BUILDING_LIB
 extern nk_dir_open, nk_dir_open_at, nk_dir_next, nk_dir_close, nk_dir_walk
+extern nk_dir_walk_parallel
 extern nk_path_join, nk_path_base, nk_path_dir, nk_path_ext
 extern nk_file_type, nk_file_size, nk_is_dir, nk_glob_match
 %endif
@@ -125,6 +137,10 @@ extern nk_file_type, nk_file_size, nk_is_dir, nk_glob_match
 %macro dir_walk 3.nolist
   __nk_load_c %1, %2, %3
   call nk_dir_walk
+%endmacro
+%macro dir_walk_parallel 3-4.nolist 0
+  __nk_load_c %1, %2, %3, %4
+  call nk_dir_walk_parallel
 %endmacro
 %macro path_join 4.nolist
   __nk_load_c %1, %2, %3, %4

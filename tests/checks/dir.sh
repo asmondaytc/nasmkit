@@ -63,6 +63,35 @@ for i in range(600): os.mkdir('d'); os.chdir('d')" "$D/many"
 out=$($DT walk "$D/many" - -)
 [[ "$(echo "$out" | grep -c ' E40 ')" -eq 1 && "$(echo "$out" | grep -c ' 4 ')" -eq 513 && "$out" == *"errors 1" ]] && ok "dir_walk: NK_WALK_MAX_DEPTH stops 600 levels with ELOOP" || bad "walk depth limit" "$(echo "$out" | tail -2)"
 
+# --- dir_walk_parallel: the same reports as dir_walk (any order)
+pwcmp() {   # NAME ROOT THREADS : sorted pwalk against sorted walk
+  local a b; a=$($DT walk "$2" - - | sort); b=$($DT pwalk "$2" - - "$3" | sort)
+  if [[ "$a" == "$b" ]]; then ok "$1"; else bad "$1" "$(diff <(echo "$a") <(echo "$b") | head -6)"; fi
+}
+pwcmp "dir_walk_parallel = dir_walk, 1 thread (types, depths, unreadable dir, links)" "$T" 1
+pwcmp "dir_walk_parallel = dir_walk, 4 threads" "$T" 4
+pwcmp "dir_walk_parallel = dir_walk, one thread per CPU" "$T" 0
+pwcmp "dir_walk_parallel: paths past PATH_MAX give ENAMETOOLONG" "$D/deep" 4
+pwcmp "dir_walk_parallel: 600 levels stop at NK_WALK_MAX_DEPTH with ELOOP" "$D/many" 4
+pwcmp "dir_walk_parallel: a missing start" "$T/missing" 4
+pwcmp "dir_walk_parallel: a file as the start" "$T/README" 4
+pwcmp "dir_walk_parallel: a start path longer than PATH_MAX" "$long" 4
+# a wide tree, many times: 1500 directories, 6000 files
+python3 -I -c "
+import os,sys
+r=sys.argv[1]
+for i in range(30):
+  for j in range(50):
+    d=os.path.join(r,'a%d'%i,'b%d'%j); os.makedirs(d)
+    for k in range(4): open(os.path.join(d,'f%d'%k),'w').close()" "$D/wide"
+want=$($DT walk "$D/wide" - - | sort); n=0
+for i in 1 2 3 4 5 6 7 8 9 10; do [[ "$($DT pwalk "$D/wide" - - 0 | sort)" == "$want" ]] && n=$((n+1)); done
+[[ $n -eq 10 ]] && ok "dir_walk_parallel: 7531 entries, 10 runs on all CPUs, all the same as dir_walk" || bad "pwalk wide" "$n of 10 the same"
+out=$($DT pwalk "$T" - skipme 4)
+[[ "$out" == *" $T/skipme"$'\n'* && "$out" != *"/skipme/inner"* && "$out" == *"/src/lib/deep/er/x.txt"* ]] && ok "dir_walk_parallel: WALK_SKIP leaves one directory out" || bad "pwalk WALK_SKIP" "$(echo "$out" | grep skipme)"
+out=$($DT pwalk "$D/wide" b3 - 4); total=$(echo "$want" | wc -l)
+[[ "$(echo "$out" | tail -1)" == "result 1 errors 0" && $(echo "$out" | wc -l) -lt $((total / 2)) ]] && ok "dir_walk_parallel: WALK_STOP ends the walk on all threads (result 1, $(echo "$out" | wc -l) of $total reported)" || bad "pwalk WALK_STOP" "$(echo "$out" | tail -2; echo "$out" | wc -l)"
+
 # --- ff against find(1)
 ffcmp() {   # NAME "ff args" "find args"
   local name=$1 fa=$2 fb=$3 a b ra rb

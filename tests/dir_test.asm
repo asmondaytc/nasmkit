@@ -3,17 +3,20 @@
 ;   dir_test path   < "A<tab>B<tab>SIZE" lines      -> join|base|dir|ext
 ;   dir_test list DIR                               -> "TYPE NAME" lines
 ;   dir_test walk DIR STOPNAME SKIPNAME             -> "DEPTH TYPE PATH" lines
+;   dir_test pwalk DIR STOPNAME SKIPNAME THREADS    the same, dir_walk_parallel
 ;   dir_test stat PATH...                           -> "type size isdir"
 %include "dir.inc"
 %include "file.inc"
 %include "args.inc"
 %include "fmt.inc"
+%include "thread.inc"
 
 section .bss
 rd:       resb NkReader_size
 out:      resb PATH_MAX
 stopname: resq 1
 skipname: resq 1
+outlock:  resd 1              ; long paths: print writes 512 bytes at a time
 
 section .text
 global _start
@@ -35,11 +38,14 @@ _start:
     str_eq rbx, "walk"
     test rax, rax
     jnz do_walk
+    str_eq rbx, "pwalk"
+    test rax, rax
+    jnz do_pwalk
     str_eq rbx, "stat"
     test rax, rax
     jnz do_stat
 .usage:
-    fail "usage: dir_test glob|path|list|walk|stat ..."
+    fail "usage: dir_test glob|path|list|walk|pwalk|stat ..."
 
 ; split the line rax (length rdx) at tabs: NULs instead of the newline and
 ; the tabs; rax = the line again
@@ -132,10 +138,15 @@ proc show, path, type, depth, ctx
     .if qword [type] < 0
         mov rax, [type]
         neg rax
-        print "%d E%d %s\n", qword [depth], rax, qword [path]
+        mov rbx, rax
+        mutex_lock outlock
+        print "%d E%d %s\n", qword [depth], rbx, qword [path]
+        mutex_unlock outlock
         return WALK_CONTINUE
     .endif
+    mutex_lock outlock
     print "%d %d %s\n", qword [depth], qword [type], qword [path]
+    mutex_unlock outlock
     path_base qword [path]
     mov rbx, rax
     str_eq rbx, qword [stopname]
@@ -156,6 +167,19 @@ do_walk:
     mov [skipname], rax
     arg 2
     dir_walk rax, show, 1234
+    print "result %d errors %d\n", rax, rdx
+    quit 0
+
+do_pwalk:
+    arg 3
+    mov [stopname], rax
+    arg 4
+    mov [skipname], rax
+    arg 5
+    parse_udec rax
+    mov rbx, rax
+    arg 2
+    dir_walk_parallel rax, show, 1234, rbx
     print "result %d errors %d\n", rax, rdx
     quit 0
 

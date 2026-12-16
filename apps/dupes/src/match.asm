@@ -68,8 +68,9 @@ proc cmp_key, a, b
     return 0
 endproc
 
-; by group (files in no group last), then by the first name's path (so a
-; file's hard links follow it), the first name before the others, then path
+; by group (files in no group last, in any order: they are never shown),
+; then by the first name's path (so a file's hard links follow it), the
+; first name before the others, then path
 proc cmp_group, a, b
     mov rcx, [a]
     mov rdx, [b]
@@ -81,6 +82,9 @@ proc cmp_group, a, b
         return -1
     .elseif rax u> r8
         return 1
+    .endif
+    .if r8 == -1                        ; both in no group: never shown,
+        return 0                        ; their order does not matter
     .endif
     push rcx
     push rdx

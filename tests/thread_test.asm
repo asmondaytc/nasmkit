@@ -9,6 +9,9 @@
 ;   overflow  a stack overflow in a thread (crash_report must report it)
 ;   crash   a null pointer in a thread
 ;   abi     callee-saved registers kept by the thread calls
+;   queue   one producer, 6 waiting consumers, 300000 items through a queue
+;   feed    items that push new items (a binary tree of 200000 numbers),
+;           8 threads, until the queue says all work is done
 %include "fmt.inc"
 %include "thread.inc"
 %include "heap.inc"
@@ -16,6 +19,7 @@
 %include "random.inc"
 %include "args.inc"
 %include "debug.inc"
+%include "time.inc"
 
 section .bss
 counter:  resq 1
@@ -25,8 +29,46 @@ mtx:      resd 1
 handles:  resq 300
 hits:     resb 100000
 errors:   resq 1
+wq:       resb NkQueue_size
+qsum:     resq 1
+qcount:   resq 1
 section .text
 global _start
+
+; consumer: take items until the queue is finished
+proc consumer, arg
+    .loop:
+    queue_pop wq
+    jz .end
+    atomic_add qsum, rax
+    atomic_inc qcount
+    queue_done wq
+    jmp .loop
+    .end:
+    xor eax, eax
+endproc
+
+; feeder: item n brings 2n and 2n+1 (up to 200000)
+proc feeder, idx, ctx
+    uses rbx
+    .loop:
+    queue_pop wq
+    jz .end
+    mov rbx, rax
+    atomic_add qsum, rbx
+    atomic_inc qcount
+    lea rax, [rbx*2]
+    .if rax <= 200000
+        queue_push wq, rax
+        lea rax, [rbx*2 + 1]
+        .if rax <= 200000
+            queue_push wq, rax
+        .endif
+    .endif
+    queue_done wq
+    jmp .loop
+    .end:
+endproc
 
 proc work, arg
     uses rbx
@@ -224,6 +266,45 @@ _start:
     crash_report
     arg 1
     mov r15, rax
+    str_eq r15, "queue"
+    .if rax != 0
+        queue_init wq
+        xor ebx, ebx
+        .while rbx < 6
+            thread_start consumer, 0
+            mov [handles + rbx*8], rax
+            inc rbx
+        .endw
+        mov ebx, 1
+        .while rbx <= 300000
+            queue_push wq, rbx
+            test rbx, 0x7ff             ; a pause every 2048 items: the
+            .if zero                    ; consumers empty the queue and wait
+                sleep_ms 2
+            .endif
+            inc rbx
+        .endw
+        queue_close wq
+        xor ebx, ebx
+        .while rbx < 6
+            thread_join qword [handles + rbx*8]
+            inc rbx
+        .endw
+        queue_pop wq                    ; finished: 0 at once
+        print "queue: %d items, sum %d, then %d\n", qword [qcount], qword [qsum], rax
+        queue_free wq
+        quit 0
+    .endif
+    str_eq r15, "feed"
+    .if rax != 0
+        queue_init wq
+        queue_push wq, 1
+        queue_close wq
+        parallel_for 8, feeder, 0, 8
+        print "feed: %d threads, %d items, sum %d\n", rax, qword [qcount], qword [qsum]
+        queue_free wq
+        quit 0
+    .endif
     str_eq r15, "basic"
     .if rax != 0
         xor ebx, ebx
