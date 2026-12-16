@@ -37,6 +37,8 @@ include/            %include these from your programs
   term_ansi.inc     ANSI colors/cursor/raw-mode macros (no libraries; includes io.inc)
   ccall.inc         ccall / ccallf: C ABI calls (ints + doubles), stack alignment; cfunc/cret
   proc.inc          proc/endproc with named args and locals, invoke; .if/.while/.repeat
+  fmt.inc           print/eprint/fprint/sprint: C-style formatting (%d %x %s %f ...)
+  str.inc           compare, copy, search, split, trim strings; parse numbers; mem_*
   ncurses.inc       ncurses externs, colors, attributes, KEY_* codes
   gtk.inc           GTK 3 + Cairo externs, GDK event offsets, g_signal_connect
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
@@ -108,6 +110,24 @@ joined with `&&` or `||`. Operators need spaces around them, and memory on
 the left needs a size (`qword [x]`): mistakes stop the build with a message
 saying what to fix. `tools/nknew structured prog` starts a program in this
 style.
+
+### Formatted output and strings
+
+```nasm
+%include "fmt.inc"
+%include "str.inc"
+
+    print "%-10s %5d  0x%08x\n", name, rax, rbx      ; one write() per call
+    sprint buf, 64, "%.2f%%", qword [ratio]            ; into memory
+    next_token cursor, delims                          ; rax = token, rdx = length
+    print "token: %S\n", rax, rdx                     ; %S = pointer + length
+```
+
+`print` handles `%d %u %x %X %o %b %p %c %s %S %f %e` with C's flags,
+widths and precision, and formats doubles exactly like C (the test suite
+compares ~2000 random cases with C-style formatting on every run). It is
+named `print`, not `printf`, so programs that use libc can still call
+`printf`.
 
 ### Pure system calls
 
