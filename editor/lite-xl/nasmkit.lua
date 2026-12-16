@@ -9,6 +9,7 @@
 --    F9          nasmkit:debug-edb      build, then open it in edb
 --    Shift+F9    nasmkit:debug-gdb      build, then gdb -tui in a terminal
 --    Ctrl+F7     nasmkit:show-log       open the last build's full output
+--    Ctrl+Alt+N  nasmkit:new-program    new .asm file from a template
 --
 --  On a failed build the cursor jumps to the first error line.
 --  Settings (put in ~/.config/lite-xl/init.lua to override):
@@ -179,6 +180,49 @@ command.add(nil, {
     end)
   end,
 
+  ["nasmkit:new-program"] = function()
+    local nknew = cfg().root .. "/tools/nknew"
+    -- template list from "nknew --list":  name  description
+    local templates = {}
+    local p = process.start({ nknew, "--list" })
+    p:wait(process.WAIT_INFINITE)
+    for line in (p:read_stdout() or ""):gmatch("[^\n]+") do
+      local name, info = line:match("^(%S+)%s+(.*)$")
+      if name then table.insert(templates, { text = name, info = info }) end
+    end
+
+    core.command_view:enter("Template", {
+      suggest = function(text)
+        local res = {}
+        for _, t in ipairs(templates) do
+          if t.text:find(text, 1, true) then table.insert(res, t) end
+        end
+        return res
+      end,
+      validate = function(text, item) return item ~= nil end,
+      submit = function(_, item)
+        local base = (core.root_project and core.root_project().path) or core.project_dir
+        core.command_view:enter("New " .. item.text .. " program (path)", {
+          text = base .. PATHSEP,
+          submit = function(path)
+            if not path:match("^/") then path = base .. PATHSEP .. path end
+            if not path:match("%.asm$") then path = path .. ".asm" end
+            local proc = process.start({ nknew, item.text, path },
+                                       { stderr = process.REDIRECT_STDOUT })
+            proc:wait(process.WAIT_INFINITE)
+            local out = proc:read_stdout() or ""
+            if proc:returncode() == 0 then
+              core.root_view:open_doc(core.open_doc(path))
+              core.log("nasmkit: created %s", path)
+            else
+              core.error("nasmkit: %s", (out:gsub("\n$", "")))
+            end
+          end,
+        })
+      end,
+    })
+  end,
+
   ["nasmkit:show-log"] = function()
     local ok, doc = pcall(core.open_doc, log_path)
     if ok then core.root_view:open_doc(doc)
@@ -192,4 +236,5 @@ keymap.add {
   ["f9"]       = "nasmkit:debug-edb",
   ["shift+f9"] = "nasmkit:debug-gdb",
   ["ctrl+f7"]  = "nasmkit:show-log",
+  ["ctrl+alt+n"] = "nasmkit:new-program",
 }

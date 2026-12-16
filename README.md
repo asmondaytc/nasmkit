@@ -20,15 +20,19 @@ builds, runs and opens programs in edb or gdb.
 
 ```
 include/            %include these from your programs
-  syscalls.inc      Linux syscall numbers, constants, sys_* macros, print_lit, cstr
-  term_ansi.inc     ANSI colors/cursor/raw-mode macros (no libraries)
+  syscalls.inc      Linux syscall numbers, constants, errno, sys_* macros, print_lit, cstr
+  io.inc            print numbers (dec/hex) and strings, parse_udec, or_die/die/fail
+  term_ansi.inc     ANSI colors/cursor/raw-mode macros (no libraries; includes io.inc)
   ccall.inc         ccall: C ABI calls with automatic stack alignment; cfunc/cret
   ncurses.inc       ncurses externs, colors, attributes, KEY_* codes
   gtk.inc           GTK 3 externs, constants, g_signal_connect
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
-lib/                runtime routines behind term_ansi.inc -> build/libnasmkit.a
-examples/           one small program per layer
+lib/                runtime routines behind io.inc / term_ansi.inc -> build/libnasmkit.a
+examples/           hello, cat, echo_server, ansi_demo, curses_demo, gtk_hello, sdl_demo
+templates/          starting points for new programs (see nknew)
+tests/              make test
 tools/nkbuild       build one .asm file
+tools/nknew         new program from a template
 editor/lite-xl/     the Lite XL plugin
 ```
 
@@ -38,6 +42,9 @@ editor/lite-xl/     the Lite XL plugin
 make                          # library + every example
 tools/nkbuild prog.asm        # build any program -> ./build/prog next to it
 make run-hello                # build and run examples/hello.asm
+make test                     # build everything and check every layer
+tools/nknew --list            # templates: plain terminal libc ncurses gtk sdl2
+tools/nknew gtk ~/asm/paint   # creates ~/asm/paint.asm from the gtk template
 ```
 
 `nkbuild` reads the source to decide how to link:
@@ -61,6 +68,26 @@ _start:
     sys_open path, O_RDONLY       ; rax = fd or -errno
     sys_exit 0
 ```
+
+### Errors
+
+System calls return `-errno` in `rax`. The io.inc helpers make checking cheap:
+
+```nasm
+    sys_open r15, O_RDONLY
+    or_die "cannot open input"    ; -> "cannot open input: No such file or directory (errno 2)", exit 1
+    mov rbx, rax
+
+    sys_accept r12, 0, 0
+    jerr .retry                   ; jump if rax is an error
+```
+
+`eprint_errno` prints the message for the error in `rax`, so a program can
+report a failure and carry on (`examples/cat.asm` does that). `fail "msg"`
+exits with a plain message. In a libc program these exit directly, so
+buffered `printf` output that has not been flushed is lost.
+
+### Macro arguments
 
 Macro arguments follow the man-page order, and may be any 64-bit register,
 immediate, label, or sized memory operand (`qword [fd]`), in any combination:
@@ -115,6 +142,7 @@ ln -s ~/development/nasmkit/editor/lite-xl/nasmkit.lua ~/.config/lite-xl/plugins
 | F9 | build and open in edb |
 | Shift+F9 | build and open `gdb -tui` in a terminal |
 | Ctrl+F7 | show the last build's full output |
+| Ctrl+Alt+N | new program from a template (pick template, then path) |
 
 Override defaults in `~/.config/lite-xl/init.lua`:
 

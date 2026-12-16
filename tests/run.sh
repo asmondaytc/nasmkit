@@ -15,6 +15,13 @@ check() { local name=$1; shift; local out; if out=$("$@" 2>&1); then ok "$name";
 echo "== build"
 if out=$(make -s all 2>&1 && tools/nkbuild tests/fmt_test.asm 2>&1); then ok "make + nkbuild"; else bad "build" "$out"; echo "$failn failed"; exit 1; fi
 
+echo "== templates"
+for t in templates/*.asm; do
+  n=$(basename "$t" .asm)
+  if tools/nknew "$n" "$TMP/tpl/t_$n.asm" >/dev/null && out=$(tools/nkbuild "$TMP/tpl/t_$n.asm" 2>&1); then ok "template $n builds"; else bad "template $n builds" "$out"; fi
+done
+[[ "$("$TMP/tpl/build/t_plain")" == "Hello from t_plain" ]] && ok "template name substitution" || bad "template name substitution"
+
 echo "== io / syscalls"
 out=$(tests/build/fmt_test 2>"$TMP/err"); rc=$?
 if diff <(echo "$out") tests/fmt_test.expected >"$TMP/d"; then ok "number/string formatting"; else bad "number/string formatting" "$(cat "$TMP/d")"; fi

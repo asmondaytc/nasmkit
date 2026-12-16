@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# nknew TEMPLATE FILE.asm  - start a new program from a template
+# nknew --list             - list templates
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+T="$ROOT/templates"
+if [[ "${1:-}" == "--list" || $# -ne 2 ]]; then
+    [[ "${1:-}" == "--list" ]] || echo "usage: nknew TEMPLATE FILE.asm" >&2
+    for f in "$T"/*.asm; do
+        printf '%-10s %s\n' "$(basename "$f" .asm)" "$(head -1 "$f" | sed 's/^; {{NAME}}.asm - //')"
+    done
+    [[ "${1:-}" == "--list" ]]; exit
+fi
+tpl="$T/$1.asm"; out="$2"
+[[ -f "$tpl" ]] || { echo "nknew: no template '$1' (try --list)" >&2; exit 2; }
+[[ "$out" == *.asm ]] || out="$out.asm"
+[[ -e "$out" ]] && { echo "nknew: $out already exists" >&2; exit 1; }
+mkdir -p "$(dirname "$out")"
+name="$(basename "$out" .asm)"
+sed "s/{{NAME}}/$name/g" "$tpl" > "$out"
+echo "created: $(readlink -f "$out")"
