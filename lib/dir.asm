@@ -21,12 +21,27 @@ struc Walk
   .ctx:   resq 1
   .err:   resq 1        ; errors reported so far
   .stop:  resq 1        ; 1 once the callback said WALK_STOP
+  .flags: resq 1        ; WALK_POST
   .path:  resb PATH_MAX ; the current path
   .hand:  resq NK_WALK_MAX_DEPTH + 1    ; one NkDir per level, kept for
 endstruc                                ; the whole walk (allocated once)
 
+; the state of one remove_tree, on its stack
+struc Rm
+  .first:   resq 1      ; -errno of the first failure, or 0
+  .fails:   resq 1      ; entries not removed
+  .pending: resq 1      ; why the directory whose after call comes next
+                        ; could not be read (counted only if it stays)
+  .started: resq 1      ; 1 after the first before call
+  .xdev:    resq 1      ; REMOVE_XDEV
+  .dev:     resq 1      ; st_dev of the top
+  .path:    resb PATH_MAX       ; the path without trailing slashes
+endstruc
+%define ST_DEV 0                        ; struct stat: st_dev (8 bytes)
+
 section .text
 global nk_dir_open, nk_dir_open_at, nk_dir_next, nk_dir_close, nk_dir_walk
+global nk_dir_walk_ex, nk_remove_tree
 global nk_path_join, nk_path_base, nk_path_dir, nk_path_ext
 global nk_file_type, nk_file_size, nk_is_dir, nk_glob_match
 
@@ -148,23 +163,36 @@ nk_dir_close:
 
 ; -----------------------------------------------------------------------------
 ; nk_dir_walk(path, callback, context) -> rax = 0 / 1 (stopped), rdx = errors
+; nk_dir_walk_ex(path, callback, context, flags): the same, with WALK_POST
+;   callback(path, type, depth, context, entry) - entry: an NkWalkEntry
 ; -----------------------------------------------------------------------------
 nk_dir_walk:
+    xor ecx, ecx
+nk_dir_walk_ex:
     push rbp
     mov rbp, rsp
     push rbx
     push r12
     push r13
     push r14
-    sub rsp, Walk_size + STAT_SIZE
+    sub rsp, Walk_size + STAT_SIZE + NkWalkEntry_size
     and rsp, -16
     mov rbx, rsp                        ; rbx = Walk state
     mov [rbx + Walk.cb], rsi
     mov [rbx + Walk.ctx], rdx
+    mov [rbx + Walk.flags], rcx
     xor eax, eax
     mov [rbx + Walk.err], rax
     mov [rbx + Walk.stop], rax
     mov r12, rdi                        ; the path as given
+    lea r14, [rbx + Walk_size + STAT_SIZE]  ; r14 = the top's entry
+    lea rdi, [r14]
+    mov ecx, NkWalkEntry_size / 8
+    rep stosq                           ; parent, data, after, depth: 0
+    lea rax, [rbx + Walk.path]
+    mov [r14 + NkWalkEntry.path], rax
+    mov [r14 + NkWalkEntry.name], rax
+    mov qword [r14 + NkWalkEntry.dirfd], AT_FDCWD
     lea rdi, [rbx + Walk.hand]          ; no handles yet
     mov ecx, NK_WALK_MAX_DEPTH + 1
     xor eax, eax
@@ -174,12 +202,10 @@ nk_dir_walk:
     mov r13, rax                        ; its length
     cmp rax, PATH_MAX
     jb .fits
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, -ENAMETOOLONG
-    xor ecx, ecx
-    call cb_call
-    jmp .ret
+    mov [r14 + NkWalkEntry.path], r12
+    mov [r14 + NkWalkEntry.name], r12
+    mov rax, -ENAMETOOLONG
+    jmp .top_error
 .fits:
     xor ecx, ecx                        ; copy it, with its NUL
 .copy:
@@ -196,33 +222,33 @@ nk_dir_walk:
     syscall
     test rax, rax
     jns .stat_ok
+.top_error:
+    mov [r14 + NkWalkEntry.type], rax
     mov rdi, rbx
-    lea rsi, [rbx + Walk.path]
-    mov rdx, rax
-    xor ecx, ecx
+    mov rsi, r14
     call cb_call
     jmp .ret
 .stat_ok:
-    mov r14d, [rbx + Walk_size + st_mode]
-    shr r14d, 12
-    and r14d, 15                        ; DT_* type
+    mov eax, [rbx + Walk_size + st_mode]
+    shr eax, 12
+    and eax, 15                         ; DT_* type
+    mov [r14 + NkWalkEntry.type], rax
     mov rdi, rbx
-    lea rsi, [rbx + Walk.path]
-    mov rdx, r14
-    xor ecx, ecx
+    mov rsi, r14
     call cb_call
-    cmp r14d, DT_DIR
+    cmp qword [r14 + NkWalkEntry.type], DT_DIR
     jne .ret
     cmp rax, WALK_SKIP
     je .ret
     cmp qword [rbx + Walk.stop], 0
     jne .ret
     mov rdi, rbx
-    mov rsi, AT_FDCWD
-    lea rdx, [rbx + Walk.path]
-    mov ecx, 1
-    mov r8, r13
+    mov rsi, r14
+    mov rdx, r13
     call walk_dir
+    mov rdi, rbx
+    mov rsi, r14
+    call after_call
 .ret:
     xor r12d, r12d                      ; free the handles
 .free:
@@ -244,7 +270,7 @@ nk_dir_walk:
     pop rbp
     ret
 
-; cb_call(walk, path, type, depth) -> rax = what the callback returned.
+; cb_call(walk, entry) -> rax = what the callback returned.
 ; Counts errors (type < 0), notes WALK_STOP, calls with rsp 16-aligned.
 cb_call:
     push rbx
@@ -252,13 +278,14 @@ cb_call:
     mov rbp, rsp
     and rsp, -16
     mov rbx, rdi
-    test rdx, rdx
+    mov r8, rsi                         ; 5th argument: the entry
+    mov rsi, [r8 + NkWalkEntry.type]
+    test rsi, rsi
     jns .call
     inc qword [rbx + Walk.err]
 .call:
-    mov rdi, rsi
-    mov rsi, rdx
-    mov rdx, rcx
+    mov rdi, [r8 + NkWalkEntry.path]
+    mov rdx, [r8 + NkWalkEntry.depth]
     mov rcx, [rbx + Walk.ctx]
     call [rbx + Walk.cb]
     cmp rax, WALK_STOP
@@ -270,9 +297,23 @@ cb_call:
     pop rbx
     ret
 
-; walk_dir(walk, dirfd, name, depth, len): report everything in the
-; directory NAME (opened relative to DIRFD; its path is Walk.path, len
-; bytes long) at DEPTH, going down into subdirectories.
+; after_call(walk, entry): the after call of a directory (WALK_POST, not
+; stopped); its type is DT_DIR again even if an error was reported
+after_call:
+    test qword [rdi + Walk.flags], WALK_POST
+    jz .ret
+    cmp qword [rdi + Walk.stop], 0
+    jne .ret
+    mov qword [rsi + NkWalkEntry.type], DT_DIR
+    mov qword [rsi + NkWalkEntry.after], 1
+    jmp cb_call
+.ret:
+    ret
+
+; walk_dir(walk, dentry, len): report everything in the directory of the
+; entry DENTRY (opened as its .name relative to its .dirfd; its path is
+; Walk.path, len bytes long), going down into subdirectories.
+; The entries' NkWalkEntry is on this frame (at rsp).
 walk_dir:
     push rbx
     push rbp
@@ -280,19 +321,17 @@ walk_dir:
     push r13
     push r14
     push r15
-    sub rsp, 8
+    sub rsp, NkWalkEntry_size + 8
     mov rbx, rdi                        ; walk state
-    mov r12, rcx                        ; depth of the entries
-    mov r13, r8                         ; length of this directory's path
-    mov r14, [rbx + Walk.hand + rcx * 8]    ; this level's handle
+    mov rbp, rsi                        ; the directory's entry
+    mov r13, rdx                        ; length of this directory's path
+    mov r12, [rbp + NkWalkEntry.depth]
+    inc r12                             ; depth of the entries
+    mov r14, [rbx + Walk.hand + r12 * 8]    ; this level's handle
     test r14, r14
     jnz .have_handle
-    push rsi
-    push rdx
     mov edi, NkDir_size
     call nk_mem_alloc
-    pop rdx
-    pop rsi
     mov r14, rax
     mov [rbx + Walk.hand + r12 * 8], rax
     test rax, rax
@@ -300,8 +339,8 @@ walk_dir:
     mov rdx, -ENOMEM
     jmp .error
 .have_handle:
-    mov rdi, rsi
-    mov rsi, rdx
+    mov rdi, [rbp + NkWalkEntry.dirfd]
+    mov rsi, [rbp + NkWalkEntry.name]
     mov edx, OPEN_DIR_FLAGS | O_NOFOLLOW
     mov eax, SYS_openat
     syscall
@@ -311,9 +350,15 @@ walk_dir:
     jmp .error
 .opened:
     mov [r14 + NkDir.fd], rax
+    mov [rsp + NkWalkEntry.dirfd], rax  ; the entries' entry
     xor eax, eax
     mov [r14 + NkDir.pos], rax
     mov [r14 + NkDir.len], rax
+    mov [rsp + NkWalkEntry.depth], r12
+    mov rax, [rbp + NkWalkEntry.data]
+    mov [rsp + NkWalkEntry.parent], rax
+    lea rax, [rbx + Walk.path]
+    mov [rsp + NkWalkEntry.path], rax
 .next:
     mov byte [rbx + Walk.path + r13], 0 ; back to this directory's path
     cmp qword [rbx + Walk.stop], 0
@@ -328,7 +373,7 @@ walk_dir:
     jmp .close
 .entry:
     mov r15, rax                        ; name
-    mov ebp, edx                        ; type
+    mov [rsp + NkWalkEntry.type], rdx
     mov rdi, rax
     call nk_strlen
     lea rcx, [rbx + Walk.path + r13]    ; where the name goes
@@ -348,19 +393,24 @@ walk_dir:
     call .report_dir
     jmp .next
 .room:
+    mov [rsp + NkWalkEntry.name], rcx
+    lea rax, [rbx + Walk.path]
+    sub rdx, rax                        ; rdx = the entry's path length
     xor esi, esi
-.copy:
+.copy_name:
     mov al, [r15 + rsi]
     mov [rcx + rsi], al
     inc rsi
     test al, al
-    jnz .copy
+    jnz .copy_name
+    mov r15, rdx
+    xor eax, eax
+    mov [rsp + NkWalkEntry.data], rax
+    mov [rsp + NkWalkEntry.after], rax
     mov rdi, rbx
-    lea rsi, [rbx + Walk.path]
-    mov edx, ebp
-    mov rcx, r12
+    mov rsi, rsp
     call cb_call
-    cmp ebp, DT_DIR
+    cmp qword [rsp + NkWalkEntry.type], DT_DIR
     jne .next
     cmp rax, WALK_SKIP
     je .next
@@ -368,21 +418,20 @@ walk_dir:
     jne .close
     cmp r12, NK_WALK_MAX_DEPTH
     jb .down
+    mov qword [rsp + NkWalkEntry.type], -ELOOP
     mov rdi, rbx
-    lea rsi, [rbx + Walk.path]
-    mov rdx, -ELOOP
-    mov rcx, r12
+    mov rsi, rsp
     call cb_call
-    jmp .next
+    jmp .after
 .down:
-    lea rdi, [rbx + Walk.path]
-    call nk_strlen
-    mov r8, rax                         ; the subdirectory's path length
     mov rdi, rbx
-    mov rsi, [r14 + NkDir.fd]
+    mov rsi, rsp
     mov rdx, r15
-    lea rcx, [r12 + 1]
     call walk_dir
+.after:
+    mov rdi, rbx                        ; (Walk.path is this entry's path
+    mov rsi, rsp                        ; again)
+    call after_call
     jmp .next
 .close:
     mov byte [rbx + Walk.path + r13], 0
@@ -393,7 +442,7 @@ walk_dir:
 .error:
     call .report_dir
 .ret:
-    add rsp, 8
+    add rsp, NkWalkEntry_size + 8
     pop r15
     pop r14
     pop r13
@@ -401,12 +450,189 @@ walk_dir:
     pop rbp
     pop rbx
     ret
-; report error rdx for this directory (its path, its own depth)
+; report error rdx for this directory (its own entry, its path)
 .report_dir:
+    mov [rbp + NkWalkEntry.type], rdx
     mov rdi, rbx
-    lea rsi, [rbx + Walk.path]
-    lea rcx, [r12 - 1]
-    jmp cb_call
+    mov rsi, rbp
+    call cb_call
+    mov qword [rbp + NkWalkEntry.type], DT_DIR
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_remove_tree(path, flags) -> rax = 0 or -errno of the first failure,
+;   rdx = entries not removed. rm -r with dir_walk (WALK_POST): files are
+;   unlinked in their before call, directories in their after call, always
+;   with unlinkat relative to the directory they are in.
+; -----------------------------------------------------------------------------
+nk_remove_tree:
+    push rbx
+    push r12
+    push r13
+    sub rsp, Rm_size
+    mov rbx, rsp
+    xor eax, eax
+    mov [rbx + Rm.first], rax
+    mov [rbx + Rm.fails], rax
+    mov [rbx + Rm.pending], rax
+    mov [rbx + Rm.started], rax
+    mov [rbx + Rm.dev], rax
+    and esi, REMOVE_XDEV
+    mov [rbx + Rm.xdev], rsi
+    mov r12, rdi
+    call nk_strlen
+    mov r13, rax
+    test rax, rax
+    jz .invalid                         ; ""
+    cmp rax, PATH_MAX
+    jb .fits
+    mov rax, -ENAMETOOLONG
+    jmp .refused
+.fits:
+    lea rdi, [rbx + Rm.path]
+    mov rsi, r12
+    lea rcx, [r13 + 1]
+    rep movsb
+.strip:                                 ; trailing slashes: a link stays a link
+    cmp r13, 1
+    jbe .stripped
+    cmp byte [rbx + Rm.path + r13 - 1], '/'
+    jne .stripped
+    dec r13
+    mov byte [rbx + Rm.path + r13], 0
+    jmp .strip
+.stripped:
+    cmp byte [rbx + Rm.path + r13 - 1], '/'
+    je .invalid                         ; "/" (only slashes)
+    lea rdi, [rbx + Rm.path]
+    call nk_path_base
+    cmp byte [rax], '.'
+    jne .walk
+    cmp byte [rax + 1], 0
+    je .invalid                         ; "."
+    cmp byte [rax + 1], '.'
+    jne .walk
+    cmp byte [rax + 2], 0
+    je .invalid                         ; ".."
+.walk:
+    lea rdi, [rbx + Rm.path]
+    lea rsi, [rm_entry]
+    mov rdx, rbx
+    mov ecx, WALK_POST
+    call nk_dir_walk_ex
+    mov rax, [rbx + Rm.first]
+    mov rdx, [rbx + Rm.fails]
+    jmp .ret
+.invalid:
+    mov rax, -EINVAL
+.refused:
+    xor edx, edx
+.ret:
+    add rsp, Rm_size
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+; rm_failed(rm, err): one more entry stays; the first reason is kept
+rm_failed:
+    inc qword [rdi + Rm.fails]
+    cmp qword [rdi + Rm.first], 0
+    jne .ret
+    mov [rdi + Rm.first], rsi
+.ret:
+    ret
+
+; rm_entry(path, type, depth, rm, entry) - remove_tree's callback
+rm_entry:
+    push rbx
+    push r12
+    sub rsp, STAT_SIZE + 8
+    mov rbx, rcx                        ; the Rm state
+    mov r12, r8                         ; the entry
+    test rsi, rsi
+    jns .no_error
+    ; an error: a directory that could not be opened or read is counted
+    ; only if it is still there after its after call (which comes next);
+    ; the top that is not there, or a name too long, at once
+    cmp qword [rbx + Rm.started], 0
+    je .fail_now
+    cmp rsi, -ENAMETOOLONG
+    je .fail_now
+    mov [rbx + Rm.pending], rsi
+    jmp .go_on
+.fail_now:
+    mov rdi, rbx
+    call rm_failed
+    jmp .go_on
+.no_error:
+    cmp qword [r12 + NkWalkEntry.after], 0
+    jne .after
+    mov qword [rbx + Rm.started], 1
+    cmp rsi, DT_DIR
+    je .dir
+    mov rdi, [r12 + NkWalkEntry.dirfd]  ; anything else: one unlink
+    mov rsi, [r12 + NkWalkEntry.name]
+    xor edx, edx
+    mov eax, SYS_unlinkat
+    syscall
+    test rax, rax
+    jns .go_on
+    mov rsi, rax
+    jmp .fail_now
+.dir:
+    mov rax, [rbx + Rm.fails]           ; failures so far: if more come
+    mov [r12 + NkWalkEntry.data], rax   ; from inside, ENOTEMPTY is no news
+    cmp qword [rbx + Rm.xdev], 0
+    je .go_on
+    mov rdi, [r12 + NkWalkEntry.dirfd]
+    mov rsi, [r12 + NkWalkEntry.name]
+    mov rdx, rsp
+    mov r10d, AT_SYMLINK_NOFOLLOW
+    mov eax, SYS_newfstatat
+    syscall
+    test rax, rax
+    js .skip_failed
+    mov rax, [rsp + ST_DEV]
+    cmp qword [r12 + NkWalkEntry.depth], 0
+    jne .other_fs
+    mov [rbx + Rm.dev], rax             ; the top's file system
+    jmp .go_on
+.other_fs:
+    cmp rax, [rbx + Rm.dev]
+    je .go_on
+    mov rax, -EXDEV                     ; a mount point: not entered
+.skip_failed:
+    mov rdi, rbx
+    mov rsi, rax
+    call rm_failed
+    mov eax, WALK_SKIP
+    jmp .ret
+.after:                                 ; all in it is done: the directory
+    mov rdi, [r12 + NkWalkEntry.dirfd]
+    mov rsi, [r12 + NkWalkEntry.name]
+    mov edx, AT_REMOVEDIR
+    mov eax, SYS_unlinkat
+    syscall
+    mov rsi, [rbx + Rm.pending]
+    mov qword [rbx + Rm.pending], 0
+    test rax, rax
+    jns .go_on
+    test rsi, rsi
+    jnz .fail_now                       ; it stays because it could not be read
+    mov rsi, rax
+    cmp rax, -ENOTEMPTY
+    jne .fail_now
+    mov rax, [rbx + Rm.fails]
+    cmp rax, [r12 + NkWalkEntry.data]
+    je .fail_now                        ; something new appeared in it
+.go_on:
+    xor eax, eax                        ; WALK_CONTINUE
+.ret:
+    add rsp, STAT_SIZE + 8
+    pop r12
+    pop rbx
+    ret
 
 ; -----------------------------------------------------------------------------
 ; nk_path_join(dst, a, b, size) -> rax = length of the full result

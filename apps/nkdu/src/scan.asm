@@ -1,12 +1,14 @@
 ; scan.asm - walk the tree and build it in memory
 ;
 ;   dir_walk_parallel reads the directories on all cores, so on_entry runs
-;   on several threads at once. It stats each entry (fstatat, links not
-;   followed) and makes a Node for it outside the lock; under scan_lock it
-;   finds the parent (the `dirs` map: path of a directory -> its Node),
-;   adds the node to the parent's children and handles hard links (the
-;   `links` map: device + inode -> the one name that counts the size).
-;   tree_totals then adds the sizes up the tree.
+;   on several threads at once. It stats each entry (fstatat relative to
+;   the directory the walk has open, links not followed), makes a Node for
+;   it and adds it to its parent's children: the parent's Node is what the
+;   parent's call stored in the walk entry's .data. No lock is needed for
+;   that: all entries of one directory are reported by the one thread that
+;   reads it. Only hard links share a map (`links`: device + inode -> the
+;   one name that counts the size), under links_lock. tree_totals then
+;   adds the sizes up the tree.
 ;
 ;   Which name of a hard-linked file counts its size must not depend on
 ;   the threads: it is the name with the smallest path (byte order).
@@ -34,9 +36,9 @@ top_node:     resq 1                    ; the tree (the directory named)
 nfiles:       resq 1                    ; entries counted
 ndirs:        resq 1
 errors:       resq 1                    ; entries that could not be read
-dirs:         resb Map_size             ; path -> Node of a directory
 links:        resb Map_size             ; dev + ino (16 bytes) -> Link
-scan_lock:    resd 1
+links_lock:   resd 1                    ; for links
+print_lock:   resd 1                    ; error lines and the progress line
 scan_parent:  resq 1                    ; parent of the walk's start (0: none)
 scan_top:     resq 1                    ; the Node of the walk's start
 scan_quiet:   resq 1                    ; 1: errors only marked, not printed
@@ -44,14 +46,15 @@ rescanning:   resq 1                    ; 1: scan_rescan is running
 top_dev:      resq 1                    ; st_dev of the top (for -x)
 progress_on:  resq 1                    ; 1: a progress line is on stderr
 scan_done:    resq 1
-cur_dir:      resb PATH_MAX             ; the directory just found (progress)
+cur_node:     resq 1                    ; the directory just found (progress)
+cur_dir:      resb PATH_MAX
 pline:        resb 64
 
 section .text
 
 ; report(path, -errno) - "nkdu: PATH: reason" on stderr (unless quiet)
 proc report, path, err
-    mutex_lock scan_lock
+    mutex_lock print_lock
     inc qword [errors]
     .if qword [scan_quiet] == 0
         .if qword [progress_on] != 0
@@ -62,7 +65,7 @@ proc report, path, err
         eprint_errno
         eprint_lit 10
     .endif
-    mutex_unlock scan_lock
+    mutex_unlock print_lock
 endproc
 
 ; new_node(name, type) -> rax = a zeroed Node with the name copied after it
@@ -101,7 +104,7 @@ proc excluded, name
 endproc
 
 ; hard_link(node, path) - another name of a file with several names: only
-;   the name with the smallest path keeps the size. Called under scan_lock.
+;   the name with the smallest path keeps the size. Called under links_lock.
 proc hard_link, node, path, key
     uses rbx, r12
     mov rbx, [node]
@@ -147,31 +150,23 @@ proc hard_link, node, path, key
     or qword [rbx + Node.flags], F_HLINK
 endproc
 
-; on_entry(path, type, depth, context) - the walk's callback
-proc on_entry, path, kind, depth, ctx
+; on_entry(path, type, depth, context, entry) - the walk's callback
+proc on_entry, path, kind, depth, ctx, ent
     uses rbx, r12, r13, r14
     local st:KSTAT_BYTES, key:16
-    mov r14, [path]
+    mov r14, [ent]                      ; NkWalkEntry*
     mov rax, [kind]
     .if rax < 0                         ; a directory that could not be read
-        invoke report, r14, rax
-        mutex_lock scan_lock
-        .if qword [depth] == 0
-            mov rax, [scan_top]
-        .else
-            map_get dirs, r14
-        .endif
+        invoke report, qword [path], rax
+        mov rax, [r14 + NkWalkEntry.data]   ; its Node (0: the top is missing)
         .if rax != 0
             or qword [rax + Node.flags], F_ERROR
         .endif
-        mutex_unlock scan_lock
         return WALK_CONTINUE
     .endif
     ; the name: the last part of the path (the top: the path as given)
-    mov r12, r14
+    mov r12, [r14 + NkWalkEntry.name]
     .if qword [depth] > 0
-        path_base r14
-        mov r12, rax
         .if qword [opt_hidden] != 0
             .if byte [r12] == '.'
                 return WALK_SKIP
@@ -182,13 +177,13 @@ proc on_entry, path, kind, depth, ctx
             return WALK_SKIP
         .endif
     .elseif qword [scan_parent] != 0    ; a rescan: the top is a child too
-        path_base r14
+        path_base qword [path]
         mov r12, rax
     .endif
     lea rbx, [st]
-    sys_fstatat AT_FDCWD, r14, rbx, AT_SYMLINK_NOFOLLOW
+    sys_fstatat qword [r14 + NkWalkEntry.dirfd], qword [r14 + NkWalkEntry.name], rbx, AT_SYMLINK_NOFOLLOW
     .if rax < 0
-        invoke report, r14, rax
+        invoke report, qword [path], rax
         invoke new_node, r12, qword [kind]
         mov r13, rax
         or qword [r13 + Node.flags], F_ERROR
@@ -216,39 +211,34 @@ proc on_entry, path, kind, depth, ctx
     .endif
     mov [r13 + Node.size], rax
 .add:
-    mutex_lock scan_lock
     .if qword [depth] == 0
         mov rax, [scan_parent]
         mov [scan_top], r13
-    .elseif qword [depth] == 1
-        mov rax, [scan_top]
     .else
-        mov rdx, r12                    ; the parent's path: up to the '/'
-        sub rdx, r14
-        dec rdx
-        map_getn dirs, r14, rdx
+        mov rax, [r14 + NkWalkEntry.parent] ; the parent's Node
     .endif
     mov [r13 + Node.parent], rax
-    .if rax != 0
+    .if rax != 0                        ; only this thread adds to it
         mov rcx, [rax + Node.kids]
         vec_push rcx, r13
     .endif
-    inc qword [nfiles]
+    atomic_inc nfiles
     .if qword [r13 + Node.type] == DT_DIR
-        inc qword [ndirs]
-        map_set dirs, r14, r13
-        str_copy cur_dir, r14, PATH_MAX
+        mov [r14 + NkWalkEntry.data], r13   ; the parent of what is in it
+        atomic_inc ndirs
+        mov [cur_node], r13             ; for the progress line
     .elseif qword [r13 + Node.flags] == 0
         .if qword [rbx + KStat.nlink] u> 1
             mov rax, [rbx + KStat.dev]
             mov [key], rax
             mov rax, [rbx + KStat.ino]
             mov [key + 8], rax
+            mutex_lock links_lock
             lea rax, [key]
-            invoke hard_link, r13, r14, rax
+            invoke hard_link, r13, qword [path], rax
+            mutex_unlock links_lock
         .endif
     .endif
-    mutex_unlock scan_lock
     .if qword [r13 + Node.flags] != 0
         .if qword [r13 + Node.type] == DT_DIR
             return WALK_SKIP            ; could not even stat it
@@ -267,7 +257,12 @@ endproc
 ; show_progress() - "N entries, M directories  current/dir" over the last one
 proc show_progress
     uses rbx, r12, r13
-    mutex_lock scan_lock
+    mov byte [cur_dir], 0
+    mov rax, [cur_node]                 ; complete before it is stored there
+    .if rax != 0
+        invoke node_path, rax, cur_dir, PATH_MAX
+    .endif
+    mutex_lock print_lock
     term_size
     mov r13, rdx                        ; columns
     sprint pline, 64, "nkdu: %d entries  ", qword [nfiles]
@@ -295,7 +290,7 @@ proc show_progress
         eprint "\r\e[K%s", pline
     .endif
     mov qword [progress_on], 1
-    mutex_unlock scan_lock
+    mutex_unlock print_lock
 endproc
 
 ; stderr_tty() -> rax = 1 if stderr is a terminal
@@ -319,8 +314,7 @@ proc scan_tree, path, parent
     mov rax, [parent]
     mov [scan_parent], rax
     mov qword [scan_top], 0
-    .if qword [dirs + Map.slots] == 0
-        map_init dirs
+    .if qword [links + Map.slots] == 0
         map_init links
     .endif
     .if qword [parent] == 0

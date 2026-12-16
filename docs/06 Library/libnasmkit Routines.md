@@ -126,6 +126,8 @@ aliases:
   - nk_dir_next
   - nk_dir_close
   - nk_dir_walk
+  - nk_dir_walk_ex
+  - nk_remove_tree
   - nk_path_join
   - nk_path_base
   - nk_path_dir
@@ -177,6 +179,7 @@ aliases:
   - nk_queue_close
   - nk_queue_free
   - nk_dir_walk_parallel
+  - nk_dir_walk_parallel_ex
   - nk_mem_find
   - nk_mem_find_nocase
   - nk_mem_chr
@@ -268,8 +271,9 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_reader_init` | `lib/file.asm` | [[reader_init]] | set up a buffered line reader |
 | `nk_read_line` | `lib/file.asm` | [[read_line]] | next line from a reader |
 | `nk_dir_open`, `nk_dir_open_at`, `nk_dir_next`, `nk_dir_close` | `lib/dir.asm` | [[dir_open]], [[dir_open_at]], [[dir_next]], [[dir_close]] | read a directory entry by entry |
-| `nk_dir_walk` | `lib/dir.asm` | [[dir_walk]] | walk a tree with a callback |
-| `nk_dir_walk_parallel` | `lib/pwalk.asm` | [[dir_walk_parallel]] | the same, directories read by several threads |
+| `nk_dir_walk`, `nk_dir_walk_ex` | `lib/dir.asm` | [[dir_walk]] | walk a tree with a callback (`_ex`: with flags) |
+| `nk_remove_tree` | `lib/dir.asm` | [[remove_tree]] | delete a tree, like `rm -r` |
+| `nk_dir_walk_parallel`, `nk_dir_walk_parallel_ex` | `lib/pwalk.asm` | [[dir_walk_parallel]] | the same, directories read by several threads |
 | `nk_path_join`, `nk_path_base`, `nk_path_dir`, `nk_path_ext` | `lib/dir.asm` | [[path_join]], [[path_base]], [[path_dir]], [[path_ext]] | put paths together, take them apart |
 | `nk_file_type`, `nk_file_size`, `nk_is_dir` | `lib/dir.asm` | [[file_type]], [[file_size]], [[is_dir]] | what is at a path |
 | `nk_glob_match` | `lib/dir.asm` | [[glob_match]] | shell wildcard patterns |
@@ -475,11 +479,21 @@ System calls only; handles come from `nk_mem_alloc` ([[#lib/heap.asm]]). See [[d
 `long nk_dir_close(NkDir *h)` → 0 or -errno from `close`; the block is freed either way.
 
 ### nk_dir_walk
-`nk_dir_walk(const char *path, long (*cb)(const char *path, long type, long depth, void *ctx), void *ctx)` → `rax` = 0, or 1 if `cb` returned `WALK_STOP`; `rdx` = number of errors passed to `cb` (calls with `type` < 0).
+`nk_dir_walk(const char *path, long (*cb)(const char *path, long type, long depth, void *ctx, NkWalkEntry *e), void *ctx)` → `rax` = 0, or 1 if `cb` returned `WALK_STOP`; `rdx` = number of errors passed to `cb` (calls with `type` < 0). `nk_dir_walk_ex(path, cb, ctx, long flags)` is the same with flags (`WALK_POST`); `nk_dir_walk` is `nk_dir_walk_ex` with flags 0, and the [[dir_walk]] macro calls `nk_dir_walk_ex`.
 - Pre-order, depth first; the start is `fstatat`ed with `AT_SYMLINK_NOFOLLOW` and reported at depth 0.
+- The 5th argument points to an `NkWalkEntry` (see [[dir_walk#The walk entry]]): one on the stack for the top, and one in each level's stack frame for the entries of the directory being read, so a directory's entry (with the `.data` its call stored) lives until its after call. `.name` points into the path buffer; `.dirfd` is the descriptor of the directory being read (for the top: `AT_FDCWD` and the path).
+- With `WALK_POST`, a directory that the callback did not skip gets one more call when its reading has ended (also after an error), with `.after` = 1, unless the walk was stopped.
 - Subdirectories are opened with `openat(parent_fd, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)`; links are never followed.
 - Uses about 8.5 KiB of stack (the path buffer and one handle pointer per level), one open descriptor per level being read, and one 32 KiB heap buffer per level, allocated the first time that level is reached and freed at the end.
 - `cb` is called with `rsp` 16-byte aligned and must follow the C convention. Reentrant (no static data).
+
+### nk_remove_tree
+`long nk_remove_tree(const char *path, long flags)` → `rax` = 0 or -errno of the first failure; `rdx` = entries that could not be removed. Wrapped by [[remove_tree]].
+- Refuses (`-EINVAL`, `rdx` = 0, nothing done) an empty path, a path of only slashes and a last part `.` or `..`; `-ENAMETOOLONG` for a path of `PATH_MAX` bytes or more. Trailing slashes are cut off (in a copy on its stack) before anything else, so a link stays a link.
+- Then `nk_dir_walk_ex(path, rm_entry, state, WALK_POST)`: a non-directory is removed in its before call with `unlinkat(e->dirfd, e->name, 0)`, a directory in its after call with `unlinkat(e->dirfd, e->name, AT_REMOVEDIR)`: always relative to the open parent, which was opened relative to its own parent with `O_NOFOLLOW`.
+- Counting: a directory that could not be opened or read is counted (with that error) only if its `rmdir` then fails (an empty unreadable directory is just removed); `ENOTEMPTY` is not counted again when something below it already failed (a directory's before call stores the failure count in its `.data` to compare); `-ENAMETOOLONG` of an entry and the start's `lstat` failing are counted at once.
+- `REMOVE_XDEV`: each directory is `fstatat`ed (`AT_SYMLINK_NOFOLLOW`) in its before call; one with another `st_dev` than the top is skipped (`WALK_SKIP`) and counted as `-EXDEV`.
+- About 13 KiB of stack (`dir_walk`'s and its own path copy); no static data, so it is thread-safe and reentrant.
 
 ### nk_path_join
 `unsigned long nk_path_join(char *dst, const char *a, const char *b, unsigned long size)` → length of the full result; writes at most `size` bytes, NUL included.
@@ -503,9 +517,10 @@ System calls only; handles come from `nk_mem_alloc` ([[#lib/heap.asm]]). See [[d
 The parallel walk behind [[dir_walk_parallel]], built on [[#lib/queue.asm]] and [[#nk_parallel_for]].
 
 ### nk_dir_walk_parallel
-`nk_dir_walk_parallel(const char *path, long (*cb)(const char *path, long type, long depth, void *ctx), void *ctx, long threads)` → `rax` = 0, or 1 if `cb` returned `WALK_STOP`; `rdx` = number of errors passed to `cb`. The same calls of `cb` as [[#nk_dir_walk]], in another order, from several threads at once.
-- The start is `fstatat`ed (`AT_SYMLINK_NOFOLLOW`) and reported at depth 0 by the calling thread. If it is a directory, an item (depth, path length, path; one heap block) goes into an `NkQueue` on the caller's stack, the queue is closed, and `nk_parallel_for(threads, worker, state, threads)` runs one worker per thread (`threads` ≤ 0: `nk_cpu_count()`; at most 64).
-- A worker: `nk_queue_pop` an item; `openat(AT_FDCWD, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)`; read it with `nk_dir_next` into the worker's own `NkDir` (32 KiB buffer, allocated once per worker), building each path in a `PATH_MAX` buffer on the worker's stack; call `cb`; for a subdirectory that was not skipped, `nk_queue_push` a new item; then close, free the item and `nk_queue_done`.
+`nk_dir_walk_parallel(const char *path, long (*cb)(const char *path, long type, long depth, void *ctx, NkWalkEntry *e), void *ctx, long threads)` → `rax` = 0, or 1 if `cb` returned `WALK_STOP`; `rdx` = number of errors passed to `cb`. The same calls of `cb` as [[#nk_dir_walk]], in another order, from several threads at once. `nk_dir_walk_parallel_ex(path, cb, ctx, threads, long flags)` takes `WALK_POST` too; the [[dir_walk_parallel]] macro calls it.
+- The start is `fstatat`ed (`AT_SYMLINK_NOFOLLOW`) and reported at depth 0 by the calling thread. If it is a directory, an item (depth, path length, the directory's `.data`, its parent's, path; one heap block) goes into an `NkQueue` on the caller's stack, the queue is closed, and `nk_parallel_for(threads, worker, state, threads)` runs one worker per thread (`threads` ≤ 0: `nk_cpu_count()`; at most 64).
+- A worker: `nk_queue_pop` an item; `openat(AT_FDCWD, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)`; read it with `nk_dir_next` into the worker's own `NkDir` (32 KiB buffer, allocated once per worker), building each path in a `PATH_MAX` buffer on the worker's stack; call `cb` with the worker's `NkWalkEntry` (`.dirfd` = the directory just opened, `.parent` = the item's data); for a subdirectory that was not skipped, `nk_queue_push` a new item carrying the `.data` its call stored (written before the push, read after the pop: the queue's mutex orders them); then close, free the item and `nk_queue_done`. Errors of the directory itself are reported with a second entry: its path as `.name`, `AT_FDCWD`, its own `.data`.
+- `WALK_POST`: an item also has a pointer to its parent's item and a count (1 while it is read, +1 for each subdirectory queued, incremented before the push). When the count drops to 0 (`lock xadd`), that thread makes the after call (path and name = the item's path, `AT_FDCWD`), frees the item and counts the parent down, and so on up. Items then live until everything below them is done.
 - Errors as in [[#nk_dir_walk]]; also `-ENOMEM` when an item cannot be allocated or queued (reported for that subdirectory, which is left out). The error count is a `lock inc`. `WALK_STOP` sets a flag that the workers check before each entry; the items still queued are then only freed.
 - `cb` is called with `rsp` 16-byte aligned, from any of the threads. Uses one open descriptor per thread at a time.
 

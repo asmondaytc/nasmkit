@@ -209,16 +209,50 @@ The same program with another pattern: `countlines apps '*.inc'` gives
    152 lines in 5 files
 ```
 
+## Method 3: totals and deleting, after each directory
+Some work can only be done *after* a directory's contents: adding up the size of everything below it, removing it once it is empty. Give [[dir_walk]] the flag `WALK_POST` and each directory gets a second call when all inside it is done, with `.after` = 1 in the **walk entry**, the 5th argument (an `NkWalkEntry`, see [[dir_walk#The walk entry]]). The entry also carries a value per directory: what a directory's call stores in `.data` comes back as `.parent` in the calls of everything inside it, and as `.data` in its own after call. So a directory's call makes a counter, every entry adds to its parent's, and the after call has the total:
+
+```nasm
+proc sizes, path, type, depth, ctx, ent ; (the full program: dutree in dir_walk)
+    uses rbx, r12
+    local st:144
+    mov rbx, [ent]                      ; NkWalkEntry*
+    .if qword [rbx + NkWalkEntry.after] != 0
+        mov r12, [rbx + NkWalkEntry.data]   ; this directory's counter
+        print "%d\t%s\n", qword [r12], qword [path]
+        mov rax, [r12]
+        mov rcx, [rbx + NkWalkEntry.parent]
+        .if rcx != 0
+            add [rcx], rax              ; into the parent's total
+        .endif
+        return WALK_CONTINUE
+    .endif
+    lea r12, [st]                       ; relative to the open directory
+    sys_fstatat qword [rbx + NkWalkEntry.dirfd], qword [rbx + NkWalkEntry.name], r12, AT_SYMLINK_NOFOLLOW
+    ; a directory: mem_alloc a counter, store it in [rbx + NkWalkEntry.data]
+    ; anything else: add its st_size to the counter in .parent
+    ...
+```
+`dir_walk PATH, sizes, 0, WALK_POST` runs it; [[dir_walk_parallel]] takes the same flag (`pdutree` there is this program on all CPUs, with [[atomic_add]]).
+
+### Removing a tree
+Deleting is the same pattern: files in their call, a directory in its after call, each with `unlinkat` relative to `.dirfd`. [[remove_tree]] does it, with the care `rm -r` needs (links never followed, `.` `..` `/` refused, go on after a failure, `REMOVE_XDEV` to stay on one file system):
+
+```nasm
+    remove_tree "build"                 ; rax = 0 or the first -errno
+    mov rbx, rdx                        ; how many entries stayed
+```
+
 ## Things to know
 - **Order.** Entries come in the file system's order (the same as `find` and `ls -U`). To sort, collect the paths in a [[vec.inc|vec]] (copies, not the borrowed pointers) and sort after the walk.
 - **Symbolic links** are reported as `DT_LNK` and never followed, so link loops are harmless. To follow one on purpose, check it with [[is_dir]] and start another `dir_walk` on it (and guard against loops yourself).
 - **Stopping early.** Return `WALK_STOP`: [[dir_walk]] closes everything and returns 1. Searching for the first file named `Makefile` is a callback that returns `WALK_STOP` when it sees it.
 - **Very deep or very long.** Paths of `PATH_MAX` (4096) bytes or more and trees more than 512 levels deep are reported (`-ENAMETOOLONG`, `-ELOOP`) and left out; everything else is walked.
-- **Changing the tree while walking.** Deleting the file the callback was just given is safe. To delete a whole tree, directories must be emptied before they are removed, but the walk gives a directory before its contents: collect the directories and remove them in reverse order after the walk.
+- **Changing the tree while walking.** Deleting the file the callback was just given is safe. To delete a whole tree, use [[remove_tree]] (or `WALK_POST`, Method 3): a directory can only be removed after its contents.
 - **Patterns on whole paths.** [[glob_match]]'s `*` also matches `/`, so `src/*.asm` tested on a whole path matches `src/lib/x.asm` too. Usually you want the name only, as above.
 
 ## See also
-- [[dir.inc]], [[dir_walk]], [[dir_next]], [[glob_match]]
+- [[dir.inc]], [[dir_walk]], [[dir_walk_parallel]], [[remove_tree]], [[dir_next]], [[glob_match]]
 - [[Application - ff]]: a `find` built this way
 - [[Recipe - Read a File Line by Line]]: for the files you found
 - [[Recipe - Process Command-Line Arguments]]

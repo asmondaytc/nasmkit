@@ -3,12 +3,14 @@ tags: [layer]
 ---
 # dir.inc
 
-Directories and paths: read a directory entry by entry, walk a whole tree with a callback (in one thread, or on every CPU), take paths apart and put them together, ask what is at a path, and match file names against shell patterns (`*.asm`). System calls only, no libc.
+Directories and paths: read a directory entry by entry, walk a whole tree with a callback (in one thread, or on every CPU; before and after each directory's contents), delete a tree like `rm -r`, take paths apart and put them together, ask what is at a path, and match file names against shell patterns (`*.asm`). System calls only, no libc.
 
 ```nasm
 %include "dir.inc"
     dir_walk "src", visit, my_data      ; visit(path, type, depth, context)
     dir_walk_parallel "src", visit, my_data ; the same on all CPUs (visit thread-safe)
+    dir_walk "src", visit, my_data, WALK_POST ; also after each directory's contents
+    remove_tree "build"                 ; rm -r, links never followed
     glob_match "*.asm", rax             ; rax = 1 / 0
 ```
 
@@ -18,7 +20,8 @@ Programs that work on files they did not get one by one on the command line: sea
 ## What it includes and needs
 - Includes [[str.inc]], [[io.inc]] and [[proc.inc]], so [[str_eq]], [[str_copy]], [[or_die]], [[proc]] and `.if` come with it.
 - Runtime: `lib/dir.asm` (and `lib/pwalk.asm` for [[dir_walk_parallel]], which uses [[thread.inc]]'s threads and work queue) in `libnasmkit.a`, linked automatically. System calls only. Handles of [[dir_open]] come from the kit's heap ([[heap.inc]]).
-- Constants: `DT_*` entry types, `WALK_*` callback results, `PATH_MAX` (4096), `NK_WALK_MAX_DEPTH` (512), `O_NOFOLLOW`; see [[File and IO Constants#Directory entry types]].
+- Constants: `DT_*` entry types, `WALK_*` callback results, `WALK_POST` (walk flag), `REMOVE_XDEV` ([[remove_tree]] flag), `PATH_MAX` (4096), `NK_WALK_MAX_DEPTH` (512), `O_NOFOLLOW`; see [[File and IO Constants#Directory entry types]].
+- `struc NkWalkEntry`: what a walk callback's 5th argument points to (`.path`, `.name`, `.dirfd`, `.depth`, `.type`, `.parent`, `.data`, `.after`); see [[dir_walk#The walk entry]].
 
 ## Macros
 | Macro | Does | `rax` (and `rdx`) |
@@ -27,8 +30,9 @@ Programs that work on files they did not get one by one on the command line: sea
 | [[dir_open_at]] `DIRFD, NAME` | the same, relative to an open directory | handle or `-errno` |
 | [[dir_next]] `H` | next entry (`.` and `..` skipped) | name, 0 at the end; `rdx` = type |
 | [[dir_close]] `H` | close, free the handle | 0 or `-errno` |
-| [[dir_walk]] `PATH, CALLBACK, CONTEXT` | call `CALLBACK(path, type, depth, context)` for a whole tree | 0 or 1 (stopped); `rdx` = errors |
-| [[dir_walk_parallel]] `PATH, CALLBACK, CONTEXT [, THREADS]` | the same, directories read by several threads at once | 0 or 1 (stopped); `rdx` = errors |
+| [[dir_walk]] `PATH, CALLBACK, CONTEXT [, FLAGS]` | call `CALLBACK(path, type, depth, context, entry)` for a whole tree (`WALK_POST`: also after each directory's contents) | 0 or 1 (stopped); `rdx` = errors |
+| [[dir_walk_parallel]] `PATH, CALLBACK, CONTEXT [, THREADS [, FLAGS]]` | the same, directories read by several threads at once | 0 or 1 (stopped); `rdx` = errors |
+| [[remove_tree]] `PATH [, FLAGS]` | delete a tree like `rm -r` (`REMOVE_XDEV`: stay on one file system) | 0 or `-errno` (first failure); `rdx` = not removed |
 | [[path_join]] `DST, A, B, SIZE` | `A/B` with one slash | length (≥ `SIZE`: cut) |
 | [[path_base]] `S` | last part: `c` of `a/b/c` | pointer into `S` |
 | [[path_dir]] `DST, S, SIZE` | all but the last part: `a/b` | length |
@@ -136,8 +140,13 @@ The price is that the callback runs **on several threads at the same time**:
 
 `dir_walk` stays the right choice for small trees, for a callback that must see a fixed order, for a slow spinning disk, and where a tree may be changed by others while a program deletes in it (see the notes of [[dir_walk_parallel]]).
 
+## Building a tree, totals, deleting
+The callback's 5th argument, the walk entry ([[dir_walk#The walk entry]]), gives what a program that builds something from a tree needs without parsing paths: the entry's **name** and the **directory descriptor** the walk has open (`fstatat(dirfd, name, ...)` instead of a second lookup of the whole path), and a value per directory: what a directory's call stores in `.data` comes back as `.parent` in the calls of everything inside it. A program that builds a tree in memory stores each directory's node there and finds every entry's parent node at once ([[Application - nkdu|nkdu]]); with [[dir_walk_parallel]] that is safe without a lock, because the value is stored before the directory is handed to another thread.
+
+With the flag `WALK_POST` each directory gets one more call when everything in it is done (`.after` = 1): the place to add up totals from the bottom (the `dutree` and `pdutree` examples of [[dir_walk]] and [[dir_walk_parallel]]) or to remove a directory once it is empty. [[remove_tree]] is exactly that: `rm -r` that never follows a link, removes everything relative to the directory it is in, goes on after a failure and reports the first reason and the count.
+
 ## Pitfalls
-- **Names and paths are borrowed.** The name from [[dir_next]] lives until the next `dir_next`; the path given to a [[dir_walk]] or [[dir_walk_parallel]] callback lives until the callback returns. Copy what you keep ([[str_copy]] into your own buffer, as `dirsum` does for the biggest file).
+- **Names and paths are borrowed.** The name from [[dir_next]] lives until the next `dir_next`; the path (and the walk entry) given to a [[dir_walk]] or [[dir_walk_parallel]] callback lives until the callback returns. Copy what you keep ([[str_copy]] into your own buffer, as `dirsum` does for the biggest file).
 - **`rdx` is part of some results** ([[dir_next]]'s type, [[dir_walk]]'s error count) and the next macro or print overwrites it. Move it to rbx or r12–r15 straight away.
 - **Errors are negative.** [[dir_open]], [[file_type]] and [[file_size]] return `-errno`; test with [[jerr]], `or_die` or `.if rax < 0` before using the value.
 - **The callback is a function**: it must keep rbx, rbp and r12–r15 (`uses` in a [[proc]]) and return a `WALK_*` value in `rax`. Forgetting the `return` leaves whatever the last macro put in `rax`, which may be `WALK_STOP` (2) by accident.
