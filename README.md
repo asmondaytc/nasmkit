@@ -341,3 +341,7 @@ config.plugins.nasmkit = {
 
 NASM 3.01, GTK 3.24.52, SDL2 2.32 (sdl2-compat), ncurses 6.6, edb 1.3.0,
 Lite XL 2.1.8. Debian, x86-64, December 2026.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 Ted Cason.

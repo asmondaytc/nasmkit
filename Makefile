@@ -57,7 +57,7 @@ KITDIR   = $(PREFIX)/share/nasmkit
 BINDIR   = $(PREFIX)/bin
 VERSION := $(shell cat VERSION)
 BIN_TOOLS := nkbuild nknew nkaddr nkgdb # linked into BINDIR / /usr/bin
-KIT_FILES := include templates tools docs editor course VERSION README.md
+KIT_FILES := include templates tools docs editor course VERSION README.md LICENSE
 
 .PHONY: install uninstall install-editor dist deb
 install: lib
@@ -110,6 +110,7 @@ deb: lib
 	cp $(LIB) "$(DEB_KIT)/build/"
 	for t in $(BIN_TOOLS); do ln -s "../share/nasmkit/tools/$$t" "$(DEB_ROOT)/usr/bin/$$t"; done
 	ln -s ../../nasmkit/README.md "$(DEB_ROOT)/usr/share/doc/nasmkit/README.md"
+	cp LICENSE "$(DEB_ROOT)/usr/share/doc/nasmkit/copyright"
 	chmod -R u=rwX,go=rX "$(DEB_ROOT)"
 	sed -e 's/@VERSION@/$(VERSION)/' -e "s/@SIZE@/$$(du -sk "$(DEB_ROOT)/usr" | cut -f1)/" \
 	    packaging/control.in > "$(DEB_ROOT)/DEBIAN/control"
