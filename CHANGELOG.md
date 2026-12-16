@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Lite XL**: machine code next to the source (Ctrl+Alt+L: offset and bytes per line, a macro's total size, proc size in the status bar) and macro expansion (Ctrl+Alt+E: the instructions a line becomes); new `tools/nklist` prints the same from NASM's listing (`nklist FILE`, `nklist -e LINE FILE`), checked against objdump.
 - **Lite XL**: F6 runs the tests of the current file or project and marks every failed check at its line with its values (crashes and timeouts at the testcase); Shift+F6 runs the test at the caret; Ctrl+F5 runs a program with its output, exit status and run time in a panel (time limit, arguments); Ctrl+Shift+F5 runs it after each build on save ([[Lite XL - Tests and Output]] in the docs).
 - **opts.inc**: optional values, GNU style (`opt_optional VALUE` after an option: `--color[=WHEN]`, `-c[WHEN]`; alone it gets VALUE, a value only attached; the help shows the brackets).
 - **opts.inc**: negative numbers in `opt_number` when MIN < 0 (`-o -5`, `--offset=-5`, `-o-5`, `+5`; signed ranges, `OPTS_INT_MIN`/`OPTS_INT_MAX`, "at least"/"at most" messages); `-5` alone is still an option, as with GNU getopt.

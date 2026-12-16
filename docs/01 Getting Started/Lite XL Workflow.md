@@ -25,6 +25,8 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Shift+F6 | `nasmkit:run-test-at-caret` | run only the testcase the caret is in |
 | Ctrl+F5 | `nasmkit:run-in-panel` | build, then run with the output in a panel (exit status, time limit, stdin /dev/null; args via `nasmkit:set-run-arguments`) |
 | Ctrl+Shift+F5 | `nasmkit:toggle-run-on-save` | run the program into the panel after each successful build on save (like `nk watch`) |
+| Ctrl+Alt+L | `nasmkit:toggle-machine-code` | a column right of the code with each line's offset and bytes, a macro line's total size; the status bar gives the size of the proc at the caret ([[Lite XL - Machine Code and Macros]]) |
+| Ctrl+Alt+E | `nasmkit:expand-macro` | a panel with every instruction the caret's line becomes (nested macros flattened), with offsets and bytes |
 | | `nasmkit:clear-diagnostics` | remove all error and warning marks |
 | | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
@@ -297,6 +299,7 @@ config.plugins.nasmkit = { theme = "dracula" }        -- or any theme in a color
 `make install-editor` also links the theme into `~/.config/lite-xl/colors/`, so it can be picked by name anywhere: `core.reload_module("colors.energy-green")`.
 
 ## See also
+- [[Lite XL - Machine Code and Macros]]
 - [[Lite XL - Tests and Output]]
 - [[Multi-file Projects]]
 - [[Your First Program]]

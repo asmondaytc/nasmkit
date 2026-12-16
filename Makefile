@@ -65,7 +65,7 @@ PREFIX  ?= $(HOME)/.local
 KITDIR   = $(PREFIX)/share/nasmkit
 BINDIR   = $(PREFIX)/bin
 VERSION := $(shell cat VERSION)
-BIN_TOOLS := nk nkbuild nknew nktest nkaddr nkgdb nklint nkerrors # linked into BINDIR / /usr/bin
+BIN_TOOLS := nk nkbuild nknew nktest nkaddr nkgdb nklint nkerrors nklist # linked into BINDIR / /usr/bin
 KIT_FILES := include templates tools docs editor course VERSION README.md LICENSE CHANGELOG.md
 # programs from apps/ installed as commands: APP or APP:COMMAND (view is
 # installed as nkview: Debian's vim already has a view)
