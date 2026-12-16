@@ -25,6 +25,7 @@
 %include "thread.inc"
 %include "args.inc"
 %include "opts.inc"
+%include "regex.inc"
 %include "heap.inc"
 %include "debug.inc"
 
@@ -41,9 +42,10 @@ struc Out                       ; one file's output, on the searching
   .data:   resb OUTSZ
 endstruc
 
-opts_begin seek_opts, "seek [options] TEXT [PATH...]", `Print the lines that contain TEXT (plain text) in the files below\neach PATH (default: the current folder, or standard input if it is\na pipe or a file), as PATH:LINE:text.`
+opts_begin seek_opts, "seek [options] TEXT [PATH...]", `Print the lines that contain TEXT (plain text, or with -E a regular\nexpression) in the files below each PATH (default: the current folder, or standard input if it is\na pipe or a file), as PATH:LINE:text.`
   opts_operands 1, -1                   ; TEXT
   opts_epilog `Colors when the output is a terminal, unless NO_COLOR is set.\nExit status: 0 found, 1 not found, 2 error.`
+  opt_flag   'E', "regex",       opt_regex,  `TEXT is a regular expression (grep -E syntax: . [a-z] \\d \\w\n\\b ^ $ ( | ) * + ? {n,m} ...)`
   opt_flag   'i', "ignore-case", opt_nocase, "ignore the case of ASCII letters"
   opt_flag   'w', "word",        opt_word,   "whole words only (no letter, digit or _ just before or after)"
   opt_flag   'l', "files-with-matches", opt_names, "only the names of the files with a match"
@@ -69,6 +71,8 @@ dot:     db ".", 0
 section .bss
 needle:     resq 1
 nlen:       resq 1
+opt_regex:  resq 1          ; -E
+regex:      resq 1          ; the compiled pattern (shared by the threads)
 opt_nocase: resq 1
 opt_word:   resq 1
 opt_names:  resq 1
@@ -256,7 +260,7 @@ endproc
 
 ; next_match(from, end, start) -> rax = the next copy of the needle in
 ; [from, end) that counts (-w: a whole word; `start` = where the buffer
-; begins, for the byte before), or 0
+; begins, for the byte before), or 0; rdx = its length
 proc next_match, from, end, start
     uses rbx, r12
     mov rbx, [from]
@@ -268,6 +272,7 @@ proc next_match, from, end, start
         .else
             mem_find rbx, rcx, qword [needle], qword [nlen]
         .endif
+        mov rdx, [nlen]
         .if rax == 0 || qword [opt_word] == 0
             return
         .endif
@@ -292,12 +297,72 @@ proc next_match, from, end, start
             .endif
         .endif
         mov rax, r12
+        mov rdx, [nlen]
+endproc
+
+; re_match(ls, le, from) -> rax = the first match of the pattern in the
+; line [ls, le) that starts at `from` or later and counts (-w: no word byte
+; just before or after it, as grep -w), or 0;
+; rdx = its length. The bytes before `from` still count for ^ and \b.
+proc re_match, ls, le, from
+    uses rbx, r12, r13
+    mov rbx, [from]
+    sub rbx, [ls]                       ; offset in the line
+    mov r13, [le]
+    sub r13, [ls]                       ; the line's length
+    .loop:
+        .if rbx u> r13
+            return 0
+        .endif
+        regex_search_from qword [regex], qword [ls], r13, rbx
+        .if rax != 1
+            return 0
+        .endif
+        mov r12, rdx                    ; match start (offset)
+        sub rcx, rdx
+        mov rbx, rcx                    ; (its length, for now)
+        .if qword [opt_word] != 0
+            .if r12 != 0
+                mov rax, [ls]
+                movzx eax, byte [rax + r12 - 1]
+                invoke is_word_byte, rax
+                .if rax != 0
+                    jmp .next
+                .endif
+            .endif
+            lea rax, [r12 + rbx]
+            .if rax != r13
+                add rax, [ls]
+                movzx eax, byte [rax]
+                invoke is_word_byte, rax
+                .if rax != 0
+                    jmp .next
+                .endif
+            .endif
+        .endif
+        mov rdx, rbx
+        mov rax, [ls]
+        add rax, r12
+        return
+    .next:
+        lea rbx, [r12 + 1]              ; try again from the next byte
+        jmp .loop
+endproc
+
+; line_match(ls, le, from) -> rax = the next match in [from, le) of the
+; line starting at ls (either mode), or 0; rdx = its length
+proc line_match, ls, le, from
+    .if qword [regex] != 0
+        invoke re_match, qword [ls], qword [le], qword [from]
+    .else
+        invoke next_match, qword [from], qword [le], qword [ls]
+    .endif
 endproc
 
 ; show_line(o, ls, le, m) - the line [ls, le) with every match in it
 ; marked (the first one at m), then a newline
-proc show_line, o, ls, le, m
-    uses rbx, r12
+proc show_line, o, ls, le, m, mlen
+    uses rbx, r12, r13
     .if qword [color] == 0
         mov rcx, [le]
         sub rcx, [ls]
@@ -307,17 +372,19 @@ proc show_line, o, ls, le, m
     .endif
     mov rbx, [ls]                       ; printed up to here
     mov r12, [m]
+    mov r13, [mlen]
     .while r12 != 0
+        .break r13 == 0                 ; an empty match: nothing to mark
         mov rcx, r12
         sub rcx, rbx
         invoke out_put, qword [o], rbx, rcx
         invoke out_color, qword [o], c_match, 7
-        invoke out_put, qword [o], r12, qword [nlen]
+        invoke out_put, qword [o], r12, r13
         invoke out_color, qword [o], c_off, 4
-        mov rbx, r12
-        add rbx, [nlen]
-        invoke next_match, rbx, qword [le], qword [ls]
+        lea rbx, [r12 + r13]
+        invoke line_match, qword [ls], qword [le], rbx
         mov r12, rax
+        mov r13, rdx
     .endw
     mov rcx, [le]
     sub rcx, rbx
@@ -329,7 +396,7 @@ endproc
 ; print for it. Sets found (and stop for -q).
 proc search, o, name, buf, len
     uses rbx, r12, r13, r14, r15
-    local endp, counted, lineno, nmatch, binary
+    local endp, counted, lineno, nmatch, binary, mlen
     mov rax, [buf]
     add rax, [len]
     mov [endp], rax
@@ -351,20 +418,35 @@ proc search, o, name, buf, len
     mov [counted], rax                  ; newlines counted up to here
     mov qword [lineno], 1
     .loop:
+        .if qword [regex] != 0
+            ; -E: the next matching line [r13, r14), then its first match
+            mov rcx, [endp]
+            sub rcx, rbx
+            regex_find_line qword [regex], rbx, rcx
+            .if rax != 1
+                jmp .done
+            .endif
+            lea r13, [rbx + rdx]
+            lea r14, [rbx + rcx]
+            invoke re_match, r13, r14, r13
+            .if rax == 0                ; (-w: no match there counts)
+                lea rbx, [r14 + 1]
+                mov r15, rbx
+                .if rbx u< qword [endp]
+                    jmp .loop
+                .endif
+                jmp .done
+            .endif
+            mov r12, rax
+            mov [mlen], rdx
+            jmp .found
+        .endif
         invoke next_match, rbx, qword [endp], qword [buf]
         .if rax == 0
             jmp .done
         .endif
         mov r12, rax                    ; the match
-        atomic_store found, 1
-        inc qword [nmatch]
-        .if qword [opt_quiet] != 0
-            atomic_store stop, 1
-            jmp .done
-        .endif
-        .if qword [opt_names] != 0 || qword [binary] != 0
-            jmp .done                   ; one match is enough
-        .endif
+        mov [mlen], rdx
         ; the line around it: [r13, r14)
         mov rcx, r12
         sub rcx, r15
@@ -382,6 +464,16 @@ proc search, o, name, buf, len
         .else
             mov r14, [endp]
         .endif
+    .found:
+        atomic_store found, 1
+        inc qword [nmatch]
+        .if qword [opt_quiet] != 0
+            atomic_store stop, 1
+            jmp .done
+        .endif
+        .if qword [opt_names] != 0 || qword [binary] != 0
+            jmp .done                   ; one match is enough
+        .endif
         .if qword [opt_counts] == 0
             .if qword [opt_nonum] == 0
                 mov rcx, r13
@@ -391,7 +483,7 @@ proc search, o, name, buf, len
                 mov [counted], r13
             .endif
             invoke out_prefix, qword [o], qword [name], qword [lineno]
-            invoke show_line, qword [o], r13, r14, r12
+            invoke show_line, qword [o], r13, r14, r12, qword [mlen]
         .endif
         lea rbx, [r14 + 1]              ; on after this line
         mov r15, rbx
@@ -627,6 +719,20 @@ _start:
     mov [nlen], rax
     .if rax == 0
         opts_fail "the text to search for is empty"
+    .endif
+    .if qword [opt_regex] != 0
+        xor ebx, ebx
+        .if qword [opt_nocase] != 0
+            mov ebx, REGEX_ICASE
+        .endif
+        regex_compile qword [needle], rbx
+        .if rax == 0
+            mov rbx, rdx                ; the message
+            mov r12, rcx                ; where in the pattern
+            eprint "seek: bad pattern: %s (at byte %d of %s)\n", rbx, r12, qword [needle]
+            sys_exit 2
+        .endif
+        mov [regex], rax
     .endif
 
     ; colors: a terminal, and NO_COLOR not set

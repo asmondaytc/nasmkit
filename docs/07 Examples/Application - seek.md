@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - seek
 
-Search files for a piece of text and print the lines that contain it, like `grep -rnF`, in about 690 lines of assembly in one source file. Folders are read by all CPU cores at once with [[dir_walk_parallel]], and each file is searched with the SIMD routine [[mem_find]] (AVX2: 32 positions per step). On a copy of `/usr/include` and Python's library (about 50,000 files, 1 GB) it is faster than ripgrep and about 20 times faster than GNU grep (45, 61 and 939 ms); see [How fast is it?](#how-fast-is-it).
+Search files for a piece of text, or with `-E` for a regular expression, and print the lines that contain it, like `grep -rnF` (`grep -rnE`), in about 790 lines of assembly in one source file. Folders are read by all CPU cores at once with [[dir_walk_parallel]], and each file is searched with the SIMD routine [[mem_find]] (AVX2: 32 positions per step). On a copy of `/usr/include` and Python's library (about 50,000 files, 1 GB) it is faster than ripgrep and about 20 times faster than GNU grep (45, 61 and 939 ms); see [How fast is it?](#how-fast-is-it).
 
 ```text
 $ seek -g '*.asm' dir_walk_parallel apps
@@ -18,10 +18,19 @@ On a terminal the paths are magenta, the line numbers green and every match bold
 ```text
 seek [options] TEXT [PATH...]
 ```
-`TEXT` is plain text, not a pattern: `seek 'a.b'` finds the three characters `a.b`. With no `PATH` it searches the current folder (paths are printed without `./`, as grep does), or standard input when that is a pipe or a file (`make 2>&1 | seek error`). A `PATH` that is a file is searched as it is; with a single file the path is left out of the lines.
+`TEXT` is plain text: `seek 'a.b'` finds the three characters `a.b`. With `-E` it is a regular expression in grep's `-E` syntax ([[regex.inc]]: `.` `[a-z]` `\d` `\w` `\b` `^` `$` `(a|b)` `*` `+` `?` `{n,m}`):
+
+```text
+$ seek -E '0x[0-9a-f]+|[0-9]{3}' a.asm
+2:add rbx, 0x10
+4:mov qword [x], 255
+```
+
+ With no `PATH` it searches the current folder (paths are printed without `./`, as grep does), or standard input when that is a pipe or a file (`make 2>&1 | seek error`). A `PATH` that is a file is searched as it is; with a single file the path is left out of the lines.
 
 | Option | Meaning |
 |---|---|
+| `-E`, `--regex` | `TEXT` is a regular expression; `-i` and `-w` work with it as with plain text; each line is matched on its own, so `^` and `$` are its start and end |
 | `-i`, `--ignore-case` | ignore the case of ASCII letters (`seek -i error` finds `Error` and `ERROR`) |
 | `-w`, `--word` | whole words only: no letter, digit or `_` just before or after the text (bytes from 128 up, the parts of UTF-8 letters, count as letters too) |
 | `-l`, `--files-with-matches` | only the names of the files that contain the text |
@@ -56,6 +65,8 @@ Exit status, as with grep: 0 when something was found, 1 when nothing was, 2 whe
 
 **Searching.** [[mem_find]] (or [[mem_find_nocase]] for `-i`) finds the next copy of the text: it compares the text's first and last byte at 32 positions at once and looks closer only where both fit. For a match it finds the start of its line with [[mem_rchr]] and the end with [[mem_chr]], and the line number by counting the newlines since the last match with [[mem_count]], so lines without a match are never looked at one by one. Then the search goes on after that line.
 
+**Patterns (`-E`).** The pattern is compiled once, before the walk, and the threads share it (a compiled [[regex.inc]] pattern is read-only). For each file, [[regex_find_line]] finds the next line that matches: it jumps with [[mem_find]] to the text every match must contain (`needle` in `ne(e)?dle`, when there is one) and tests the lines around it with a small automaton built as it goes, so most of the file is still skipped at SIMD speed. Within a matching line, [[regex_search_from]] gives each match for the colors and for `-w`; the match's own length is what gets marked.
+
 **Output.** Each file's output is built in a 64 KiB buffer on the stack and written with one `write` under a lock, so lines of different files never mix. A file with more output than that takes the lock until it is done and writes as it goes. Error messages have their own lock.
 
 ## How fast is it?
@@ -78,7 +89,7 @@ On a Ryzen 5 5600X (6 cores, 12 threads); the tree is 53,960 files, 834 MiB. Med
 - **Many files:** `seek` is faster than ripgrep and 12-28 times faster than GNU grep, which uses one thread. Even on one thread it is faster than ripgrep on one thread (320 against 534 ms), and it uses less CPU time in total. With 240,000 lines of output the two are level.
 - **One big file:** a single file is searched by one thread in all three programs. `seek` and ripgrep both map the file and run at about 10 GB/s; grep reads it in pieces, which costs copying (and here `read` from memory is slow, about 3.5 GB/s). With `-i` `seek` is 20 % ahead of ripgrep.
 - **Memory:** for the 1 GiB file `seek` and ripgrep show about 1 GiB of peak memory: that is the mapped file, pages that already sit in the page cache and are shared, not memory taken from anything else. Over the tree `seek` peaks at 15-60 MiB: the higher figures are searches that find nothing, where the large binary libraries in the tree are mapped and scanned to the end (grep scans them too; ripgrep stops reading a file at its first NUL byte).
-- **What it cannot do:** `seek` searches for plain text only. grep and ripgrep take regular expressions, and ripgrep also skips what `.gitignore` lists; those are a lot of the reasons they are bigger programs. The benchmark runs them with `-F` (plain text) and ripgrep with `--no-ignore --hidden`, so all three do the same work. The machine-readable results are in `bench/results/seek.json`, the full tables (with CPU time and memory) in `bench/results/SEEK.md`.
+- **What it does not do:** ripgrep skips what `.gitignore` lists, and grep and ripgrep have many more options (context lines, Perl patterns, replacements ...). The benchmark was run before `-E` existed, with plain text: grep and ripgrep with `-F` and ripgrep with `--no-ignore --hidden`, so all three do the same work. The machine-readable results are in `bench/results/seek.json`, the full tables (with CPU time and memory) in `bench/results/SEEK.md`.
 
 ## How it is organised
 ```text
@@ -94,10 +105,11 @@ apps/seek/
 - `tests/seek_corpus.py` makes a tree of about 400 text files from a small vocabulary (so `needle`, `Needle`, `NEEDLE`, `_needle` and `eta` inside `beta` occur thousands of times), plus empty files, files without a final newline, a 200 KB line, files of 256 KiB minus one, exactly and plus one (the read/map boundary), a 3 MB file and matches in the very first and last byte.
 - `seek -j 1` must print exactly what GNU grep `-rF` prints, byte for byte and in the same order: 8 texts (a single byte, two words, a long one) times 7 option sets (`-i`, `-w`, `-iw`, `-N`, `-l`, `-c`) = 56 comparisons.
 - With all threads, the sorted output must equal grep's (27 runs), and no file's lines may be split by another file's, also for a file with more than 64 KiB of output.
+- `seek -E` must print exactly what `grep -rE` prints, in the same order: 15 patterns (classes, anchors, alternatives, counts, patterns that match empty text like `^` and `a*`) times 6 option sets = 90 comparisons; all threads with one shared pattern; a bad pattern's message; the colors of every match.
 - Hidden files, `-g` against grep's `--include`, the current folder, links given as `PATH`, a single file, binary files (`-a`, `-l`), standard input, the exit statuses, `-q`, bad options, options after `TEXT` and long names (`tests/checks/opts.sh`), an unreadable file and folder and a missing path, and the colors (through `script`, with and without `NO_COLOR`).
 - The search routines themselves are tested on 100,000 random cases against byte loops, on both the AVX2 and the SSE2 code, with every buffer ending at a page that cannot be read ([[mem_find]]).
 
 ## See also
 - [[dir_walk_parallel]], [[mem_find]], [[thread.inc]], [[Recipe - Use All CPU Cores]]
-- [[opts.inc]]: the options
+- [[opts.inc]]: the options; [[regex.inc]]: `-E`
 - [[Application - ff]] (find files by name) and [[Application - dupes]] (the other program that walks folders on all cores)

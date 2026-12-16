@@ -72,3 +72,23 @@ a=$(script -qfec "$S needle $C/first_last.txt" /dev/null | cat -v)
 b=$(NO_COLOR=1 script -qfec "$S needle $C/first_last.txt" /dev/null | cat -v)
 [[ "$a" == *'^[[32m1^[[0m:^[[1;31mneedle^[[0m in the first and last bytes ^[[1;31mneedle^[[0m'* && "$b" == *'1:needle in the first'* && "$b" != *'^['* ]] \
   && ok "seek colors line numbers and every match on a terminal; NO_COLOR turns it off" || bad "seek colors" "$a | $b"
+
+# --- -E: regular expressions, against grep -E
+n=0; nbad=0; first=""
+for pat in 'ne+dle' '^needle' 'needle$' 'n[a-e]+dle' '(foo|bar)_?b' 'eta|theta' '[A-Z]{3,}' 'a.c' '^$' '(alpha|beta) (gamma|Delta)' 'e[^a-z]' 'needle(s|_)' '\(' '^' 'a*'; do
+  for m in "" -i -w -iw -c -l; do
+    ga=(-r -E); case $m in -l|-c) ga+=("$m") ;; "") ga+=(-n) ;; *) ga+=(-n "$m") ;; esac
+    a=$("$S" -E -j 1 -. $m "$pat" "$C" < /dev/null)
+    g=$($GREP "${ga[@]}" "$pat" "$C")
+    [[ $m == -c ]] && g=$(/usr/bin/grep -v ':0$' <<< "$g")
+    n=$((n+1))
+    if [[ "$a" != "$g" ]]; then nbad=$((nbad+1)); [[ -z $first ]] && first="'$pat' $m: $(diff <(echo "$a") <(echo "$g") | head -4)"; fi
+  done
+done
+(( nbad == 0 )) && ok "seek -E = grep -E byte for byte, same order ($n cases: classes, anchors, alternatives, counts, empty matches; -i -w -c -l)" || bad "seek -E vs grep -E" "$nbad of $n differ; $first"
+a=$("$S" -E -. 'n[a-e]+dle|foo_bar' "$C" | sort); g=$($GREP -rnE 'n[a-e]+dle|foo_bar' "$C" | sort)
+[[ "$a" == "$g" ]] && ok "seek -E on all threads (one compiled pattern shared): the same lines as grep" || bad "seek -E threads" "$(diff <(echo "$a") <(echo "$g") | head -3)"
+out=$("$S" -E 'a(b' "$C" 2>&1); rc=$?
+[[ $rc -eq 2 && "$out" == "seek: bad pattern: missing ) (at byte 1 of a(b)" ]] && ok "seek -E: a bad pattern is explained, exit 2" || bad "seek -E bad pattern" "rc=$rc $out"
+a=$(script -qfec "$S -E 'ne+dle|x1' $C/first_last.txt" /dev/null | cat -v)
+[[ "$a" == *'^[[1;31mneedle^[[0m in the first and last bytes ^[[1;31mneedle^[[0m'* ]] && ok "seek -E colors every match of the pattern" || bad "seek -E colors" "$a"
