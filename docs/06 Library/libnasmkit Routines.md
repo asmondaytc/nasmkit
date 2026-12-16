@@ -182,6 +182,15 @@ aliases:
   - nk_mem_chr
   - nk_mem_rchr
   - nk_mem_count
+  - nk_regex_compile
+  - nk_regex_free
+  - nk_regex_search
+  - nk_regex_search_from
+  - nk_regex_exec
+  - nk_regex_match
+  - nk_regex_groups
+  - nk_regex_find_line
+  - nk_regex_literal
 ---
 # libnasmkit Routines
 
@@ -195,7 +204,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 - **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10, for the searches of [[#lib/memfind.asm]] xmm0–xmm7 (also the upper halves, `ymm`). (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
 - **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
-- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `net` and `time` routines keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec` or `Map` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
+- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `regex`, `net` and `time` routines keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec` or `Map` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
 
 ## Routines at a glance
 | Routine | Source | Macro | Purpose |
@@ -274,6 +283,10 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_sha256`, `nk_sha256_init`, `nk_sha256_update`, `nk_sha256_final`, `nk_sha256_impl` | `lib/hash.asm` | [[sha256]], [[sha256_init]], [[sha256_update]], [[sha256_final]], [[sha256_impl]] | SHA-256 digests (SHA-NI or plain) |
 | `nk_xxh64_fd`, `nk_xxh64_file`, `nk_sha256_fd`, `nk_sha256_file` | `lib/hash.asm` | [[xxh64_fd]], [[xxh64_file]], [[sha256_fd]], [[sha256_file]] | hash a descriptor / a file in 64 KiB pieces |
 | `nk_hex_encode` | `lib/hash.asm` | [[hex_encode]] | bytes to lowercase hex text |
+| `nk_regex_compile`, `nk_regex_free` | `lib/regex.asm` | [[regex_compile]], [[regex_free]] | compile a regular expression; free it |
+| `nk_regex_search`, `nk_regex_search_from`, `nk_regex_exec`, `nk_regex_match` | `lib/regex.asm` | [[regex_search]], [[regex_search_from]], [[regex_exec]], [[regex_match]] | first match (and its groups), whole-string match |
+| `nk_regex_find_line` | `lib/regex.asm` | [[regex_find_line]] | the first matching line (required text + lazy DFA) |
+| `nk_regex_groups`, `nk_regex_literal` | `lib/regex.asm` | [[regex_groups]], [[regex_literal]] | number of groups; the text every match contains |
 | `nk_thread_start`, `nk_thread_join` | `lib/thread.asm` | [[thread_start]], [[thread_join]] | start a thread; wait for it and get its result |
 | `nk_thread_id`, `nk_cpu_count` | `lib/thread.asm` | [[thread_id]], [[cpu_count]] | the calling thread's id; CPUs the process may use |
 | `nk_parallel_for` | `lib/thread.asm` | [[parallel_for]] | `func(i, ctx)` for `i` in 0 .. n-1 on several threads |
@@ -752,6 +765,30 @@ xxHash64 and SHA-256 for [[hash.inc]], system calls only. Reentrant: all state i
 
 ### nk_xxh64_file, nk_sha256_file
 `long nk_xxh64_file(const char *path, size_t limit)` → as `nk_xxh64_fd`; `long nk_sha256_file(const char *path, uint8_t out[32])` → 0 or -errno. `openat(AT_FDCWD, path, O_RDONLY | O_CLOEXEC)`, the `_fd` routine, `close`. A directory opens but its first `read` gives `-EISDIR`. Wrapped by [[xxh64_file]], [[sha256_file]].
+
+## lib/regex.asm
+Regular expressions for [[regex.inc]], no libc: a recursive-descent parser, a compiler to Pike VM instructions, the Pike VM, and a lazy DFA for line searches. A compiled `Regex` is one heap block (header, program, byte sets) that no search writes to, so one handle serves any number of threads at once; every search keeps its work area (two thread lists as sparse sets, a stack for the closure, capture slots) on its own stack when it fits in 32 KiB, else in a heap block freed before returning. `nk_regex_find_line` also puts its DFA (64 KiB of states and a 4 KiB hash table) on the stack: about 90 KiB at most. Uses `xmm`/`ymm` registers through [[#nk_mem_find]]. One global, `nk_regex_use_dfa` (1; the tests set 0 to compare the DFA with the VM). `tests/checks/regex.sh` compares every routine with Python's `re` (2500 random patterns on 10000 texts, all syntax elements, every error message), `regex_find_line` with `grep -cE`, checks linear time on `(a*)*b`-type patterns, eight threads sharing a handle, and the ABI.
+
+### nk_regex_compile
+`Regex *nk_regex_compile(const char *pattern, long flags)` → the handle, or 0 with `rdx` = a message (a string in the library's `.rodata`) and `rcx` = its byte offset in `pattern`. Flags: `REGEX_ICASE` 1, `REGEX_MULTILINE` 2. Steps: parse into a tree of 32-byte nodes (sequences and alternatives as linked lists; groups nest up to 1000 deep; an error unwinds the parser by restoring `rsp`); emit instructions (16 bytes: CHAR, CHARI, CLASS with a 256-bit set, MATCH, SPLIT, JMP, SAVE, ASSERT; counted repeats written out, at most 65536 instructions); find the longest plain run every match contains (the required text, up to 255 bytes), the set of first bytes and whether the empty string matches (by following the program from instruction 0), whether the pattern starts with `^`/`\A`, and the byte classes for the DFA (programs up to 512 instructions: the 256 bytes split by every byte test, the word bytes and `\n`). Wrapped by [[regex_compile]].
+
+### nk_regex_free
+`void nk_regex_free(Regex *re)`: [[#nk_mem_free]] (0 is ignored). Wrapped by [[regex_free]].
+
+### nk_regex_search, nk_regex_search_from
+`long nk_regex_search(Regex *re, const void *buf, size_t len)` = `nk_regex_search_from(re, buf, len, 0)` → `rax` = 1, `rdx` = start, `rcx` = end; or 0; or `-ENOMEM`. Looks for the required text with [[#nk_mem_find]] / [[#nk_mem_find_nocase]] first (none: 0; the pattern is only that text: its place is the answer), then runs the Pike VM with two capture slots. Leftmost-first: a MATCH cuts the lower-priority threads, and no new threads start after a match. While no thread runs, the start jumps to the next possible first byte ([[#nk_mem_chr]] when there is only one). Wrapped by [[regex_search]], [[regex_search_from]].
+
+### nk_regex_exec
+`long nk_regex_exec(Regex *re, const void *buf, size_t len, size_t from, long *caps)` → as `nk_regex_search_from`, and on a match `2 * (groups + 1)` qwords at `caps` (start/end pairs, -1 for groups not taking part). The VM keeps that many slots per thread. Wrapped by [[regex_exec]].
+
+### nk_regex_match
+`long nk_regex_match(Regex *re, const char *s)` → 1 if all of the NUL-terminated `s` matches (threads start only at 0, a MATCH counts only at the end; no capture slots). Wrapped by [[regex_match]].
+
+### nk_regex_find_line
+`long nk_regex_find_line(Regex *re, const void *buf, size_t len)` → `rax` = 1, `rdx` = start and `rcx` = end (at the `\n` or `len`) of the first line that matches on its own; or 0. Candidate lines come from the required text ([[#nk_mem_find]], then [[#nk_mem_rchr]] / [[#nk_mem_chr]] for the line's ends) or one after the other. A line is tested by a lazy DFA: a state is the set of VM threads waiting for the next byte (a bit set) plus what the byte before was (line start, word byte, other); its row has one entry per byte class (0 = not computed yet, 1 = a match ends here, else the next state's offset). Rows are filled the first time they are needed by running the VM's closure on the set, so a line costs one table step per byte once the states exist. When the 64 KiB area is full the DFA is emptied and the VM tests that line; after four times the VM does the rest of the call. Programs over 512 instructions use the VM. Wrapped by [[regex_find_line]].
+
+### nk_regex_groups, nk_regex_literal
+`long nk_regex_groups(Regex *re)` → number of capturing groups. `const char *nk_regex_literal(Regex *re)` → the required text (0 if none), `rdx` = its length, `rcx` = 1 if the pattern is exactly that text. Wrapped by [[regex_groups]], [[regex_literal]].
 
 ## lib/net.asm
 TCP networking for [[net.inc]], system calls only. Addresses are IPv4 dwords in network byte order; ports are plain numbers. Every socket made here is close-on-exec.
