@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **syscalls.inc**: `struc Stat`, the whole `struct stat` with each field's real size (`[rbx + Stat.st_size]`, `Stat_size`), so nklint checks stat accesses too; `S_IFMT`, `S_IFREG` … `S_IFBLK`; `stat_type ST` gives the `DT_*` type. `STAT_SIZE`, `st_mode`, `st_size` still work.
+- **proc.inc**: `local st:Stat_size`, `items:Item_size * 4`: struc sizes work as local sizes, also for a struc defined further down (the same code for numeric sizes: every kit source assembles to identical bytes).
+- **io.inc**: `errno_str ERR`, the text of an error (`-errno` or `errno`) for messages of your own; `is_tty FD`.
+- **fmt.inc, buf.inc**: `fmt_size BUF, BYTES` and `buf_size B, BYTES`: sizes for people (`1023 B`, `4.5 KiB`, `1.0 MiB` … `16.0 EiB`).
+- **Docs**: map.inc is not thread-safe (a lock, or a map per thread merged after); thread.inc works in `main` programs as long as its threads run only kit code (tested).
+- **dupes**: uses `Stat` and `fmt_size`; a size just under a unit (1023.95 KiB and up) shows as `1.0 MiB`, not `1024.0 KiB`.
 - **ncurses.inc: text cut to columns**: `curses_addn TEXT, COLS` draws text cut to a number of columns with wide characters done right (CJK and emoji 2 columns, combining accents 0, a wide character that does not fit never half-drawn, control characters and broken UTF-8 as `?`); `curses_addn_dots` ends a cut text in `…`, `curses_addn_tail` keeps its end (paths), `curses_addspan PTR, LEN, SKIP, COLS` scrolls sideways and draws a line in pieces of different colors. `curses_pad N` and `curses_fill` (spaces to the right edge in the current colors; nothing after text that already reached the edge), `curses_print FMT, args` (mvprint at the cursor).
 - **view** draws with the new helpers (its own cutting code is gone); a long file name in the status line ends in `…`.
 - **nklint: a result that is not there**: rax read after `invoke`/`call`/`ccall` of a proc of the program that leaves nothing in rax on every path, and rax read as the buffer after `sprint rax, ...` (it is the length). Both bugs met while writing nkdu were of this kind. Macro bodies no longer run into each other, and data labels inside a proc are not code; the library itself is now checked too (12 deliberate 4-byte reads in lib/regex.asm marked `dword`).
