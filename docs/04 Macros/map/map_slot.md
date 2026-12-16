@@ -68,7 +68,7 @@ yes 3, no 2, maybe 1
 
 ## Notes
 - Counting is one instruction on the result: `inc qword [rax]`; summing: `add [rax], rcx`.
-- The address is valid until the next [[map_set]], [[map_slot]] (or their `n` forms) on this map: any of them may grow the table and move every entry, even when the key already exists. Use it at once.
+- The address stays valid until a **new** key is added to this map ([[map_set]], [[map_slot]] or their `n` forms with a key that was not there): only then can the table grow and move every entry. Setting or reading existing keys never moves anything.
 - With tokens (pointer + length) use [[map_slotn]]: it is what word counting usually needs.
 
 ## Under the hood

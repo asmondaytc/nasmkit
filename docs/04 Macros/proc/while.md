@@ -49,6 +49,15 @@ _start:
 
 ## Notes
 - **The loop variable must survive the body.** Here it is `rbx`, which the print macros keep. A counter in `rcx` or `rax` would be overwritten by `print_udec` (see [[Clobbered Registers]]). Inside a [[proc]], a [[local]] is another safe place: `.while qword [i] < 10`.
+- **A loop without a condition at the top:** `.while 1` emits no test, only the jump back at `.endw`; leave it with [[break|.break]] `COND` (or [[return]]). `apps/todo` reads its file this way:
+  ```nasm
+      .while 1
+          lea rax, [cursor]
+          next_line rax
+          .break rax == 0             ; no more lines
+          ...
+      .endw
+  ```
 - A flag-name condition tests the flags as they are at the top of the loop, which is after the previous pass's last instruction.
 - Loops nest; [[break|.break]] and [[continue|.continue]] act on the innermost one.
 - `.while` without `.endw` inside a proc: `fatal: unclosed .while before endproc`.

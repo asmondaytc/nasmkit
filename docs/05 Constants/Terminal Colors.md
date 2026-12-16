@@ -28,6 +28,23 @@ Use them with [[term_fg]], [[term_bg]], [[term_fg_bright]] and [[term_bg_bright]
 |---|---|---|
 | `ESC` | 27 | the escape character (0x1B) that starts every sequence |
 
+## Key codes
+Returned by [[read_keycode]] for keys that the terminal sends as escape sequences. All are above 255, so they never collide with a byte.
+
+| Name | Value | Key |
+|---|---|---|
+| `TK_UP` | 0x101 | Up arrow |
+| `TK_DOWN` | 0x102 | Down arrow |
+| `TK_RIGHT` | 0x103 | Right arrow |
+| `TK_LEFT` | 0x104 | Left arrow |
+| `TK_HOME` | 0x105 | Home |
+| `TK_END` | 0x106 | End |
+| `TK_INSERT` | 0x107 | Insert |
+| `TK_DELETE` | 0x108 | Delete |
+| `TK_PGUP` | 0x109 | Page Up |
+| `TK_PGDN` | 0x10A | Page Down |
+| `TK_ESC` | 27 | Esc pressed on its own |
+
 Use it to send any sequence that has no macro: `print_lit ESC, "[3m"` (italic).
 
 ## SGR codes

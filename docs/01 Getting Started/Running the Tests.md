@@ -22,7 +22,7 @@ The output is one line per check, grouped, then a summary. The exit status is 0 
 == documentation
   PASS  docs: every macro has a note, links resolve
 
-39 passed, 0 failed, 0 skipped
+70 passed, 0 failed, 0 skipped
 ```
 
 A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
@@ -43,6 +43,10 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **formatting and strings** | print/sprint conversions, widths, flags | `tests/print_test` output equals `tests/print_test.expected`: every [[print]] conversion, width/flag/precision, `%S`, the `(missing arg)` marker, [[sprint]] with and without truncation, arguments in the registers the macro itself uses |
 | | print matches C formatting on N random cases | `tests/fmt_compare.py` generates about 2000 random integer and double cases with a fresh seed, `nkbuild` assembles them, and the output must equal Python's `%` formatting (C's rules) byte for byte; N is the number of cases |
 | | str.inc functions | `tests/str_test` output equals `tests/str_test.expected`: every [[str.inc]] macro, including cut copies, overlapping [[mem_copy]], [[next_token]] with empty fields and [[parse_hex]] with a prefix |
+| **debug, random, time** | dump_regs preserves registers/flags; assert | `tests/debug_test`: [[dump_regs]] between a `cmp` and a `jb` must leave every register and the flags unchanged; two [[assert]]s pass, the third must print `assertion failed: rbx > 7` and exit with 134 |
+| | rand matches xoshiro256** reference | with [[rand_seed]] `12345`, the first two [[rand]] values must be `be6a36374160d49b` and `214aaa0637a688c6` (computed by a Python reference) |
+| | rand_range is uniform (600000 dice) | 600 000 [[rand_range]] `6` rolls: every face within 2000 of 100 000 |
+| | time_format/time_split match Python on 208 dates | 200 random times from 1970 to 9999 plus fixed edge cases (leap days, 2100) formatted with [[time_format]] and split with [[time_split]], compared with Python's `datetime` |
 | **heap and collections** | heap/vec/map basics | `tests/collections_test` output equals `tests/collections_test.expected`: block sizes and alignment, reuse of a freed block, big `mremap` growth keeping the data, small → big [[mem_realloc]], [[mem_alloc_zero]], 100000 [[vec_push]]es, [[vec_remove]]/[[vec_pop]], 20000 map updates over 1000 keys, delete, re-set, walk ([[map_next]]) |
 | | map matches a Python dict after 200000 random operations | `tests/map_stress_test` runs a xorshift64-driven sequence of [[map_setn]]/[[map_deln]] over 3000 keys; `run.sh` replays the same sequence on a Python `dict` and compares the final contents |
 | | mem_free stops on double_free | `tests/runtime_fail/double_free.asm` must die with exit status 134 and the `nasmkit: mem_free` message |
@@ -62,7 +66,7 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | project: up to date | a second build of the directory says `up to date` |
 | | project: one changed source reassembles one file | after touching `src/greet.asm`, exactly one `nasm` runs |
 | | project: changed header reassembles its users | after touching `include/greet.inc`, both sources are reassembled |
-| | --single builds one file | `nkbuild --single src/greet.asm` must not produce a program (the file alone cannot be built) |
+| | --single assembles one file, with the project's include dirs | `nkbuild --single -f src/greet.asm` must run `nasm` exactly once, pass the project's `include/` directory with `-I`, and report no error |
 | **regressions** | cstr keeps local label scope | `tests/cstr_scope_test` has a [[cstr]] inside a loop, between `.loop:` and `jnz .loop`; it must assemble and print `tick` three times |
 | | ccallf rejects bare label | `tests/should_fail/ccallf_bare_label.asm` must **fail** to build, with the message `must be a literal with a decimal point` ([[ccallf]]) |
 | | macros reject narrow arguments | `tests/should_fail/narrow_argument.asm` (`print_udec ax`) must **fail** to build with `is not 64 bits` ([[How Macro Arguments Are Passed#What you may pass]]) |
@@ -81,6 +85,10 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **graphics** | sdl2 runs (dummy video) | `examples/sdl_demo` with `SDL_VIDEODRIVER=dummy` must still be running after 1 s (no window appears) |
 | | gtk callback | `examples/gtk_hello` under gdb: stops at `gtk_main`, calls the `on_click` callback by hand, checks the label text `Clicked 1 time(s)` |
 | | paint: events + cairo render | `examples/paint` under gdb: fakes a button press and a motion event, checks that 2 points were recorded, renders `on_draw` into a 100×60 PNG |
+| **applications** | apps/todo builds, apps/notes builds | `nkbuild apps/todo` and `nkbuild apps/notes` |
+| | todo -a / -l | three items added from the command line, then listed |
+| | todo full-screen: move, toggle, add, reorder, delete | a scripted key session in a pseudo-terminal (Down, Space, `a` + text, `KK`, Home, `d`, `q`); the saved file must contain exactly the expected three lines (see [[Application - todo]]) |
+| | notes: load, edit (title *), save | `apps/notes` under gdb: loads a file, inserts text, checks the window title shows `*`, calls `doc_save`, checks the new title and the saved file (needs a display; see [[Application - notes]]) |
 | **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
 
 The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.

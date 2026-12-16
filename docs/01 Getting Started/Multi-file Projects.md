@@ -140,12 +140,23 @@ clean:
 
 ## Building one file on its own: --single
 
-`nkbuild --single FILE` ignores the project and builds `FILE` as a stand-alone program, with only nasmkit's include directory and the file's own directory on the include path: the project's `include =` directories are **not** used. That suits a test program kept inside the project that does not use the project headers; for a project source it usually fails:
+`nkbuild --single FILE` builds `FILE` as a stand-alone program instead of building the whole project, but still with the project's `include =` directories on the include path, so the file can use the project's headers. That suits a test program kept inside the project, or a quick check that one source assembles:
 
 ```text
 $ nkbuild --single src/greet.asm
-/home/you/asm/myapp/src/greet.asm:5: error: unable to open include file `greet.inc': No such file or directory
++ nasm -f elf64 -g -F dwarf -I /home/you/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/src/build/greet.d -MT /home/you/asm/myapp/src/build/greet.o -o /home/you/asm/myapp/src/build/greet.o /home/you/asm/myapp/src/greet.asm
++ ld -o /home/you/asm/myapp/src/build/greet /home/you/asm/myapp/src/build/greet.o /home/you/nasmkit/build/libnasmkit.a
+/usr/bin/x86_64-linux-gnu-ld.bfd: warning: cannot find entry symbol _start; defaulting to 0000000000401000
+built: /home/you/asm/myapp/src/build/greet
 ```
+
+The output goes to `build/` next to the file, as for any single file. `greet.asm` has no `_start`, so `ld` warns and the result is not a usable program: it shows that the file assembles on its own.
+
+## Complete applications
+
+Two full programs in the nasmkit repository are built exactly this way and are worth reading as models:
+- [[Application - todo]]: a full-screen terminal program in three files (`apps/todo`)
+- [[Application - notes]]: a GTK editor in two files (`apps/notes`)
 
 ## See also
 - [[Building with nkbuild]], [[Starting a Program with nknew]], [[Lite XL Workflow]]

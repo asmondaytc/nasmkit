@@ -74,10 +74,10 @@ b: seen 3 time(s)
 ## Notes
 - The standard word-count loop: `next_token` → `map_slotn counts, rax, rdx` → `inc qword [rax]` (see [[Recipe - Count Words with a Map]]).
 - `rdx` = 1 tells "first time seen" without a separate lookup: useful for removing duplicates.
-- The address is valid until the next `map_set`/`map_slot` call (or `n` form) on this map: the table can grow even when the key already exists, because the load check comes before the lookup.
+- The address stays valid until a **new** key is added to this map: only then can the table grow and move its entries. Existing keys never trigger growth.
 
 ## Under the hood
-[[nk_map_slotn]]: if `(used + 1) * 4 > cap * 3` the table doubles (rehashing every key and dropping deleted markers); then hash, probe, and either return the value's address or copy the key into the first free or deleted slot found.
+[[nk_map_slotn]]: hash the key and look it up; if it is there, return its value's address. Only for a new key: if `(used + 1) * 4 > cap * 3` the table doubles (rehashing every key and dropping deleted markers), then the key is copied into the first free or deleted slot.
 
 ## See also
 - [[map_slot]], [[map_getn]], [[map.inc]]

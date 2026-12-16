@@ -70,6 +70,28 @@ aliases:
   - nk_map_set
   - nk_map_get
   - nk_map_del
+  - nk_read_keycode
+  - nk_term_read_line
+  - nk_term_size
+  - nk_args_init_start
+  - nk_args_init_main
+  - nk_arg
+  - nk_getenv
+  - nk_argc
+  - nk_argv
+  - nk_envp
+  - nk_dump_regs
+  - nk_assert_fail
+  - nk_rand_seed
+  - nk_rand_seed_os
+  - nk_rand
+  - nk_rand_range
+  - nk_rand_double
+  - nk_time_now
+  - nk_time_mono
+  - nk_sleep_ms
+  - nk_time_format
+  - nk_time_split
 ---
 # libnasmkit Routines
 
@@ -105,6 +127,9 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_term_restore` | `lib/term.asm` | [[term_restore]] | undo raw mode |
 | `nk_read_key` | `lib/term.asm` | [[read_key]] | read one byte from stdin |
 | `nk_term_cleanup` | `lib/term.asm` | [[term_cleanup]] | restore mode, colors, cursor, screen |
+| `nk_read_keycode` | `lib/term.asm` | [[read_keycode]] | one key, escape sequences decoded to `TK_*` |
+| `nk_term_read_line` | `lib/term.asm` | [[term_read_line]] | line input in raw mode |
+| `nk_term_size` | `lib/term.asm` | [[term_size]] | terminal rows and columns |
 | `nk_term_cursor_hidden`, `nk_term_alt` | `lib/term.asm` | set by [[term_hide_cursor]], [[term_show_cursor]], [[term_alt_screen]], [[term_main_screen]] (data) | what `nk_term_cleanup` must undo |
 | `nk_read_file` | `lib/file.asm` | [[read_file]] | read a whole file into memory |
 | `nk_free_file` | `lib/file.asm` | [[free_file]] | release it |
@@ -132,6 +157,14 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_vec_init` … `nk_vec_free` | `lib/vec.asm` | [[vec_init]], [[vec_push]], [[vec_add]], [[vec_at]], [[vec_pop]], [[vec_remove]], [[vec_clear]], [[vec_free]] | growable arrays |
 | `nk_oom` | `lib/vec.asm` | none (internal) | "out of memory" exit shared by vec and map |
 | `nk_map_init` … `nk_map_free` | `lib/map.asm` | [[map_init]], [[map_set]], [[map_get]], [[map_slot]], [[map_del]], the `n` forms, [[map_next]], [[map_free]] | hash maps |
+| `nk_args_init_start`, `nk_args_init_main` | `lib/args.asm` | [[args_init]], [[args_init_main]] | record argc, argv, envp |
+| `nk_arg`, `nk_getenv` | `lib/args.asm` | [[arg]], [[env_get]] | an argument / an environment variable |
+| `nk_argc`, `nk_argv`, `nk_envp` | `lib/args.asm` | none (data) | the recorded values |
+| `nk_dump_regs`, `nk_assert_fail` | `lib/debug.asm` | [[dump_regs]], [[assert]] | register dump, assertion failure |
+| `nk_rand_seed`, `nk_rand_seed_os` | `lib/random.asm` | [[rand_seed]] | seed with a number / from the OS |
+| `nk_rand`, `nk_rand_range`, `nk_rand_double` | `lib/random.asm` | [[rand]], [[rand_range]], [[rand_double]] | random numbers |
+| `nk_time_now`, `nk_time_mono`, `nk_sleep_ms` | `lib/time.asm` | [[time_now]], [[time_mono]], [[sleep_ms]] | clocks, sleeping |
+| `nk_time_format`, `nk_time_split` | `lib/time.asm` | [[time_format]], [[time_split]] | dates (UTC) |
 
 ## lib/io.asm
 
@@ -201,6 +234,15 @@ One byte each in `.data`, 0 or 1. The macros [[term_hide_cursor]] / [[term_show_
 
 ### nk_read_key
 `long nk_read_key(void)`. Reads one byte from stdin: `rax` = 0–255, or -1 at end of input or on any error (including a signal interrupting the read).
+
+### nk_read_keycode
+`long nk_read_keycode(void)`. One key from stdin: `rax` = the byte (0–255), a `TK_*` code (0x101–0x10A) for arrow and editing keys sent as escape sequences, 27 for Esc alone (no further byte within 30 ms, checked with `poll`), -1 at end of input. Unknown sequences are skipped. See [[read_keycode]].
+
+### nk_term_read_line
+`long nk_term_read_line(char *buf, long size)`. Line input for raw mode: echoes printable bytes, Backspace (127 or 8) erases, Enter (10 or 13) finishes with `rax` = length, Esc or end of input gives -1. At most `size - 1` bytes; the text is always NUL-terminated. See [[term_read_line]].
+
+### nk_term_size
+`long nk_term_size(void)`. `ioctl(1, TIOCGWINSZ)`: `rax` = rows, `rdx` = columns; 24 and 80 if stdout is not a terminal. See [[term_size]].
 
 ## lib/file.asm
 
@@ -377,6 +419,63 @@ Hash maps for [[map.inc]]; design (FNV-1a, linear probing, tombstones, growth at
 
 ### nk_map_slot, nk_map_set, nk_map_get, nk_map_del
 The same with a NUL-terminated key: `(Map *m, const char *key [, long value])`. They measure the key with [[nk_strlen]] and jump to the `n` routine. Wrapped by [[map_slot]], [[map_set]], [[map_get]], [[map_del]].
+
+## lib/args.asm
+### nk_args_init_start
+`void nk_args_init_start(long *sp)`. `sp` is `rsp` as it was at `_start`: `nk_argc = sp[0]`, `nk_argv = sp + 1`, `nk_envp = sp + 2 + argc`. Wrapped by [[args_init]].
+
+### nk_args_init_main
+`void nk_args_init_main(int argc, char **argv, char **envp)`. Stores the three values from `main`'s arguments (`argc` sign-extended). Wrapped by [[args_init_main]].
+
+### nk_arg
+`char *nk_arg(long i)`. `argv[i]` if `i` is below `nk_argc` (unsigned compare), else 0. Wrapped by [[arg]].
+
+### nk_getenv
+`char *nk_getenv(const char *name)`. Walks `nk_envp` for an entry `name=…` and returns a pointer to the text after `=`, or 0. Wrapped by [[env_get]].
+
+### nk_argc, nk_argv, nk_envp
+Three qwords in `.bss`, 0 until one of the init routines runs.
+
+## lib/debug.asm
+### nk_dump_regs
+Not a C function: called by the [[dump_regs]] macro with the file name, line, all 16 registers and the flags already pushed in a fixed order (flags at `[rsp + 8]` on entry). It formats them to stderr with `nk_vfprint` and returns; the macro pops everything back.
+
+### nk_assert_fail
+`void nk_assert_fail(const char *file, long line, const char *text)`. Prints `file:line: assertion failed: text` to stderr, then `kill(getpid(), SIGABRT)` (exit 134 if `SIGABRT` is ignored). Never returns. Called by [[assert]].
+
+## lib/random.asm
+One generator (xoshiro256\*\*, 256-bit state) per program; not thread-safe, not for cryptography.
+
+### nk_rand_seed
+`void nk_rand_seed(unsigned long seed)`. Fills the state with four SplitMix64 outputs from `seed`. Wrapped by [[rand_seed]] with an argument.
+
+### nk_rand_seed_os
+`void nk_rand_seed_os(void)`. Fills the state with 32 bytes from `getrandom` (falls back to `rdtsc` through `nk_rand_seed` if that fails). Wrapped by [[rand_seed]] without an argument; also called by `nk_rand` if nothing was seeded.
+
+### nk_rand
+`unsigned long nk_rand(void)`. The next 64-bit value. Wrapped by [[rand]].
+
+### nk_rand_range
+`unsigned long nk_rand_range(unsigned long n)`. Uniform in `[0, n)` by Lemire's multiply-and-reject method; `n = 0` gives 0. Wrapped by [[rand_range]].
+
+### nk_rand_double
+`double nk_rand_double(void)`. `(nk_rand() >> 11) * 2^-53` in `xmm0`, and its bits in `rax`. Clobbers `xmm1`. Wrapped by [[rand_double]].
+
+## lib/time.asm
+### nk_time_now
+`rax` = `CLOCK_REALTIME` seconds, `rdx` = nanoseconds. Wrapped by [[time_now]].
+
+### nk_time_mono
+`long nk_time_mono(void)`. `CLOCK_MONOTONIC` in nanoseconds. Wrapped by [[time_mono]].
+
+### nk_sleep_ms
+`long nk_sleep_ms(unsigned long ms)`. `nanosleep`, resumed with the remaining time after `EINTR`; `rax` = 0. Wrapped by [[sleep_ms]].
+
+### nk_time_format
+`long nk_time_format(char *buf, long size, unsigned long seconds)`. `YYYY-MM-DD HH:MM:SS` (UTC) through `nk_vsprint`; `rax` = full length. Wrapped by [[time_format]].
+
+### nk_time_split
+`void nk_time_split(unsigned long seconds, Tm *tm)`. Fills the eight qword fields of a `Tm` (see [[time.inc]]). Wrapped by [[time_split]].
 
 ## Calling the routines from assembly
 The macros are thin wrappers: [[print_udec]] is `__nk_load_c STDOUT, VALUE` then `call nk_fput_udec`. You can make the same calls yourself, which is useful when the arguments are already in the right registers.

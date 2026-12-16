@@ -59,12 +59,17 @@ These call routines in `libnasmkit.a`: they clobber **rax, rcx, rdx, rsi, rdi, r
 | [[term_restore]] | restore the mode saved by `term_raw` |
 | [[term_cleanup]] | restore everything: mode, colors, cursor, alternate screen |
 | [[read_key]] | `rax` = next byte from stdin, or -1 at end of input or on error |
+| [[read_keycode]] | `rax` = next key: a byte, a `TK_*` code for arrows/Home/End/PgUp/PgDn/Insert/Delete, 27 for Esc alone, -1 at end |
+| [[term_read_line]] `BUF, SIZE` | line input in raw mode (echo, Backspace, Enter; Esc cancels): `rax` = length or -1 |
+| [[term_size]] | `rax` = rows, `rdx` = columns (24 × 80 if stdout is not a terminal) |
 
 ## Constants
 `BLACK RED GREEN YELLOW BLUE MAGENTA CYAN WHITE` (0–7), `DEFAULT` (9) and `ESC` (27). See [[Terminal Colors]], which also lists the SGR codes for [[term_sgr]].
 
+Key codes from [[read_keycode]]: `TK_UP`, `TK_DOWN`, `TK_RIGHT`, `TK_LEFT`, `TK_HOME`, `TK_END`, `TK_INSERT`, `TK_DELETE`, `TK_PGUP`, `TK_PGDN` (0x101–0x10A) and `TK_ESC` (27). See [[Terminal Colors#Key codes]].
+
 ## Externs
-From `lib/term.asm`: [[nk_term_goto]], [[nk_term_sgr]], [[nk_term_raw]], [[nk_term_restore]], [[nk_term_cleanup]], [[nk_read_key]], and the flag bytes [[nk_term_cursor_hidden]] and [[nk_term_alt]]. See [[libnasmkit Routines]].
+From `lib/term.asm`: [[nk_term_goto]], [[nk_term_sgr]], [[nk_term_raw]], [[nk_term_restore]], [[nk_term_cleanup]], [[nk_read_key]], [[nk_read_keycode]], [[nk_term_read_line]], [[nk_term_size]], and the flag bytes [[nk_term_cursor_hidden]] and [[nk_term_alt]]. See [[libnasmkit Routines]].
 
 ## Minimal program
 ```nasm

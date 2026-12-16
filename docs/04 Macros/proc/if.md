@@ -21,6 +21,7 @@ Run a block of code only when a condition holds. It is the start of an `.if` / [
 | `LEFT OP RIGHT` | `.if rax < rbx` | the comparison holds (see the operator table) |
 | a flag name | `.if carry`, `.if !zero` | the flag is set (or clear, with `!`) |
 | a single operand | `.if rax`, `.if byte [rsi]` | the operand is not zero |
+| a constant | `.if 0`, `.while 1` | the number is not zero; decided while assembling: no compare is emitted |
 | several comparisons joined by `&&` | `.if rax > 0 && rbx > 0` | all of them hold |
 | several comparisons joined by `\|\|` | `.if rax == 0 \|\| rbx == 0` | at least one holds |
 
@@ -104,6 +105,7 @@ unsigned: 0xffffffffffffffff > 1
   ```
 - An `.if` that is never closed with [[endif|.endif]] inside a [[proc]] is caught at `endproc` (`unclosed .if before endproc`). Outside a proc, the build fails with ``symbol `..@4.next0' not defined`` (the number varies), which means a missing `.endif`.
 - Comparisons of doubles (`ucomisd`) are not supported by the operators: compare with `ucomisd` yourself, then use the flag names. Note that after `ucomisd`, `carry` is the "below" condition, and a NaN sets `zero`, `carry` and `parity` (see [[Floating-Point Comparisons]]).
+- **Constant conditions** cost nothing at run time: `.if 0` assembles to one `jmp` over the block (a quick way to switch code off), `.if 1` to nothing at all. The useful one is [[while|.while]] `1`, a loop that only ends through [[break|.break]] (or [[return]]).
 - Labels made by `.if` start with `..@`, so they never interfere with your `.local` labels.
 
 ## Under the hood

@@ -77,6 +77,26 @@ GTK prints warnings (`Gtk-CRITICAL ... assertion 'GTK_IS_WIDGET (widget)' failed
 | `gtk_window_set_resizable` | `void gtk_window_set_resizable(GtkWindow *w, gboolean on)` | allow resizing |
 | `gtk_message_dialog_new` | `GtkWidget *gtk_message_dialog_new(GtkWindow *parent, int flags, int type, int buttons, const char *fmt, ...)` | message box; type 0 info, 1 warning, 2 question, 3 error; buttons 1 = OK |
 | `gtk_dialog_run` | `int gtk_dialog_run(GtkDialog *d)` | show a dialog modally; `eax` = response; destroy it afterwards |
+| `gtk_message_dialog_format_secondary_text` | `void …(GtkMessageDialog *d, const char *fmt, ...)` | a second, smaller line of text |
+| `gtk_file_chooser_native_new` | `GtkFileChooserNative *…(const char *title, GtkWindow *parent, int action, const char *accept_label, const char *cancel_label)` | the desktop's Open / Save dialog; `GTK_FILE_CHOOSER_ACTION_OPEN` or `_SAVE` |
+| `gtk_native_dialog_run` | `int gtk_native_dialog_run(GtkNativeDialog *d)` | run it; `eax` = `GTK_RESPONSE_ACCEPT` if a file was chosen |
+| `gtk_file_chooser_get_filename` | `char *…(GtkFileChooser *c)` | the chosen file name; free it with `g_free` |
+| `gtk_file_chooser_set_do_overwrite_confirmation` | `void …(GtkFileChooser *c, gboolean on)` | Save dialog asks before replacing a file |
+| `g_object_unref` | `void g_object_unref(gpointer obj)` | release an object you created (the native file dialog) |
+
+### Text editing
+| Function | C prototype | What it does |
+|---|---|---|
+| `gtk_text_buffer_get_bounds` | `void …(GtkTextBuffer *b, GtkTextIter *start, GtkTextIter *end)` | fill two iterators (reserve `GTK_TEXT_ITER_SIZE` bytes each) with the start and end |
+| `gtk_text_buffer_get_text` | `char *…(GtkTextBuffer *b, GtkTextIter *s, GtkTextIter *e, gboolean hidden)` | the text between them, UTF-8, NUL-terminated; `g_free` it |
+| `gtk_text_buffer_get_modified` / `set_modified` | `gboolean …(GtkTextBuffer *b)` / `void …(b, gboolean)` | the "unsaved changes" flag; its change emits `modified-changed` |
+| `gtk_text_buffer_get_char_count` | `int …(GtkTextBuffer *b)` | characters in the buffer |
+| `gtk_text_view_set_monospace` | `void …(GtkTextView *v, gboolean on)` | fixed-width font |
+| `gtk_text_view_set_wrap_mode` | `void …(GtkTextView *v, int mode)` | `GTK_WRAP_NONE` / `GTK_WRAP_WORD` |
+| `gtk_text_view_set_left_margin` / `right_margin` | `void …(GtkTextView *v, int pixels)` | space beside the text |
+| `gtk_widget_set_vexpand` / `set_hexpand` | `void …(GtkWidget *w, gboolean on)` | let the widget take extra space |
+
+`apps/notes` is a complete editor built from these; see [[Application - notes]].
 
 ### Containers and layout
 | Function | C prototype | What it does |

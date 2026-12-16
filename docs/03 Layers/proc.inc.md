@@ -9,7 +9,7 @@ Functions with named arguments and local variables, and structured control flow:
 %include "proc.inc"
 ```
 
-It includes [[ccall.inc]] (and so [[syscalls.inc]]). It needs no library and works in `_start` programs and in `main` programs alike.
+It includes [[ccall.inc]] (and so [[syscalls.inc]]) and [[io.inc]], so [[jerr]], [[or_die]], [[fail]], [[quit]] and [[strlen]] are available with `proc.inc` alone. It needs no library and works in `_start` programs and in `main` programs alike.
 
 ## Macros
 

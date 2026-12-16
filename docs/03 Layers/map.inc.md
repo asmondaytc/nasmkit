@@ -33,12 +33,12 @@ and [[map_init]], [[map_next]] (walk all entries), [[map_free]].
 - **Hashing:** FNV-1a (64-bit) over the key's bytes.
 - **Table:** open addressing in one array of 32-byte slots (`key`, `length`, `hash`, `value`); the slot count is a power of two (16 at first). A key's search starts at `hash & (cap - 1)` and moves to the next slot until it finds the key or an empty slot (linear probing). Comparing the stored hash and length first means the bytes are compared only for real candidates.
 - **Deleting** leaves a marker (a *tombstone*) in the slot, so keys that were placed after it are still found; new keys can reuse marked slots.
-- **Growing:** when keys plus markers would fill more than 3/4 of the table, it doubles and every key is placed again; markers disappear. The check happens on every [[map_set]] / [[map_slot]] call, before the lookup, so even storing to an existing key can trigger it.
+- **Growing:** when keys plus markers would fill more than 3/4 of the table, it doubles and every key is placed again; markers disappear. The check happens only when a **new** key is added: setting, reading or getting the slot of an existing key never moves anything.
 - **Keys are copied** (with a NUL appended) into heap blocks the map owns: the caller's buffer can be reused right away, and keys returned by [[map_next]] print with `%s`. Values are plain qwords and are never freed by the map.
 
 ## Rules
 
-- A value address from [[map_slot]] is valid until the next `map_set`/`map_slot` on that map.
+- A value address from [[map_slot]] stays valid until a **new** key is added to that map (which may grow the table and move every entry). Setting or reading existing keys, and deleting, never move entries.
 - [[map_next]] walks in **arbitrary order**; sort the entries yourself if order matters (see [[Recipe - Count Words with a Map]]).
 - Do not call `map_set`/`map_slot` during a walk; reading and deleting are fine.
 - Running out of memory stops the program with a message (exit status 1).

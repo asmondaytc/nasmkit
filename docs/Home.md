@@ -25,6 +25,24 @@ You write plain assembly. The macros remove boilerplate; they never hide what th
 7. [[Recipe - Structured Programs with proc]]: functions with named arguments, `.if` and `.while`, once the basics feel familiar
 8. [[Multi-file Projects]]: when a program outgrows one file
 
+> [!warning] The #1 pitfall: registers that do not survive a macro
+> Every macro that calls the library or the kernel ([[print]], [[print_lit]], [[read_file]], [[invoke]] …) may change `rax`, `rcx`, `rdx`, `rsi`, `rdi` and `r8`–`r11`. Keep anything you still need in `rbx`, `rbp`, `r12`–`r15`, a [[local]] or memory:
+> ```nasm
+>     mov rcx, 3                  ; WRONG place for a value you still need
+>     print "first\n"
+>     print "rcx is now %d\n", rcx
+>     mov rbx, 3                  ; RIGHT: rbx (and rbp, r12-r15) survive
+>     print "first\n"
+>     print "rbx is still %d\n", rbx
+> ```
+> ```text
+> first
+> rcx is now 4198795
+> first
+> rbx is still 3
+> ```
+> Even `rax` straight after `print_lit` holds the number of bytes written, not your value. Every example and both applications follow this rule; [[Clobbered Registers]] has the full table, and [[Troubleshooting#Wrong value after a macro (rax clobbered)]] the symptoms.
+
 ## Concepts worth reading once
 
 The ideas that make the rest of the docs make sense:
@@ -32,7 +50,7 @@ The ideas that make the rest of the docs make sense:
 - [[Registers and Calling Conventions]]: which register is for what, and who saves what
 - [[Linux System Calls]] and [[Error Handling]]: how the kernel reports failure (`-errno`)
 - [[How Macro Arguments Are Passed]]: why `sys_write rsi, rdi, rdx` is safe
-- [[Clobbered Registers]]: what each macro family destroys. **Read this one.**
+- [[Clobbered Registers]]: what each macro family destroys. **Read this one first** (see the warning above).
 - [[Program Entry - _start vs main]]: libc or no libc
 - [[Strings - Length vs NUL-terminated]]
 - [[Sections and Data]]: `.text`, `.data`, `.bss`, `db`, `equ`, `struc`
@@ -54,7 +72,11 @@ Each include file is a layer. Include only what a program needs.
 | [[vec.inc]] | growable arrays of numbers, pointers or structs | nothing |
 | [[map.inc]] | hash maps from string keys to values: lookups, counting | nothing |
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
-| [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys | nothing |
+| [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys, arrow keys, line input | nothing |
+| [[args.inc]] | command-line arguments and environment variables (`arg`, `env_get`) | nothing |
+| [[time.inc]] | clocks, `sleep_ms`, dates (`time_format`, UTC) | nothing |
+| [[random.inc]] | random numbers: seeded or from the OS, unbiased ranges, doubles | nothing |
+| [[debug.inc]] | `dump_regs` (changes nothing) and `assert` | nothing |
 | [[ccall.inc]] | calling any C function, callbacks, `main` | libc (gcc) |
 | [[proc.inc]] | functions with named arguments and locals (`proc`, `invoke`), `.if`/`.while`/`.repeat` | nothing |
 | [[ncurses.inc]] | curses terminal UIs | ncursesw |
@@ -92,6 +114,13 @@ The everyday ones: [[MOV]], [[LEA]], [[ADD]], [[SUB]], [[CMP]], [[Jcc]], [[CALL]
 | [[Example - gtk_hello]] | GTK window, buttons, a callback |
 | [[Example - paint]] | Cairo drawing, mouse events, doubles |
 | [[Example - sdl_demo]] | SDL2 frame loop, events, animation |
+
+Two complete applications, each a multi-file project, show how the pieces fit in a real program:
+
+| Application | Shows |
+|---|---|
+| [[Application - todo]] | a full-screen terminal to-do list: `proc`/`.if`, a `vec` of structs, safe file saving, arrow keys, line input (3 files) |
+| [[Application - notes]] | a GTK text editor: buttons, shortcuts, file dialogs, unsaved-changes prompt (2 files) |
 
 ## How do I…
 
