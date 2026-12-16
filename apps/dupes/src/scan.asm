@@ -5,12 +5,14 @@
 ;   The order of `files` then varies, but every later step sorts it.
 %include "dupes.inc"
 
+section .data
+opt_min:    dq 1                        ; smallest size counted (-m, -z)
+opt_depth:  dq -1                       ; deepest level walked (-d; -1: no limit)
+
 section .bss
 files:      resb Vec_size               ; File items
-opt_min:    resq 1                      ; smallest size counted (default 1)
 opt_name:   resq 1                      ; glob pattern for names, or 0
 opt_hidden: resq 1                      ; 1 = skip names starting with '.'
-opt_depth:  resq 1                      ; deepest level walked (-1: no limit)
 errors:     resq 1                      ; files or folders that could not be read
 scan_lock:  resd 1
 
