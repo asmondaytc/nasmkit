@@ -214,8 +214,9 @@ default rel
 ; __nk_check_arg ARG - assembly-time guard used by every argument-loading
 ; macro: arguments travel through 8-byte push/pop, so anything that is not
 ; 64 bits would silently corrupt the stack or be truncated. Rejects 8/16/32-
-; bit registers, byte/word/dword memory operands, and numeric immediates
-; outside the signed 32-bit range (push sign-extends a 32-bit immediate).
+; bit registers, byte/word/dword memory operands, numeric immediates
+; outside the signed 32-bit range (push sign-extends a 32-bit immediate),
+; and anything that uses rsp (the pushes move it).
 %macro __nk_inlist 2-*.nolist
   %define %%needle %1
   %assign __nk_found 0
@@ -226,7 +227,57 @@ default rel
     %endif
   %endrep
 %endmacro
+; __nk_mentions_rsp TEXT-STRING -> __nk_found = 1 if the register rsp occurs
+; in it as a whole word (so a label such as "rspx" does not count)
+%macro __nk_is_sep 1.nolist           ; __nk_sep = 1 if %1 is "" or a separator
+  %assign __nk_sep 0
+  %ifidn %1, ""
+    %assign __nk_sep 1
+  %else
+    __nk_inlist %1, "[", "]", " ", "+", "-", "*", ":", ","
+    %assign __nk_sep __nk_found
+  %endif
+%endmacro
+%macro __nk_mentions_rsp 1.nolist
+  %assign %%hit 0
+  %strlen %%len %1
+  %if %%len >= 3
+    %assign %%i 1
+    %rep %%len - 2
+      %substr %%three %1 %%i, 3
+      %ifidni %%three, "rsp"
+        %if %%i > 1
+          %substr %%before %1 %%i - 1, 1
+        %else
+          %define %%before ""
+        %endif
+        %if %%i + 3 <= %%len
+          %substr %%after %1 %%i + 3, 1
+        %else
+          %define %%after ""
+        %endif
+        __nk_is_sep %%before
+        %assign %%ok1 __nk_sep
+        __nk_is_sep %%after
+        %if %%ok1 && __nk_sep
+          %assign %%hit 1
+        %endif
+      %endif
+      %assign %%i %%i + 1
+    %endrep
+  %endif
+  %assign __nk_found %%hit
+%endmacro
+
 %macro __nk_check_arg 1.nolist
+  ; rsp, or memory addressed through rsp: the argument pushes move rsp, so
+  ; the value read would not be the one meant
+  %defstr %%all %1
+  __nk_mentions_rsp %%all
+  %if __nk_found
+    %strcat %%m "nasmkit macro argument ", %%all, " uses rsp, which the macro's own pushes change: copy it first (mov rax, rsp / lea rax, [rsp+N]) and pass rax"
+    %error %%m
+  %endif
   %ifid %1
     __nk_inlist %1, eax,ebx,ecx,edx,esi,edi,ebp,esp,r8d,r9d,r10d,r11d,r12d,r13d,r14d,r15d, \
       ax,bx,cx,dx,si,di,bp,sp,r8w,r9w,r10w,r11w,r12w,r13w,r14w,r15w, \
