@@ -13,8 +13,21 @@
 ;    Result in rax (eax for int). The C callee may clobber rax, rcx, rdx,
 ;    rsi, rdi, r8-r11; it preserves rbx, rbp, r12-r15.
 ;
-;    Limits: at most 6 integer/pointer arguments; no float arguments (load
-;    xmm0.. yourself and use ccall_raw). Do not pass rsp-relative operands.
+;    Limits: at most 6 integer/pointer arguments; for double arguments use
+;    ccallf. Do not pass rsp-relative operands.
+;
+;  ccallf FUNC, {int args}, {double args}
+;
+;    Like ccall, plus up to 8 double arguments in xmm0..xmm7. Each brace group
+;    may be empty: {}. A double argument may be
+;      * a literal or %define'd constant WITH a decimal point: 1.0, -0.5, PI
+;      * an xmm register: xmm3
+;      * a 64-bit memory operand holding a double: qword [rbx + 8]
+;    al is set to the number of xmm registers used (variadic-safe).
+;    Uses r11 as scratch: do not pass r11 as an argument.
+;    Example:  ccallf cairo_arc, {r12}, {xmm0, qword [y], 5.0, 0.0, TWO_PI}
+;    A double result comes back in xmm0. Convert an integer register to a
+;    double with  cvtsi2sd xmm0, rax ; and back with cvttsd2si rax, xmm0.
 ;
 ;  Programs that use C libraries must define "main" (not _start) and are linked
 ;  by gcc; nkbuild does that automatically when it sees "global main".
@@ -40,15 +53,70 @@
   ccall_raw %1
 %endmacro
 
-; ccall_raw FUNC  - just align the stack and call; arguments already loaded
-%macro ccall_raw 1.nolist
+; ccall_raw FUNC [, N_XMM] - just align the stack and call; arguments are
+;   already loaded; al = N_XMM (number of xmm args, default 0)
+%macro ccall_raw 1-2.nolist 0
   push rbx
   mov rbx, rsp
   and rsp, -16
-  xor eax, eax
+  %if %2 == 0
+    xor eax, eax
+  %else
+    mov eax, %2
+  %endif
   call %1
   mov rsp, rbx
   pop rbx
+%endmacro
+
+; ---- ccallf -------------------------------------------------------------
+; push one double argument (see ccallf for the accepted forms)
+%macro __nk_push_double 1.nolist
+  %assign %%isxmm 0
+  %assign %%i 0
+  %rep 16
+    %ifidni %1, xmm%[%%i]
+      %assign %%isxmm 1
+    %endif
+    %assign %%i %%i + 1
+  %endrep
+  %if %%isxmm
+    sub rsp, 8
+    movsd [rsp], %1
+  %else
+    %ifid %1
+      push %1                           ; qword [mem]
+    %else
+      mov r11, __?float64?__(%1)        ; literal / constant
+      push r11
+    %endif
+  %endif
+%endmacro
+
+%macro __nk_push_doubles 0-8.nolist
+  %assign __nk_ndouble %0
+  %rep %0
+    __nk_push_double %1
+    %rotate 1
+  %endrep
+%endmacro
+
+; pop N doubles into xmm(N-1) .. xmm0
+%macro __nk_pop_doubles 1.nolist
+  %assign %%i %1
+  %rep %1
+    %assign %%i %%i - 1
+    movsd xmm%[%%i], [rsp]
+    add rsp, 8
+  %endrep
+%endmacro
+
+%macro ccallf 3.nolist
+  __nk_push_doubles %3
+  %assign %%n __nk_ndouble
+  __nk_load_c %2
+  __nk_pop_doubles %%n
+  ccall_raw %1, %%n
 %endmacro
 
 ; cfunc NAME / cret - prologue/epilogue for callbacks and main.
