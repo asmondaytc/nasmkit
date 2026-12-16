@@ -19,6 +19,7 @@ The build still goes on: a warning is not an error. Fix the line by keeping the 
 ```sh
 nklint FILE.asm...          # warnings on stderr; exit status 1 if there were any
 nklint --explain MACRO      # what nklint believes MACRO changes and returns
+nklint --state FILE LINE [REG]  # what it knows about the registers just before LINE
 NK_NO_LINT=1 nkbuild ...    # build without it
 ```
 
@@ -27,6 +28,27 @@ $ nklint --explain read_line
 read_line changes: r10, r11, r8, r9, rdi, rsi
 read_line returns in: rax, rcx, rdx
 ```
+
+### What it knows at a line: --state
+
+`nklint --state FILE LINE` prints, one register per line, what nklint knows about each general register just before LINE (a blank or comment line: before the next statement); with REG (any name: `ecx`, `r12d`, `xmm3`) only that one. `--stdin` reads the text from standard input and uses FILE only for where it lives (the Lite XL hover box does this for unsaved files, see [[Lite XL - Symbols and Search]]).
+
+```text
+$ nklint --state course/03-arithmetic/trap_clobber.asm 13 rax
+rax: changed by `print_lit` on line 12
+$ nklint --state apps/todo/src/list.asm 64
+rax: the result of `invoke` on line 63
+rbx: your value, set on lines 52 or 60
+rcx: changed by `invoke` on line 63
+...
+r13: your value, set on lines 55 or 58
+r14: nothing known (after the start of proc list_load, line 37)
+```
+
+- **changed by X on line N**: reading it here is what the warning is about.
+- **your value, set on line N** (or "lines N or M": a different line on each path): the program set it, and nothing changed it since, on every path that leads here. **the result of X on line N**: a macro's, `call`'s or `syscall`'s result.
+- **nothing known (after ...)**: at the start of a proc, after a label other code can reach, after a `call` to a routine of the file, after a macro of your own; or set on only some of the paths that lead here.
+- **unreachable**: no path leads here (after `jmp`, `return`, `endproc`).
 
 To accept one line on purpose (you know the routine keeps the register), end it with the comment `; nklint: ok`:
 
@@ -49,7 +71,7 @@ nklint follows each procedure from top to bottom and remembers, for every regist
 ## Branches and loops
 
 - **[[.if]] / `.elseif` / `.else`:** each branch starts from the state before the `.if`; after `.endif`, a register is spoiled if it is on *any* path, so "changed in one branch, read after the `.endif`" is found.
-- **[[.while]] and `.repeat` loops** are checked twice: the second time with what the end of the body left behind, so "read at the top of the loop, changed by a macro further down" is found (the loop counter in `rcx` with a `print` inside: the most common loop bug). `.break` paths join the state after the loop.
+- **[[.while]] and `.repeat` loops** are checked twice: the second time with what the end of the body left behind, so "read at the top of the loop, changed by a macro further down" is found (the loop counter in `rcx` with a `print` inside: the most common loop bug). `.break` paths join the state after the loop; after a `.break COND` or `.continue COND` the body goes on being checked (for when COND is false).
 - **Labels and jumps:** a label that is only reached by jumps in the same file (`jmp`, `jcc`, `loop`) gets what those jumps bring, together with what the line above it falls through with; nklint goes over the code again until that stops changing, so loops written by hand are checked like `.while` (a value read at the top of the loop that a `print` at the bottom destroyed). A label used any other way (a `call` target, `global`, an address in data or in a macro) can be reached from elsewhere: after it nklint knows nothing and warns about nothing until registers are set again. The same after a macro of your own program (a `%macro` in your files): nklint does not know what it does.
 - **Lines continued with `\`** are read as one statement.
 
