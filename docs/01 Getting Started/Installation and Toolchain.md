@@ -30,7 +30,7 @@ sudo apt install nasm binutils gcc make gdb edb-debugger pkg-config \
                  libncurses-dev libgtk-3-dev libsdl2-dev
 ```
 
-Only `nasm`, `binutils` and `make` are needed for pure system-call programs. The library packages are only needed for the layers that use them, but `make` builds every example, so install them all unless you have a reason not to.
+Only `nasm`, `binutils` and `make` are needed for pure system-call programs. The library packages (`libncurses-dev`, `libgtk-3-dev`, `libsdl2-dev`) are optional: they are only needed for the layers that use them. Without one, `make` builds everything else and prints a line like `skipping examples/gtk_hello: no gtk+-3.0`, and `make test` skips the checks of the programs that need it ([[Running the Tests#Optional libraries and skipped checks]]). Install them all unless you have a reason not to. `lua5.4` is optional too: `make test` uses its `luac5.4` to check the Lite XL plugin.
 
 > [!note] NASM version
 > nasmkit is tested with **NASM 3.01**. NASM 2.16 assembles most of it, but NASM 3 behaves differently in places (it warns about implicit `default abs`, and it guesses operand sizes instead of reporting "operation size not specified": see [[Troubleshooting#Unsized memory operands (operation size not specified)]]). Use NASM 3 so that what you see matches these notes.
@@ -185,7 +185,7 @@ cd ~/development/nasmkit
 make test
 ```
 
-The last line should read `N passed, 0 failed, 0 skipped`. Two GTK tests are skipped when there is no display (for example over plain SSH). [[Running the Tests]] explains each check.
+The last line should read `N passed, 0 failed, 0 skipped`. Two GTK tests are skipped when there is no display (for example over plain SSH); the checks of programs that need a library you did not install, and the Lite XL plugin tests without the AppImage or `luac5.4`, are skipped too, each with its reason. [[Running the Tests]] explains each check.
 
 ## Debugger permissions
 

@@ -31,7 +31,7 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 
 | Group | Check | How |
 |---|---|---|
-| **build** | make + nkbuild | `make all` (library + all examples), then `nkbuild` on every `tests/*_test.asm`. If this fails, the run stops. |
+| **build** | make + nkbuild | `make all` (library + all examples), then `nkbuild` on every `tests/*_test.asm`. If this fails, the run stops. A program that needs a library that is not installed is skipped (see [[#Optional libraries and skipped checks]]) |
 | **templates** | template NAME builds | every file in `templates/` is turned into a program with `nknew` in a temporary directory and built with `nkbuild` |
 | | template name substitution | the `plain` template, created as `t_plain`, prints `Hello from t_plain` |
 | **io / syscalls** | number/string formatting | `tests/fmt_test` output equals `tests/fmt_test.expected`: [[print_udec]], [[print_sdec]], [[print_hex]] with widths, [[strlen]], [[parse_udec]], arguments passed in "crossed" registers |
@@ -160,6 +160,21 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
 
 The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.
+
+## Optional libraries and skipped checks
+
+ncurses, GTK 3 and SDL2 are optional ([[Installation and Toolchain#What each tool does]]). A program that `%include`s [[ncurses.inc]], [[gtk.inc]] or [[sdl2.inc]]/`game.inc` needs that library's development files, which `pkg-config` finds as `ncursesw`, `gtk+-3.0` and `sdl2`. When one is missing:
+
+- `make` builds everything else and prints one line for each example it leaves out, for example `skipping examples/gtk_hello: no gtk+-3.0`. `make apps` (and so `make install` and `make deb`) leaves out `view` (nkview) without ncurses.
+- `make test` skips the checks of those programs with the same reason instead of failing: `SKIP  game_test (and its checks) (no sdl2)`, `SKIP  template gtk builds (no gtk+-3.0)`, `SKIP  apps/notes (builds and its checks) (no gtk+-3.0)`, one line for the course lessons left out (`SKIP  course: 12 programs (no sdl2 ncursesw)`), the ABI check (its test program uses `game.inc`, so it needs SDL2), and the docs programs that use those layers (counted in the docs line: `..., 4 skipped (no gtk+-3.0)`).
+
+The run still ends with `0 failed`. Install `libncurses-dev`, `libgtk-3-dev` and `libsdl2-dev` to run every check.
+
+Other checks skip for their own reasons, always with the reason in brackets: the Lite XL plugin tests without `~/bin/LiteXL*.AppImage` or without `luac5.4` (Debian package `lua5.4`), the full-screen checks without tmux, the debugger checks without gdb, the Debian package without `dpkg-deb` and `fakeroot`.
+
+## On GitHub
+
+Every push runs `make test` on GitHub Actions (`.github/workflows/test.yml`): a Debian sid container with all the libraries above, run as a normal user so the permission checks mean what they say. The workflow also downloads the official Lite XL AppImage (`LiteXL-v2.1.8-addons-x86_64.AppImage`, a fixed version whose SHA-256 checksum is checked) into the user's `~/bin` and installs `lua5.4`, so the editor plugin tests run there too, headless like on your machine. Only the GTK checks that need a display skip.
 
 ## Running parts by hand
 

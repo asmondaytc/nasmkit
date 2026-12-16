@@ -11,14 +11,28 @@ ok()   { echo "  PASS  $1"; pass=$((pass+1)); }
 bad()  { echo "  FAIL  $1"; [[ -n "${2:-}" ]] && echo "$2" | sed 's/^/        /'; failn=$((failn+1)); }
 skp()  { echo "  SKIP  $1 ($2)"; skip=$((skip+1)); }
 check() { local name=$1; shift; local out; if out=$("$@" 2>&1); then ok "$name"; else bad "$name" "$out"; fi; }
+# Optional libraries (ncurses, GTK, SDL2): the checks of a program that needs
+# one whose development files pkg-config does not find skip (the Makefile
+# skips building it the same way).
+have() { pkg-config --exists "$1"; }
+missing_lib() {   # missing_lib FILE-OR-DIR...: the first missing library they need ("" = none)
+  local i p
+  for i in $(grep -rhE --include='*.asm' --include='*.inc' '^[[:space:]]*%include[[:space:]]+"(ncurses|gtk|sdl2|game)\.inc"' "$@" 2>/dev/null \
+             | sed -E 's/.*"([a-z0-9]+)\.inc".*/\1/' | sort -u); do
+    case $i in ncurses) p=ncursesw;; gtk) p=gtk+-3.0;; *) p=sdl2;; esac
+    have $p || { echo $p; return; }
+  done
+}
 
 echo "== build"
-if out=$(make -s all 2>&1 && for t in tests/*_test.asm; do tools/nkbuild "$t" || exit 1; done 2>&1); then ok "make + nkbuild"; else bad "build" "$out"; echo "$failn failed"; exit 1; fi
+if out=$(make -s all 2>&1 && for t in tests/*_test.asm; do [[ -n "$(missing_lib "$t")" ]] || tools/nkbuild "$t" || exit 1; done 2>&1); then ok "make + nkbuild"; else bad "build" "$out"; echo "$failn failed"; exit 1; fi
+for t in tests/*_test.asm; do m=$(missing_lib "$t"); [[ -z "$m" ]] || skp "$(basename "$t" .asm) (and its checks)" "no $m"; done
 
 echo "== templates"
 for t in templates/*.asm; do
   n=$(basename "$t" .asm)
   [[ "$n" == *_test ]] && continue          # a template's tests, made with it
+  m=$(missing_lib "$t"); [[ -z "$m" ]] || { skp "template $n builds" "no $m"; continue; }
   if tools/nknew "$n" "$TMP/tpl/t_$n.asm" >/dev/null && out=$(tools/nkbuild "$TMP/tpl/t_$n.asm" 2>&1); then ok "template $n builds"; else bad "template $n builds" "$out"; fi
 done
 [[ "$("$TMP/tpl/build/t_plain")" == "Hello from t_plain" ]] && ok "template name substitution" || bad "template name substitution"
@@ -110,6 +124,7 @@ check_crash stack 139 "in forever" "the same call" "more callers not shown"
 check_crash abort 134 "assertion failed: rbx should be 4" "called from crash_test.asm:47 in run"
 
 echo "== game layer (text, sound)"
+if ! have sdl2; then skp "game layer: text, sound" "no sdl2"; else
 python3 -I -c "
 import wave, struct, math
 w = wave.open('$TMP/tone.wav', 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(22050)
@@ -131,6 +146,7 @@ sys.exit(0 if 420 < t < 460 and tp == 15000 and a > b and p1 > 3 * p2 else 1)
 PY
 [[ -s "$TMP/game_test_text.bmp" ]] && ok "text drawn into a picture" || bad "text picture"
 [[ "$out" == *"wav samples: 22050"* && "$out" == *"missing wav -> 0"* ]] && ok "sound_load converts a WAV (22050 Hz stereo -> 44100 Hz mono)" || bad "sound_load" "$out"
+fi
 
 echo "== heap and collections"
 out=$(tests/build/collections_test 2>&1)
@@ -235,8 +251,10 @@ kill $srv 2>/dev/null; wait $srv 2>/dev/null
 echo "== terminal"
 out=$( (sleep 0.3; printf 'zq') | script -qfec $B/ansi_demo /dev/null | cat -v)
 [[ "$out" == *'^[[93m122^[[0m'* && "$out" == *Bye.* ]] && ok "ansi raw keys" || bad "ansi raw keys" "${out: -200}"
-if command -v tmux >/dev/null; then
-  K="$TMP/keys"; mkdir -p "$K"
+K="$TMP/keys"; mkdir -p "$K"
+if ! have ncursesw; then
+  skp "ncurses demo and ncurses.inc screen checks" "no ncursesw"
+elif command -v tmux >/dev/null; then
   printf 'snap\nkeys: Down Down Right\nsnap\nkeys: q\n' > "$K/demo"
   out=$(tests/tmux_screen.sh "$K/demo" "$B/curses_demo")
   [[ "$out" == *"nasmkit + ncurses: arrow keys move, q quits"* && "$(sed -n '/^----$/,$p' <<< "$out" | sed -n 9p)" == "           @" && "$out" == *"[exit 0]" ]] \
@@ -259,9 +277,16 @@ else
 fi
 
 echo "== graphics"
-SDL_VIDEODRIVER=dummy timeout 1 $B/sdl_demo >/dev/null 2>&1; rc=$?
-[[ $rc -eq 124 ]] && ok "sdl2 runs (dummy video)" || bad "sdl2 runs (dummy video)" "rc=$rc"
-if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v gdb >/dev/null; then
+if have sdl2; then
+  SDL_VIDEODRIVER=dummy timeout 1 $B/sdl_demo >/dev/null 2>&1; rc=$?
+  [[ $rc -eq 124 ]] && ok "sdl2 runs (dummy video)" || bad "sdl2 runs (dummy video)" "rc=$rc"
+else
+  skp "sdl2 runs (dummy video)" "no sdl2"
+fi
+if ! have gtk+-3.0; then
+  skp "gtk callback" "no gtk+-3.0"
+  skp "paint render" "no gtk+-3.0"
+elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v gdb >/dev/null; then
   out=$(timeout 20 gdb -q -batch -ex 'break gtk_main' -ex run -ex 'call (void)on_click(0,0)' \
         -ex 'x/s &textbuf' -ex kill $B/gtk_hello 2>&1)
   [[ "$out" == *'"Clicked 1 time(s)"'* ]] && ok "gtk callback" || bad "gtk callback" "$(echo "$out" | tail -3)"
@@ -294,6 +319,7 @@ fi
 
 echo "== applications"
 for app in todo notes snake breakout view ff httpd dupes; do
+  m=$(missing_lib "apps/$app"); [[ -z "$m" ]] || { skp "apps/$app (builds and its checks)" "no $m"; continue; }
   out=$(tools/nkbuild "apps/$app" 2>&1) && ok "apps/$app builds" || bad "apps/$app builds" "$(echo "$out" | tail -5)"
 done
 T2="$TMP/todo.txt"
@@ -303,7 +329,9 @@ apps/todo/build/todo -a "buy milk" "$T2" && apps/todo/build/todo -a "write the d
   printf 'KK'; sleep 0.1; printf '\033[H'; sleep 0.1; printf 'd'; sleep 0.2; printf 'q'; sleep 0.3 ) |
   script -qfec "stty rows 12 cols 60; apps/todo/build/todo $T2" /dev/null >/dev/null
 [[ "$(cat "$T2")" == $'[ ] call mom\n[x] write the docs\n[ ] fix the bike' ]] && ok "todo full-screen: move, toggle, add, reorder, delete" || bad "todo full-screen" "$(cat "$T2")"
-if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+if ! have gtk+-3.0; then
+  :   # skipped above
+elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
   printf 'first line\n' > "$TMP/n_in.txt"
   cat > "$TMP/n.gdb" <<GDB
 set pagination off
@@ -322,6 +350,7 @@ else
   skp "notes" "no display"
 fi
 
+if have sdl2; then
 fails=0
 for seed in 1 2 3 7 42 1000 12345 99999; do
   [[ "$(apps/snake/build/snake --test $seed 3000)" == "$(python3 -I tests/snake_model.py $seed 3000)" ]] || fails=$((fails+1))
@@ -349,6 +378,7 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 1 apps/breakout/build/breako
 for g in snake breakout; do
   apps/$g/build/$g --title-shot "$TMP/$g-title.bmp" >/dev/null 2>&1 && [[ -s "$TMP/$g-title.bmp" ]] && ok "$g title screen draws" || bad "$g title screen"
 done
+fi
 
 echo "== install"
 make -s install PREFIX="$TMP/prefix" >/dev/null 2>&1
@@ -357,16 +387,17 @@ mkdir -p "$TMP/elsewhere"
   && [[ "$("$TMP/elsewhere/build/hi")" == *"5 4 3 2 1"* ]] && ok "make install: installed nknew/nkbuild work anywhere" || bad "make install"
 grep -q "prefix/share/nasmkit/include" <("$TMP/prefix/bin/nkbuild" -f "$TMP/elsewhere/hi.asm" 2>&1) && ok "installed nkbuild uses the installed headers" || bad "installed nkbuild headers"
 printf 'a needle here\n' > "$TMP/elsewhere/n.txt"
-[[ "$("$TMP/prefix/bin/seek" needle "$TMP/elsewhere/n.txt")" == "1:a needle here" && -x "$TMP/prefix/bin/ff" && -x "$TMP/prefix/bin/dupes" && -x "$TMP/prefix/bin/nkview" && -x "$TMP/prefix/bin/nk" ]] \
+[[ "$("$TMP/prefix/bin/seek" needle "$TMP/elsewhere/n.txt")" == "1:a needle here" && -x "$TMP/prefix/bin/ff" && -x "$TMP/prefix/bin/dupes" && ( -n "$(have ncursesw || echo no)" || -x "$TMP/prefix/bin/nkview" ) && -x "$TMP/prefix/bin/nk" ]] \
   && ok "make install: the programs seek, ff, dupes, nkview and the nk command are installed" || bad "make install: programs"
 make -s uninstall PREFIX="$TMP/prefix" >/dev/null && [[ ! -e "$TMP/prefix/bin/nkbuild" && ! -e "$TMP/prefix/bin/seek" ]] && ok "make uninstall" || bad "make uninstall"
 tools/nkcheck >/dev/null && ok "nkcheck: requirements present" || bad "nkcheck"
 
 echo "== course programs"
-n_ok=0; n_bad=0
+n_ok=0; n_bad=0; n_skip=0; skip_why=""
 for src in course/*/*.asm; do
   [[ -e "$src" ]] || continue
   base="${src%.asm}"; name="${base#course/}"
+  m=$(missing_lib "$src"); [[ -z "$m" ]] || { n_skip=$((n_skip+1)); [[ " $skip_why " == *" $m "* ]] || skip_why="$skip_why $m"; continue; }
   if ! out=$(tools/nkbuild "$src" 2>&1); then
     bad "course: $name builds" "$(echo "$out" | grep -E 'error|fatal' | head -3)"; n_bad=$((n_bad+1)); continue
   fi
@@ -389,12 +420,20 @@ for src in course/*/*.asm; do
   fi
 done
 (( n_ok + n_bad > 0 )) && { (( n_bad == 0 )) && ok "course: all $n_ok programs build and print what they should" || true; }
+(( n_skip == 0 )) || skp "course: $n_skip programs" "no${skip_why}"
 
 echo "== Lite XL plugin"
 LXAPP=$(ls "$HOME"/bin/LiteXL*.AppImage 2>/dev/null | head -1)
-if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then
+# the AppImage is unpacked (--appimage-extract: no FUSE needed) and run headless
+[[ -n "$LXAPP" ]] && mkdir -p "$TMP/lx/user/plugins" && (cd "$TMP/lx" && "$LXAPP" --appimage-extract >/dev/null 2>&1)
+if [[ -z "$LXAPP" ]]; then
+  skp "Lite XL plugin" "no ~/bin/LiteXL*.AppImage"
+elif ! command -v luac5.4 >/dev/null; then
+  skp "Lite XL plugin" "no luac5.4 (Debian: lua5.4)"
+elif [[ ! -x "$TMP/lx/squashfs-root/usr/bin/lite-xl" ]]; then
+  skp "Lite XL plugin" "$LXAPP --appimage-extract did not give squashfs-root/usr/bin/lite-xl"
+else
   luac5.4 -p editor/lite-xl/nasmkit.lua $(ls editor/lite-xl/nasmkit/*.lua 2>/dev/null) && ok "plugin: Lua syntax (the plugin and its feature files)" || bad "plugin: Lua syntax"
-  mkdir -p "$TMP/lx/user/plugins" && (cd "$TMP/lx" && "$LXAPP" --appimage-extract >/dev/null 2>&1)
   ln -s "$ROOT/editor/lite-xl/nasmkit.lua" "$TMP/lx/user/plugins/nasmkit.lua"
   cp tests/lite-xl/plugin_test.lua "$TMP/lx/user/plugins/zz_test.lua"
   ( cd "$TMP/lx" && NASMKIT_HOME="$ROOT" SDL_VIDEODRIVER=dummy LITE_USERDIR="$TMP/lx/user" NK_ROOT="$ROOT" NK_TEST_RESULT="$TMP/lx/result" \
@@ -431,13 +470,13 @@ if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then
       bad "plugin $n: headless Lite XL run" "no results"
     fi
   done
-else
-  skp "Lite XL plugin" "no ~/bin/LiteXL*.AppImage"
 fi
 
 out=$(tools/nkaddr examples/build/hello hello.asm:15 2>&1); [[ "$out" =~ ^0x[0-9a-f]+\ \ hello.asm:15\ \ _start ]] && ok "nkaddr: source line to address (for edb)" || bad "nkaddr" "$out"
 echo "== view (ncurses app)"
-if command -v tmux >/dev/null; then
+if ! have ncursesw; then
+  skp "view" "no ncursesw"
+elif command -v tmux >/dev/null; then
   if out=$(tools/nkbuild apps/view 2>&1); then ok "view builds (ncurses found through its own include file)"; else bad "view builds" "$out"; fi
   V=apps/view/build/view; VT="$TMP/view.txt"
   python3 -I -c '
@@ -494,19 +533,25 @@ mkdir -p "$TMP/st" && cp examples/curses_demo.asm "$TMP/st/" && tools/nknew libc
 out=$(tools/nkbuild --static "$TMP/st/cprog.asm" 2>&1) && file "$TMP/st/build/cprog" | grep -q "statically linked" && [[ "$("$TMP/st/build/cprog")" == "Hello from cprog"* ]] \
   && ok "--static: a libc program has no library dependencies" || bad "--static libc" "$out"
 out=$(tools/nkbuild "$TMP/st/cprog.asm" 2>&1); file "$TMP/st/build/cprog" | grep -q "dynamically linked" && ok "--static: dropping the flag relinks dynamically" || bad "static -> dynamic relink" "$out"
+if ! have ncursesw; then skp "--static: an ncurses program links and runs" "no ncursesw"; else
 out=$(tools/nkbuild --static "$TMP/st/curses_demo.asm" 2>&1) && file "$TMP/st/build/curses_demo" | grep -q "statically linked" \
   && ( (sleep 0.5; printf '\033[Bq') | TERM=xterm timeout 5 script -qfec "$TMP/st/build/curses_demo" /dev/null >/dev/null ) \
   && ok "--static: an ncurses program links and runs" || bad "--static ncurses" "$out"
+fi
 out=$(tools/nkbuild --static examples/sdl_demo.asm 2>&1); rc=$?
 [[ $rc -eq 2 && "$out" == *"cannot be linked statically"* ]] && ok "--static: SDL2 refused with an explanation" || bad "--static sdl2" "rc=$rc $out"
 
 echo "== audit"
 A="$ROOT/tests/audit"
 for f in abi_test heap_stress regress readline_fuzz bad_heap bad_heap2 bad_heap3 bad_small bad_rbp; do
+  [[ -z "$(missing_lib "$A/$f.asm")" ]] || continue
   out=$(tools/nkbuild -f "$A/$f.asm" 2>&1) || bad "audit: $f builds" "$out"
 done
+m=$(missing_lib "$A/abi_test.asm")
+if [[ -n "$m" ]]; then skp "ABI: library routines keep rbx rbp r12-r15 rsp and DF" "no $m"; else
 out=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$A/build/abi_test" < /dev/null 2>&1 >/dev/null)
 [[ "$out" == *"0 failure(s)"* ]] && ok "ABI: library routines keep rbx rbp r12-r15 rsp and DF" || bad "ABI checker" "$out"
+fi
 check "heap stress: 200000 random operations, contents verified" "$A/build/heap_stress"
 check "audit regressions (proc names, map churn, sizes, dates, read_line)" bash -c "echo x | '$A/build/regress'"
 python3 -I "$A/readline_model.py" 7 "$TMP/rl" && cmp -s <("$A/build/readline_fuzz" < "$TMP/rl.in") "$TMP/rl.expected" \
