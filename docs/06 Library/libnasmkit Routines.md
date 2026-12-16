@@ -1,0 +1,294 @@
+---
+tags: [library, reference]
+aliases:
+  - nk_utoa
+  - nk_strlen
+  - nk_fput_udec
+  - nk_fput_sdec
+  - nk_fput_hex
+  - nk_fput_cstr
+  - nk_parse_udec
+  - nk_errno_str
+  - nk_die_errno
+  - nk_exit
+  - nk_exit_hook
+  - nk_term_goto
+  - nk_term_sgr
+  - nk_term_raw
+  - nk_term_restore
+  - nk_read_key
+  - nk_term_cleanup
+  - nk_term_cursor_hidden
+  - nk_term_alt
+  - nk_read_file
+  - nk_free_file
+  - nk_write_file
+  - nk_next_line
+  - nk_reader_init
+  - nk_read_line
+---
+# libnasmkit Routines
+
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]] and [[term_ansi.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C.
+
+## Conventions
+Every routine except [[#nk_utoa]] follows the System V ABI:
+- **Arguments** in `rdi`, `rsi`, `rdx` (in that order).
+- **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
+- **Preserved:** rbx, rbp, r12–r15 (and rsp).
+- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
+- **No stack-alignment requirement:** they make no libc calls and use no aligned SSE, so a plain `call` works at any `rsp`.
+- **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
+- **Not reentrant:** the number printers and `nk_term_*` share static buffers. Do not call them from several threads at once or from a signal handler.
+
+## Routines at a glance
+| Routine | Source | Macro | Purpose |
+|---|---|---|---|
+| `nk_utoa` | `lib/io.asm` | none (internal) | unsigned number to decimal text in a buffer |
+| `nk_strlen` | `lib/io.asm` | [[strlen]] | length of a C string |
+| `nk_fput_udec` | `lib/io.asm` | [[print_udec]], [[eprint_udec]] | print unsigned decimal |
+| `nk_fput_sdec` | `lib/io.asm` | [[print_sdec]], [[eprint_sdec]] | print signed decimal |
+| `nk_fput_hex` | `lib/io.asm` | [[print_hex]] | print `0x` + hex |
+| `nk_fput_cstr` | `lib/io.asm` | [[print_cstr]], [[eprint_cstr]] | print a C string |
+| `nk_parse_udec` | `lib/io.asm` | [[parse_udec]] | parse unsigned decimal |
+| `nk_errno_str` | `lib/io.asm` | [[eprint_errno]] | errno → message text |
+| `nk_die_errno` | `lib/io.asm` | [[die]], [[or_die]] | print message and exit 1 |
+| `nk_exit` | `lib/io.asm` | [[quit]], [[fail]] (and via `nk_die_errno`) | run the exit hook, then `exit_group` |
+| `nk_exit_hook` | `lib/io.asm` | none (data) | pointer to a clean-up function, or 0 |
+| `nk_term_goto` | `lib/term.asm` | [[term_goto]] | move the cursor |
+| `nk_term_sgr` | `lib/term.asm` | [[term_sgr]] | send `ESC[Nm` |
+| `nk_term_raw` | `lib/term.asm` | [[term_raw]] | keyboard raw mode |
+| `nk_term_restore` | `lib/term.asm` | [[term_restore]] | undo raw mode |
+| `nk_read_key` | `lib/term.asm` | [[read_key]] | read one byte from stdin |
+| `nk_term_cleanup` | `lib/term.asm` | [[term_cleanup]] | restore mode, colors, cursor, screen |
+| `nk_term_cursor_hidden`, `nk_term_alt` | `lib/term.asm` | set by [[term_hide_cursor]], [[term_show_cursor]], [[term_alt_screen]], [[term_main_screen]] (data) | what `nk_term_cleanup` must undo |
+| `nk_read_file` | `lib/file.asm` | [[read_file]] | read a whole file into memory |
+| `nk_free_file` | `lib/file.asm` | [[free_file]] | release it |
+| `nk_write_file` | `lib/file.asm` | [[write_file]] | create/truncate and write a file |
+| `nk_next_line` | `lib/file.asm` | [[next_line]] | next line of an in-memory buffer |
+| `nk_reader_init` | `lib/file.asm` | [[reader_init]] | set up a buffered line reader |
+| `nk_read_line` | `lib/file.asm` | [[read_line]] | next line from a reader |
+
+## lib/io.asm
+
+### nk_utoa
+**Internal convention, not System V.** Called by the other number printers and by `lib/term.asm`.
+- **In:** `rax` = unsigned value, `rdi` = destination buffer.
+- **Out:** the decimal digits written at `[rdi]` (1 to 20 bytes, no NUL); `rdi` = one past the last digit.
+- **Clobbers:** rax, rcx, rdx, rsi. Preserves everything else, including rbx.
+
+Because the value is in `rax` and the result pointer comes back in `rdi`, it cannot be called from C. It is handy for building strings in assembly: write a prefix, call `nk_utoa`, append more at the returned `rdi`. Example below.
+
+### nk_strlen
+`size_t nk_strlen(const char *s)`. `rax` = number of bytes before the first 0 byte. Modifies only `rax`.
+
+### nk_fput_udec
+`long nk_fput_udec(int fd, unsigned long value)`. Writes `value` in decimal to `fd` with one `write` call. `rax` = the `write` result (bytes written or -errno).
+
+### nk_fput_sdec
+`long nk_fput_sdec(int fd, long value)`. Like `nk_fput_udec` for a signed value: a leading `-` for negatives. -9223372036854775808 prints correctly. `rax` = `write` result.
+
+### nk_fput_hex
+`long nk_fput_hex(int fd, unsigned long value, unsigned long min_digits)`. Writes `0x` and lower-case hex digits, zero-padded to at least `min_digits` (capped at 16; 0 and 1 both give at least one digit). `nk_fput_hex(1, 255, 4)` prints `0x00ff`. `rax` = `write` result.
+
+### nk_fput_cstr
+`long nk_fput_cstr(int fd, const char *s)`. Writes the C string (without its 0 byte) with one `write` call. `rax` = `write` result. A short write is not retried.
+
+### nk_parse_udec
+`nk_parse_udec(const char *s)` → `rax` = value, `rdx` = pointer to the first byte that is not a digit `0`–`9`.
+- No digits at all: `rax` = 0 and `rdx` = `s`. Compare `rdx` with `s` to tell "0" from "nothing".
+- No sign, no leading spaces, no overflow check (the value wraps modulo 2^64).
+- In C, declare it returning `struct { unsigned long value; const char *end; }`: a two-qword struct comes back in `rax:rdx`.
+
+### nk_errno_str
+`const char *nk_errno_str(long errnum)`. Takes a **positive** errno and returns a pointer to its message, or to `"Unknown error"` if it is not in the table. The messages are listed in [[Errno Values]].
+
+### nk_die_errno
+`void nk_die_errno(long errnum)`, never returns. Writes `<message> (errno N)` and a newline to stderr, then continues into [[#nk_exit]] with status 1. [[die]] and [[or_die]] first print your text and `": "`, then call it, giving `open: No such file or directory (errno 2)`. Because it never returns it does not preserve rbx. In a libc program, `printf` output still in libc's buffer is lost.
+
+### nk_exit
+`void nk_exit(int status)`, never returns. If `nk_exit_hook` is not 0, aligns the stack to 16 bytes and calls the function it points to (no arguments); then `exit_group(status)`. [[quit]] and [[fail]] call it, and [[nk_die_errno]] ends in it. Unlike libc's `exit`, it does not flush C stdio buffers or run `atexit` functions.
+
+### nk_exit_hook
+`void (*nk_exit_hook)(void)`, a qword in `.data`, initially 0. [[nk_term_raw]] stores [[#nk_term_cleanup]] in it. A program may store its own System V function there (for example to remove a temporary file on error exits): `lea rax, [my_cleanup]` / `mov [nk_exit_hook], rax`, after declaring `extern nk_exit_hook`. If the program also uses `term_raw`, call `nk_term_cleanup` from your own hook, because `term_raw` overwrites the pointer when it first runs.
+
+## lib/term.asm
+These write to stdout (fd 1) or read from stdin (fd 0).
+
+### nk_term_goto
+`long nk_term_goto(unsigned long row, unsigned long col)`. Writes `ESC[row;colH`. Row and column are 1-based. `rax` = `write` result.
+
+### nk_term_sgr
+`long nk_term_sgr(unsigned long n)`. Writes `ESC[nm`. Codes are listed in [[Terminal Colors]]. `rax` = `write` result.
+
+### nk_term_raw
+`long nk_term_raw(void)`. On the first call (or the first since `nk_term_restore`), saves the current terminal settings of stdin, sets `nk_exit_hook` to [[#nk_term_cleanup]], and installs a handler for `SIGINT`, `SIGTERM`, `SIGHUP` and `SIGQUIT` wherever that signal is still at its default action. Every call then applies the saved settings with canonical (line) mode and echo turned off, `VMIN` = 1 and `VTIME` = 0: each `read` returns as soon as one byte is available. `rax` = 0, or -errno (`-ENOTTY`, 25, when stdin is not a terminal; nothing is changed then).
+
+The signal handler calls `nk_term_cleanup`, then sends the same signal to the process again with `kill(getpid(), sig)`. It is installed with `SA_RESETHAND | SA_NODEFER | SA_RESTORER`: by the time it re-raises, the action is back to the default and the signal is not blocked, so the process ends exactly as it would have without the handler (the shell sees "killed by SIGINT", `$?` = 130). `SA_RESTORER` with a small `rt_sigreturn` stub is required on x86-64 Linux: without it the kernel delivers `SIGSEGV` instead of calling the handler.
+
+### nk_term_restore
+`long nk_term_restore(void)`. Restores the settings saved by `nk_term_raw` and forgets them, so the next `nk_term_raw` saves afresh. If there is nothing saved it does nothing and returns 0.
+
+### nk_term_cleanup
+`void nk_term_cleanup(void)`. Calls `nk_term_restore`, writes `ESC[0m`, writes `ESC[?25h` if `nk_term_cursor_hidden` is set and `ESC[?1049l` if `nk_term_alt` is set, clearing both flags. Safe to call any number of times. Wrapped by [[term_cleanup]]; also the exit hook and signal-handler body set up by `nk_term_raw`.
+
+### nk_term_cursor_hidden, nk_term_alt
+One byte each in `.data`, 0 or 1. The macros [[term_hide_cursor]] / [[term_show_cursor]] and [[term_alt_screen]] / [[term_main_screen]] set them, so `nk_term_cleanup` knows what to undo. Writing the escape sequences yourself bypasses them.
+
+### nk_read_key
+`long nk_read_key(void)`. Reads one byte from stdin: `rax` = 0–255, or -1 at end of input or on any error (including a signal interrupting the read).
+
+## lib/file.asm
+
+### nk_read_file
+`nk_read_file(const char *path)` → `rax` = data or -errno, `rdx` = size in bytes.
+- The data is a private, writable copy, followed by a 0 byte (so it is also a C string if the file contains no 0 bytes).
+- Files whose size reads as 0 (`/proc`, pipes given by path) work: the buffer starts at one page and doubles with `mremap` as needed.
+- The memory comes from `mmap`; a 16-byte header before the data records the mapping size for `nk_free_file`.
+- On error `rdx` is undefined.
+- In C: `struct nk_buf { char *data; long size; } nk_read_file(const char *path);` (see below).
+
+### nk_free_file
+`long nk_free_file(char *data)`. Unmaps a buffer from `nk_read_file`. Pass exactly the pointer it returned. `rax` = 0 or -errno.
+
+### nk_write_file
+`long nk_write_file(const char *path, const void *buf, unsigned long len)`. Opens with `O_WRONLY | O_CREAT | O_TRUNC`, mode 0644 (minus umask), writes all `len` bytes (looping on short writes) and closes. `rax` = 0, or -errno from `open`, `write` or `close`.
+
+### nk_next_line
+`nk_next_line(char **cursor)` → `rax` = line start (0 at the end), `rdx` = length without the newline, `rcx` = 1 if a newline ended the line, 0 for a last line without one.
+- `cursor` is the address of a qword holding the current position in a NUL-terminated buffer; it is advanced past the line and its newline.
+- Only `\n` ends a line. In files with Windows line ends, each line keeps its trailing `\r`.
+- In C only `rax` and `rdx` are reachable: declare it returning `struct { const char *line; long len; }`.
+
+### nk_reader_init
+`long nk_reader_init(NkReader *r, int fd)`. Sets up a buffered line reader on `fd`; `rax` = 0. `NkReader` is described in [[file.inc]].
+
+### nk_read_line
+`nk_read_line(NkReader *r)` → `rax` = line start, `rdx` = length (no newline), `rcx` = 1 if a newline ended it.
+- `rax` = 0 at end of input, `-errno` on a read error.
+- The line lives in the reader's buffer and is valid until the next call.
+- A line longer than the 65536-byte buffer comes back in buffer-sized pieces with `rcx` = 0.
+
+## Calling the routines from assembly
+The macros are thin wrappers: [[print_udec]] is `__nk_load_c STDOUT, VALUE` then `call nk_fput_udec`. You can make the same calls yourself, which is useful when the arguments are already in the right registers.
+
+```nasm
+; direct.asm - call libnasmkit routines without the macros
+%include "syscalls.inc"
+
+extern nk_fput_udec, nk_fput_cstr, nk_utoa, nk_parse_udec
+
+cstr input, "4096 bytes"
+
+section .bss
+buf: resb 32
+
+section .text
+global _start
+_start:
+    ; System V routines: arguments in rdi, rsi, rdx
+    mov rdi, input
+    call nk_parse_udec          ; rax = 4096, rdx -> " bytes"
+    mov rbx, rdx                ; rbx is preserved by every nk_* routine
+    mov edi, STDOUT
+    mov rsi, rax
+    call nk_fput_udec
+    mov edi, STDOUT
+    mov rsi, rbx
+    call nk_fput_cstr           ; prints " bytes"
+
+    ; nk_utoa: internal convention (rax = value, rdi = destination)
+    mov rax, 65535
+    mov rdi, buf
+    mov byte [rdi], ' '
+    inc rdi
+    call nk_utoa                ; rdi = one past the last digit
+    mov byte [rdi], 10
+    inc rdi
+    mov rdx, rdi
+    sub rdx, buf                ; length = end - start
+    sys_write STDOUT, buf, rdx
+    sys_exit 0
+```
+```text
+4096 bytes 65535
+```
+Declare each routine with `extern` (the include files already do this for the routines behind their macros).
+
+## Calling the routines from C
+The library has no libc dependency and works in PIE and non-PIE executables, so a C program can link it directly. Routines that return two values return them in `rax:rdx`, which is exactly how the System V ABI returns a struct of two 8-byte integer fields:
+
+```c
+/* from_c.c - call libnasmkit routines from C */
+#include <stdio.h>
+
+struct nk_buf { char *data; long size; };     /* returned in rax:rdx */
+
+long nk_fput_udec(int fd, unsigned long value);
+long nk_fput_cstr(int fd, const char *s);
+long nk_fput_hex(int fd, unsigned long value, unsigned long min_digits);
+const char *nk_errno_str(long errnum);
+struct nk_buf nk_read_file(const char *path);
+long nk_free_file(char *data);
+
+int main(void)
+{
+    nk_fput_udec(1, 1234567890123ul);
+    nk_fput_cstr(1, " ");
+    nk_fput_hex(1, 255, 4);
+    printf("\nENOENT: %s\n", nk_errno_str(2));
+
+    struct nk_buf f = nk_read_file("/proc/sys/kernel/ostype");
+    if ((unsigned long)f.data > -4096ul)
+        printf("error: %s\n", nk_errno_str(-(long)f.data));
+    else {
+        printf("%ld bytes: %s", f.size, f.data);
+        nk_free_file(f.data);
+    }
+    return 0;
+}
+```
+```sh
+gcc -Wall -o from_c from_c.c ~/development/nasmkit/build/libnasmkit.a
+./from_c
+```
+```text
+1234567890123 0x00ff
+ENOENT: No such file or directory
+6 bytes: Linux
+```
+The `nk_fput_*` routines write straight to the descriptor, while `printf` buffers. Here the `nk_*` output comes first, so the order is right; when it is the other way round, call `fflush(stdout)` before an `nk_fput_*` call.
+
+## How the library is built
+The `Makefile` at the project root builds it; `nkbuild` runs `make -s -C <root> lib` before every build, so it is always current.
+
+```make
+build/lib/%.o: lib/%.asm
+	$(NASM) -f elf64 -g -F dwarf -I include/ -MD $(@:.o=.d) -MT $@ -o $@ $<
+
+$(LIB): $(LIBOBJ)
+	ar rcs $@ $^
+```
+- Each `lib/NAME.asm` is assembled to `build/lib/NAME.o`, with DWARF debug info (you can step into the routines in gdb or edb).
+- `nasm -MD` writes `build/lib/NAME.d` listing the include files that object actually uses, and the Makefile includes those files. Editing `include/file.inc` rebuilds only `file.o`; editing `syscalls.inc` rebuilds all three.
+- `ar rcs` packs the objects into `build/libnasmkit.a` (`r` insert or replace, `c` create, `s` write a symbol index).
+- `make lib` builds only the library; `make clean` removes it.
+
+## How it is linked
+`nkbuild` always puts `build/libnasmkit.a` on the link line, after your object file. The linker takes an object out of a static archive **only if it defines a symbol that is still undefined**, so a program carries only what it uses, at object-file granularity:
+
+| Program uses | Objects pulled in |
+|---|---|
+| only `syscalls.inc` macros | none |
+| any [[io.inc]] macro | `io.o` (about 1.3 KB of code) |
+| a [[file.inc]] macro | `file.o` |
+| a run-time [[term_ansi.inc]] macro, or [[term_hide_cursor]] / [[term_show_cursor]] / [[term_alt_screen]] / [[term_main_screen]] (they set a flag in `term.o`) | `term.o`, plus `io.o` (`term.o` uses `nk_utoa` and `nk_exit_hook`) |
+
+Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
+
+## See also
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]]
+- [[Building with nkbuild#Linking rules]]
+- [[Registers and Calling Conventions]]
+- [[Clobbered Registers]]
+- [[Recipe - Add a New Macro]]

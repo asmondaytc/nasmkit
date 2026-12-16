@@ -1,0 +1,252 @@
+---
+tags: [getting-started, tools]
+---
+# Building with nkbuild
+
+`tools/nkbuild` turns one `.asm` file into an executable. It reads the source to decide how to link, so there is no per-program Makefile or build script. This note covers every rule it applies, the exact commands it runs, and the top-level `Makefile`.
+
+## Usage
+
+```sh
+nkbuild FILE.asm              # build FILE.asm -> <dir of FILE>/build/FILE
+nkbuild -f FILE.asm           # rebuild even if up to date (also --force)
+nkbuild --out-path FILE.asm   # print the output path and exit; builds nothing
+```
+
+Options go **before** the file name. `nkbuild first.asm -f` is a usage error.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | built, or already up to date |
+| 1 | `nasm`, `ld` or `gcc` failed (their messages are printed) |
+| 2 | bad usage: unknown option, no file, or the file does not exist |
+
+```text
+$ nkbuild --bogus x.asm
+nkbuild: unknown option --bogus
+$ nkbuild
+usage: nkbuild [-f] [--out-path] FILE.asm
+$ nkbuild nope.asm
+nkbuild: no such file: nope.asm
+```
+
+The last line of a successful run is always `built: /absolute/path/to/binary`. The Lite XL plugin reads that line to know what to run (see [[Lite XL Workflow]]).
+
+## Where the output goes
+
+For `~/asm/prog.asm`, `nkbuild` writes three files into `~/asm/build/`:
+
+| File | What it is |
+|---|---|
+| `build/prog` | the executable |
+| `build/prog.o` | the object file from `nasm` |
+| `build/prog.d` | the dependency list from `nasm -MD` (used for incremental builds) |
+
+The `build/` directory is created if needed. It does not matter which directory you run `nkbuild` from: paths are resolved from the source file's location.
+
+## What it does, step by step
+
+1. Reads the source file and decides: `ld` or `gcc`, which `pkg-config` packages, which extra flags ([[#Linking rules]]).
+2. Runs `make -s -C <nasmkit> lib`, so `build/libnasmkit.a` is always current. This is silent unless a library source changed.
+3. Checks whether the binary is up to date ([[#Incremental builds]]). If it is, prints `nkbuild: NAME is up to date` and stops.
+4. Assembles with `nasm`.
+5. Links with `ld` or `gcc`.
+6. Prints `built: PATH`.
+
+Every command is printed with a leading `+ ` before it runs.
+
+## The size check
+
+Before assembling, nkbuild runs `tools/nksizecheck` on the source. NASM 3.01 does not report `operation size not specified`: for `mov [x], 5` it silently picks a size (here a byte). The check prints a warning for each such line:
+
+```text
+/home/you/asm/sz.asm:10: warning: memory operand has no size (mov [..]); NASM guesses one (often byte): add byte/word/dword/qword [nkbuild]
+```
+
+The build continues; fix the line by writing the size (`mov qword [x], 5`). What it looks for is listed in [[Troubleshooting#Unsized memory operands (operation size not specified)]].
+
+## The assemble command
+
+Always the same:
+
+```sh
+nasm -f elf64 -g -F dwarf -I <nasmkit>/include/ -I <source dir>/ \
+     -MD <dir>/build/prog.d -MT <dir>/build/prog.o -o <dir>/build/prog.o <dir>/prog.asm
+```
+
+| Flag | Why |
+|---|---|
+| `-f elf64` | 64-bit ELF object file, the Linux format |
+| `-g -F dwarf` | DWARF debug info: gdb and edb show your source lines (see [[Debug Info and .nolist Macros]]) |
+| `-I <nasmkit>/include/` | `%include "io.inc"` finds the nasmkit layers |
+| `-I <source dir>/` | `%include "mine.inc"` finds your own include files next to the source |
+| `-MD file.d -MT file.o` | write the list of files actually included, for [[#Incremental builds]] |
+
+## Linking rules
+
+`nkbuild` decides how to link by searching the source file for a few patterns. Only the `.asm` file you pass is searched, not the files it includes.
+
+| The source contains | Linker | Libraries added |
+|---|---|---|
+| neither of the below (a `global _start` program) | `ld` | `libnasmkit.a` |
+| `global main` (also `global foo, main`) | `gcc -no-pie` | `libnasmkit.a` + libc + C start-up code |
+| `%include "ncurses.inc"` | `gcc -no-pie` | + `pkg-config --libs ncursesw` |
+| `%include "gtk.inc"` | `gcc -no-pie` | + `pkg-config --libs gtk+-3.0` |
+| `%include "sdl2.inc"` | `gcc -no-pie` | + `pkg-config --libs sdl2` |
+| a line `; nk-libs: FLAGS` | either | + `FLAGS`, at the end of the link line |
+
+Details:
+
+- The patterns are matched at the start of a line (leading spaces allowed). A `global main` inside a comment does not count; `; global main` is not matched.
+- A layer include implies `gcc` even without `global main`, because the C libraries need libc. Your program must still define `main`, not `_start` (see [[Program Entry - _start vs main]]).
+- Several layer includes add up: a program with both `ncurses.inc` and `sdl2.inc` gets both sets of flags.
+- `; nk-libs:` lines may appear anywhere in the file, and several are joined. Use them for anything `pkg-config` does not cover: `-lm` for the maths library, `-lpthread`, `-L/some/dir -lfoo`, or `$(pkg-config ...)`-style flags typed out by hand.
+- `libnasmkit.a` is always on the link line. It is a static archive, so only the routines your program actually calls are copied in.
+- `-no-pie`: nasmkit programs use absolute 32-bit addresses (labels as immediates, `[table + rbx*8]`, `push label` inside macros). A position-independent executable cannot contain those, so `gcc` is told to make an ordinary fixed-address executable. `ld` does that by default. See [[How Macro Arguments Are Passed#Labels and non-PIE linking]].
+
+### The link commands, as printed
+
+A `_start` program (`ld`):
+
+```text
++ ld -o /home/you/asm/build/first /home/you/asm/build/first.o /home/you/development/nasmkit/build/libnasmkit.a
+```
+
+A `main` program with `; nk-libs: -lm`:
+
+```text
++ gcc -no-pie -g -o /home/you/asm/build/cmain /home/you/asm/build/cmain.o /home/you/development/nasmkit/build/libnasmkit.a -lm
+```
+
+The `ncurses`, `sdl2` and `gtk` templates (`pkg-config` output on Debian):
+
+```text
++ gcc -no-pie -g -o /home/you/asm/build/cur /home/you/asm/build/cur.o /home/you/development/nasmkit/build/libnasmkit.a -lncursesw -ltinfo
++ gcc -no-pie -g -o /home/you/asm/build/s /home/you/asm/build/s.o /home/you/development/nasmkit/build/libnasmkit.a -lSDL2
++ gcc -no-pie -g -o /home/you/asm/build/g /home/you/asm/build/g.o /home/you/development/nasmkit/build/libnasmkit.a -lgtk-3 -lgdk-3 -lpangocairo-1.0 -lcairo-gobject -lgdk_pixbuf-2.0 -latk-1.0 -lpango-1.0 -lcairo -lharfbuzz -lgio-2.0 -lgobject-2.0 -lglib-2.0 -lz
+```
+
+### Example: `nk-libs`
+
+```nasm
+; cmain.asm - a main program that calls printf and sqrt from libm
+; nk-libs: -lm
+
+%include "ccall.inc"
+
+extern printf, sqrt
+
+section .rodata
+cstr fmt, "argc = %d, sqrt(2) = %f", 10
+
+section .text
+global main
+
+cfunc main
+    mov r12d, edi               ; argc
+    ccallf sqrt, {}, {2.0}      ; xmm0 = sqrt(2.0)
+    ccallf printf, {fmt, r12}, {xmm0}
+    xor eax, eax                ; return 0 from main
+cret
+```
+
+```text
+$ nkbuild cmain.asm
++ nasm -f elf64 -g -F dwarf -I /home/you/development/nasmkit/include/ -I /home/you/asm/ -MD /home/you/asm/build/cmain.d -MT /home/you/asm/build/cmain.o -o /home/you/asm/build/cmain.o /home/you/asm/cmain.asm
++ gcc -no-pie -g -o /home/you/asm/build/cmain /home/you/asm/build/cmain.o /home/you/development/nasmkit/build/libnasmkit.a -lm
+built: /home/you/asm/build/cmain
+$ ./build/cmain a b
+argc = 3, sqrt(2) = 1.414214
+```
+
+Leave out the `; nk-libs: -lm` line and the link fails with `undefined reference to 'sqrt'` (see [[Troubleshooting#undefined reference to ... at link time]]).
+
+### Including a layer from your own include file
+
+Because only the `.asm` file is searched, this does **not** add the ncurses libraries:
+
+```nasm
+; myui.inc
+%include "ncurses.inc"
+```
+```nasm
+; ui.asm
+%include "myui.inc"             ; nkbuild does not look inside myui.inc
+```
+
+```text
+/home/you/asm/indirect/ui.asm:5:(.text+0x18): undefined reference to `initscr'
+```
+
+Either `%include "ncurses.inc"` in the `.asm` file too (the include guard makes the second include harmless), or add `; nk-libs: -lncursesw` to it.
+
+## Incremental builds
+
+`nkbuild` skips the build when the binary is newer than **all** of these:
+
+- the source file;
+- every file the source actually included, directly or indirectly, as recorded by `nasm -MD` in `build/prog.d` on the previous build;
+- `build/libnasmkit.a`;
+- `nkbuild` itself.
+
+So editing `io.inc`, your own `mine.inc`, or a routine in `lib/` causes a rebuild; editing an unrelated `.inc` does not. The dependency file for `first.asm` looks like this:
+
+```make
+/home/you/asm/build/first.o : \
+  /home/you/asm/first.asm \
+  /home/you/development/nasmkit/include/io.inc \
+  /home/you/development/nasmkit/include/syscalls.inc
+```
+
+Files pulled in with `incbin` are listed by `nasm -MD` too, so they count as well.
+
+The check uses file modification times. It does not see a change to an installed C library (`libgtk-3`, ...) or to the system's `nasm`/`ld`: rebuild with `-f` after a system upgrade if a program misbehaves. `nkbuild -f` always rebuilds.
+
+
+nkbuild always assembles from the source file's own directory, so relative `%include` and `incbin` paths are relative to the `.asm` file, wherever you start nkbuild from (editor, another terminal directory, `make`). Files pulled in with `incbin` are tracked as dependencies too: change `data.bin` and the program is rebuilt.
+
+## The Makefile
+
+The top-level `Makefile` builds the library and the examples. Run it from the nasmkit directory.
+
+| Target | What it does |
+|---|---|
+| `make` / `make all` | `lib` + `examples` |
+| `make lib` | assembles `lib/*.asm` into `build/lib/*.o` and archives them into `build/libnasmkit.a` |
+| `make examples` | builds every `examples/*.asm` into `examples/build/` (with `nkbuild --force`) |
+| `make run-NAME` | builds `examples/NAME.asm` if needed, then runs it: `make run-hello` |
+| `make test` | runs `tests/run.sh` (see [[Running the Tests]]) |
+| `make clean` | deletes `build/`, `examples/build/` and `tests/build/` |
+
+Make decides whether an example needs rebuilding from the example source, every `include/*.inc` and the library. When it does, it calls `nkbuild --force`.
+
+```text
+$ make run-hello
+./examples/build/hello
+Hello from NASM on Linux x86-64!
+My PID is 825752
+I was given 0 argument(s).
+```
+
+The library objects use the same `nasm -MD` dependency tracking as `nkbuild`. The library flags are `-f elf64 -g -F dwarf -I include/`; override the assembler with `make NASM=/path/to/nasm`.
+
+## Building by hand
+
+What `nkbuild` does, written out, in case you need to build elsewhere:
+
+```sh
+NK=~/development/nasmkit
+make -C $NK lib
+nasm -f elf64 -g -F dwarf -I $NK/include/ -o prog.o prog.asm
+ld -o prog prog.o $NK/build/libnasmkit.a                          # _start program
+gcc -no-pie -g -o prog prog.o $NK/build/libnasmkit.a $(pkg-config --libs gtk+-3.0)   # main program
+```
+
+Without `-no-pie`, `gcc` refuses: see [[Troubleshooting#relocation R_X86_64_32S ... can not be used when making a PIE object]].
+
+## See also
+- [[Your First Program]]
+- [[Starting a Program with nknew]]
+- [[Program Entry - _start vs main]]
+- [[Lite XL Workflow]]
+- [[Troubleshooting]]

@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""doccheck - keep the Obsidian vault in docs/ in step with the code.
+
+Checks:
+  1. every public macro in include/*.inc has a note docs/04 Macros/**/<name>.md
+  2. every [[wikilink]] (and [[note#heading]]) resolves to a note, alias or heading
+  3. every macro note has the required sections
+  4. docs/09 Reference/Macro Index.md matches what tools/docindex generates
+
+Exit status 0 when clean, 1 otherwise. Usage: tools/doccheck [-v]
+"""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+REQUIRED_MACRO_SECTIONS = ["Syntax", "Example", "See also"]
+
+errors = []
+verbose = "-v" in sys.argv
+
+
+def strip_code(text):
+    """Remove fenced code blocks and inline code spans."""
+    out, fence = [], None
+    for line in text.splitlines():
+        m = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if m:
+            tok = m.group(1)
+            if fence is None:
+                fence = tok
+                continue
+            if tok[0] == fence[0] and len(tok) >= len(fence) and line.strip() == tok:
+                fence = None
+                continue
+        if fence is None:
+            out.append(re.sub(r"`[^`]*`", "", line))
+    return "\n".join(out)
+
+
+def frontmatter_aliases(text):
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    if not m:
+        return []
+    fm = m.group(1)
+    inline = re.search(r"^aliases:\s*\[(.*?)\]\s*$", fm, re.M)
+    if inline:
+        return [a.strip().strip("\"'") for a in inline.group(1).split(",") if a.strip()]
+    block = re.search(r"^aliases:\s*\n((?:\s*-\s*.*\n?)+)", fm, re.M)
+    if block:
+        return [l.split("-", 1)[1].strip().strip("\"'") for l in block.group(1).splitlines() if "-" in l]
+    return []
+
+
+def headings(text):
+    return {re.sub(r"\s+", " ", h.strip()).lower()
+            for h in re.findall(r"^#{1,6}\s+(.*)$", strip_code(text), re.M)}
+
+
+notes = [p for p in DOCS.rglob("*.md")
+         if ".obsidian" not in p.parts and ".trash" not in p.parts]
+by_name = {}
+for p in notes:
+    text = p.read_text(encoding="utf-8")
+    entry = {"path": p, "text": text, "headings": headings(text)}
+    for key in [p.stem] + frontmatter_aliases(text):
+        k = key.lower()
+        if k in by_name and by_name[k]["path"] != p:
+            errors.append(f"duplicate note name/alias '{key}': "
+                          f"{by_name[k]['path'].relative_to(DOCS)} and {p.relative_to(DOCS)}")
+        by_name[k] = entry
+
+# 1. macro coverage
+macro_dir = DOCS / "04 Macros"
+macro_notes = {p.stem: p for p in macro_dir.rglob("*.md")} if macro_dir.exists() else {}
+macros = []
+for inc in sorted((ROOT / "include").glob("*.inc")):
+    for name in re.findall(r"^%macro\s+([A-Za-z_]\w*)", inc.read_text(), re.M):
+        if not name.startswith("__"):
+            macros.append((name, inc.name))
+for name, inc in macros:
+    if name not in macro_notes:
+        errors.append(f"macro '{name}' ({inc}) has no note in docs/04 Macros/")
+
+# 3. required sections in macro notes
+for name, p in macro_notes.items():
+    hs = headings(p.read_text(encoding="utf-8"))
+    for sec in REQUIRED_MACRO_SECTIONS:
+        if sec.lower() not in hs:
+            errors.append(f"{p.relative_to(DOCS)}: missing section '## {sec}'")
+
+# 2. links
+# [[target]], [[target#heading]], [[target|text]] and, inside tables,
+# [[target\|text]] (Obsidian needs the pipe escaped there)
+link_re = re.compile(r"!?\[\[([^\]|#\\]*)(?:#([^\]|\\]*))?(?:\\?\|[^\]]*)?\]\]")
+nlinks = 0
+for p in notes:
+    body = strip_code(p.read_text(encoding="utf-8"))
+    for target, heading in link_re.findall(body):
+        nlinks += 1
+        target = target.strip()
+        entry = by_name.get(target.lower()) if target else {"headings": headings(p.read_text())}
+        if entry is None:
+            errors.append(f"{p.relative_to(DOCS)}: broken link [[{target}]]")
+            continue
+        if heading:
+            h = re.sub(r"\s+", " ", heading.strip()).lower()
+            if h not in entry["headings"]:
+                errors.append(f"{p.relative_to(DOCS)}: no heading '{heading}' in [[{target}]]")
+
+# 4. generated Macro Index is current
+import subprocess
+r = subprocess.run([str(ROOT / "tools" / "docindex"), "--check"], capture_output=True, text=True)
+if r.returncode != 0:
+    errors.append(r.stdout.strip() or "Macro Index check failed")
+
+for e in errors:
+    print("doccheck:", e)
+if verbose or not errors:
+    print(f"doccheck: {len(notes)} notes, {len(macros)} macros, {nlinks} links checked, "
+          f"{len(errors)} problem(s)")
+sys.exit(1 if errors else 0)

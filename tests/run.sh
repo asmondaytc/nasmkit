@@ -53,7 +53,32 @@ sleep 1.1; touch "$TMP/inc.asm"
 tools/nkbuild "$TMP/inc.asm" | grep -q "up to date" && bad "edited source rebuilds" || ok "edited source rebuilds"
 tools/nkbuild -f "$TMP/inc.asm" | grep -q "up to date" && bad "--force rebuilds" || ok "--force rebuilds"
 
+mkdir -p "$TMP/ib"; printf 'blob\n' > "$TMP/ib/data.txt"
+printf '%%include "syscalls.inc"\nsection .rodata\nb: incbin "data.txt"\nsection .text\nglobal _start\n_start:\n    sys_write STDOUT, b, 5\n    sys_exit 0\n' > "$TMP/ib/ib.asm"
+tools/nkbuild "$TMP/ib/ib.asm" >/dev/null
+(cd / && "$ROOT/tools/nkbuild" "$TMP/ib/ib.asm") | grep -q "up to date" && ok "incbin dependency: up to date from any directory" || bad "incbin dependency from another directory"
+sleep 1.1; touch "$TMP/ib/data.txt"
+tools/nkbuild "$TMP/ib/ib.asm" | grep -q "up to date" && bad "changed incbin file rebuilds" || ok "changed incbin file rebuilds"
+
 check "hello" bash -c "$B/hello x | grep -q 'given 1 argument'"
+
+echo "== regressions"
+[[ "$(tests/build/cstr_scope_test)" == $'tick\ntick\ntick' ]] && ok "cstr keeps local label scope" || bad "cstr keeps local label scope"
+out=$(tools/nkbuild tests/should_fail/ccallf_bare_label.asm 2>&1) && bad "ccallf rejects bare label" "it assembled" || { [[ "$out" == *"must be a literal with a decimal point"* ]] && ok "ccallf rejects bare label" || bad "ccallf rejects bare label" "$out"; }
+out=$(tools/nkbuild tests/should_fail/narrow_argument.asm 2>&1) && bad "macros reject narrow arguments" "it assembled" || { [[ "$out" == *"is not 64 bits"* ]] && ok "macros reject narrow arguments" || bad "macros reject narrow arguments" "$out"; }
+printf 'section .bss\nx: resq 1\nsection .text\nglobal _start\n_start:\n    mov [x], 5\n    mov qword [x], 5\n    mov eax, 60\n    xor edi, edi\n    syscall\n' > "$TMP/unsized.asm"
+out=$(tools/nkbuild "$TMP/unsized.asm" 2>&1)
+[[ "$out" == *"unsized.asm:6: warning: memory operand has no size"* && "$out" != *"unsized.asm:7:"* ]] && ok "nksizecheck flags unsized memory operands" || bad "nksizecheck" "$out"
+out=$(tools/nkbuild tests/should_fail/rsp_argument.asm 2>&1) && bad "macros reject rsp arguments" "it assembled" || { [[ "$out" == *"uses rsp"* ]] && ok "macros reject rsp arguments" || bad "macros reject rsp arguments" "$out"; }
+rm -rf tests/should_fail/build
+out=$(script -qfec "bash -c 'tests/build/rawtwice_test; stty -a'" /dev/null)
+[[ "$out" == *" icanon "* && "$out" == *" echo "* ]] && ok "term_raw twice then term_restore" || bad "term_raw twice then term_restore"
+out=$(script -qfec "bash -c 'tests/build/rawfail_test; echo rc=\$?; stty -a'" /dev/null | cat -v)
+[[ "$out" == *'^[[?25h^[[?1049l'* && "$out" == *rc=1* && "$out" == *" icanon "* ]] && ok "fail restores terminal" || bad "fail restores terminal" "${out:0:300}"
+out=$( (sleep 0.5; printf '\003') | script -qfec "bash -c 'trap : INT; $B/ansi_demo >/dev/null; echo rc=\$?; stty -a'" /dev/null)
+[[ "$out" == *rc=130* && "$out" == *" icanon "* && "$out" == *" echo "* ]] && ok "Ctrl+C restores terminal, exits by SIGINT" || bad "Ctrl+C restores terminal" "${out:0:300}"
+out=$(echo | tests/build/rawtwice_test 2>&1; tests/build/rawfail_test </dev/null 2>&1 >/dev/null)
+[[ "$out" == *"something broke"* ]] && ok "term_raw without a tty is harmless" || bad "term_raw without a tty" "$out"
 
 echo "== cat"
 head -c 200000 /dev/urandom > "$TMP/big"; printf 'a\n' > "$TMP/a"
@@ -108,6 +133,9 @@ else
   skp "gtk callback" "no display"
   skp "paint render" "no display"
 fi
+
+echo "== documentation"
+if out=$(tools/doccheck 2>&1); then ok "docs: every macro has a note, links resolve"; else bad "docs (tools/doccheck)" "$(echo "$out" | head -20)"; fi
 
 echo
 echo "$pass passed, $failn failed, $skip skipped"

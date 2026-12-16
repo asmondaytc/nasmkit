@@ -1,2 +1,5 @@
 build/
 *.o
+docs/.obsidian/workspace*.json
+docs/.obsidian/cache
+docs/.trash/

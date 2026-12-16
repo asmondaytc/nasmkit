@@ -1,0 +1,141 @@
+---
+tags: [getting-started, tools]
+---
+# Starting a Program with nknew
+
+`tools/nknew` creates a new `.asm` file from one of the templates in `templates/`. Each template is a complete program that builds and runs as it is, with the includes, entry point and skeleton for one kind of program already in place.
+
+## Usage
+
+```sh
+nknew --list                  # show the templates
+nknew TEMPLATE FILE[.asm]     # create FILE.asm from TEMPLATE
+```
+
+```text
+$ nknew --list
+gtk        GTK 3 window
+libc       uses the C library (linked with gcc)
+ncurses    ncurses program
+plain      pure system calls, no libc (linked with ld)
+sdl2       SDL2 window with a frame loop
+terminal   full-screen terminal program with ANSI escapes, no libc
+```
+
+```text
+$ nknew plain sub/demo
+created: /home/you/asm/sub/demo.asm
+$ nkbuild sub/demo.asm
+...
+built: /home/you/asm/sub/build/demo
+$ sub/build/demo
+Hello from demo
+```
+
+Rules:
+
+- `.asm` is added if the name does not end in it.
+- Missing directories are created (`sub/` above).
+- An existing file is never overwritten.
+- Every `{{NAME}}` in the template becomes the file's base name (`demo`). It appears in the header comment and in greetings and window titles.
+
+| Situation | Output | Exit status |
+|---|---|---|
+| created | `created: /absolute/path.asm` | 0 |
+| `--list` | the template list | 0 |
+| wrong number of arguments | `usage: nknew TEMPLATE FILE.asm`, then the list | 1 |
+| file exists | `nknew: sub/demo.asm already exists` | 1 |
+| unknown template | `nknew: no template 'foo' (try --list)` | 2 |
+
+The description in `--list` is the first line of the template file, after `; {{NAME}}.asm - `.
+
+## The templates
+
+All six are built by `make test` ([[Running the Tests]]), so they always assemble and link.
+
+### plain
+
+Pure system calls, no C library, linked with `ld`. Includes [[io.inc]] (and through it [[syscalls.inc]]). Empty `.data` and `.bss` sections are ready for your variables, and `argc`/`argv` are already loaded into `r12`/`r13`:
+
+```nasm
+; demo.asm - pure system calls, no libc (linked with ld)
+
+%include "io.inc"
+
+section .data
+
+section .bss
+
+section .text
+global _start
+
+_start:
+    mov r12, [rsp]              ; argc
+    lea r13, [rsp + 8]          ; argv  (argv[i] = [r13 + i*8])
+
+    print_lit "Hello from demo", 10
+
+    sys_exit 0
+```
+
+Use it for command-line tools: file processing, sockets, processes. See [[Program Entry - _start vs main]] for the stack layout, [[Recipe - Process Command-Line Arguments]] for using `argv`.
+
+### terminal
+
+A full-screen terminal program without libraries, using [[term_ansi.inc]]. It switches to the alternate screen ([[term_alt_screen]]), clears it, hides the cursor, puts the terminal in raw mode ([[term_raw]]) and loops on [[read_key]] until `q` or end of input. On exit it restores everything ([[term_restore]], [[term_show_cursor]], [[term_main_screen]]). Linked with `ld`.
+
+Start here for games and interactive tools in the terminal. See [[Recipe - Interactive Terminal Program]] and [[Example - ansi_demo]].
+
+### libc
+
+A `main` program linked with `gcc`, calling `printf`. Includes [[ccall.inc]] and [[io.inc]], declares `extern printf, puts`, and shows how `main` receives `argc` in `edi` and `argv` in `rsi`:
+
+```nasm
+cfunc main
+    mov r12d, edi               ; argc
+    mov r13, rsi                ; argv
+    ccall printf, greeting, r12
+    xor eax, eax                ; return 0
+cret
+```
+
+Built and run as `greet`:
+
+```text
+$ ./build/greet one two
+Hello from greet, argc = 3
+```
+
+Use it when you want any C library function: `printf`, `qsort`, `strtod`, the maths library. See [[Recipe - Call Any C Function]] and [[ccall]].
+
+### ncurses
+
+An [[ncurses.inc]] program: `initscr`, `cbreak`, `noecho`, `keypad` (note `qword [stdscr]`), cursor hidden, a title line, and a `getch` loop that ends on `q`. Linked with `gcc` and `-lncursesw`. See [[Example - curses_demo]].
+
+### gtk
+
+A [[gtk.inc]] window with a title (the program name), a default size of 400×300, a vertical box and a "Click me" button. Clicking the button calls the `on_click` callback, a [[cfunc]] that prints `clicked` with `g_print`. Closing the window ends `gtk_main` through the `destroy` signal ([[g_signal_connect]]). See [[Recipe - GTK Application]] and [[Example - gtk_hello]].
+
+### sdl2
+
+An [[sdl2.inc]] window (800×600, title = program name) with a renderer and a frame loop: poll events, quit on window close or Escape, clear to a dark colour, present, `SDL_Delay 16`. The `; draw here` comment marks where your drawing goes. See [[Recipe - SDL2 Game Loop]] and [[Example - sdl_demo]].
+
+## From Lite XL: Ctrl+Alt+N
+
+The `nasmkit:new-program` command (Ctrl+Alt+N) runs `nknew` for you:
+
+1. A **Template** prompt lists the templates from `nknew --list`, with their descriptions. Type to filter, pick one with the arrow keys, press Enter.
+2. A **New TEMPLATE program (path)** prompt appears, pre-filled with the project directory and a `/`. Type a name. A relative path is taken relative to the project directory; `.asm` is added if missing.
+3. The new file opens. Press F7 to build it, F5 to run it.
+
+If `nknew` refuses (the file exists, for example), its message appears in the status bar as `nasmkit: nknew: ... already exists`. See [[Lite XL Workflow]].
+
+## Adding your own template
+
+Put a file `templates/NAME.asm` in nasmkit. Its first line must be `; {{NAME}}.asm - DESCRIPTION`, which is what `--list` and the Lite XL prompt show. Use `{{NAME}}` wherever the program's name should appear. `make test` will check that it builds.
+
+## See also
+- [[Your First Program]]
+- [[Building with nkbuild]]
+- [[Lite XL Workflow]]
+- [[Program Entry - _start vs main]]

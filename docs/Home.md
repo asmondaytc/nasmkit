@@ -1,0 +1,108 @@
+---
+tags: [moc]
+aliases: [Index, Start Here]
+---
+# nasmkit
+
+x86-64 Linux assembly with NASM, minus the busywork. nasmkit gives you:
+
+- **macros** for Linux system calls, printing, files, terminal control, and calls into C libraries (ncurses, GTK 3, Cairo, SDL2)
+- a **runtime library** (`libnasmkit.a`) behind those macros
+- **one-command builds** (`nkbuild`) that pick the linker and libraries by reading your source
+- **templates** for new programs (`nknew`)
+- an **editor workflow** in Lite XL: build, run, debug in edb or gdb
+
+You write plain assembly. The macros remove boilerplate; they never hide what the machine does, and every one is documented down to the instructions it produces.
+
+## Start here
+
+1. [[Installation and Toolchain]]: what to install and how to check it
+2. [[Your First Program]]: from an empty file to a running binary
+3. [[Building with nkbuild]]: how programs are assembled and linked
+4. [[Lite XL Workflow]]: F7 build, F5 run, F9 debug
+5. [[Starting a Program with nknew]]: templates for each kind of program
+6. [[Debugging with edb and gdb]]
+
+## Concepts worth reading once
+
+The ideas that make the rest of the docs make sense:
+
+- [[Registers and Calling Conventions]]: which register is for what, and who saves what
+- [[Linux System Calls]] and [[Error Handling]]: how the kernel reports failure (`-errno`)
+- [[How Macro Arguments Are Passed]]: why `sys_write rsi, rdi, rdx` is safe
+- [[Clobbered Registers]]: what each macro family destroys. **Read this one.**
+- [[Program Entry - _start vs main]]: libc or no libc
+- [[Strings - Length vs NUL-terminated]]
+- [[Sections and Data]]: `.text`, `.data`, `.bss`, `db`, `equ`, `struc`
+- [[Stack Alignment]]: why calls into C need a 16-byte aligned stack
+- [[Doubles and SSE Registers]]: floating point for C calls and drawing
+- [[Debug Info and .nolist Macros]]
+
+## The layers
+
+Each include file is a layer. Include only what a program needs.
+
+| Layer | For | Links with |
+|---|---|---|
+| [[syscalls.inc]] | every Linux system call you commonly need, constants, `print_lit`, `cstr` | nothing (ld) |
+| [[io.inc]] | printing numbers and strings, parsing numbers, error exits | nothing |
+| [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
+| [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys | nothing |
+| [[ccall.inc]] | calling any C function, callbacks, `main` | libc (gcc) |
+| [[ncurses.inc]] | curses terminal UIs | ncursesw |
+| [[gtk.inc]] | GTK 3 windows and widgets, Cairo drawing | gtk+-3.0 |
+| [[sdl2.inc]] | SDL2 windows, rendering, input, games | sdl2 |
+
+Every macro has its own note. The full alphabetical list is in [[Macro Index]]. Constant tables are under `05 Constants`, for example [[Syscall Numbers]] and [[Errno Values]]. The runtime routines are in [[libnasmkit Routines]].
+
+## The NASM language
+
+[[NASM Language Guide]] is a complete guide to the assembler itself: [[NASM Syntax Basics]], [[Labels and Symbols]], [[Effective Addresses]], [[Data Definition Pseudo-instructions]], [[Sections and Directives]], [[Structures and Alignment]], and the preprocessor ([[Single-line Macros]], [[Multi-line Macros]], [[Conditional Assembly]], [[Repetition]]). For reading compiler output, see [[GAS vs NASM Syntax]].
+
+## The instruction set
+
+[[x86-64 Instruction Set]] is the reference for every instruction a user-mode program uses, grouped by purpose, with a note for each one. Read these first:
+
+- [[Flags Register]] and [[Condition Codes]]: how `cmp` and `jcc` work together
+- [[Addressing Modes]] and [[Operand Sizes and Zero Extension]]
+- [[SSE and SSE2 Overview]] for floating point and SIMD, then [[AVX and AVX2]]
+- [[CPU Feature Detection]] before you use anything newer than SSE2
+- [[Instruction Performance Basics]]
+
+The everyday ones: [[MOV]], [[LEA]], [[ADD]], [[SUB]], [[CMP]], [[Jcc]], [[CALL]], [[RET]], [[PUSH]], [[POP]], [[TEST]], [[AND]], [[XOR]], [[SHL]], [[IMUL]], [[IDIV]], [[MOVZX]], [[SYSCALL]], [[MOVSD]], [[ADDSD]].
+
+## Learn by example
+
+| Example | Shows |
+|---|---|
+| [[Example - hello]] | the smallest program: system calls, printing numbers, `argc` |
+| [[Example - cat]] | files, read/write loops, short writes, errors that don't stop the program |
+| [[Example - wc]] | the buffered line reader, counting, totals |
+| [[Example - echo_server]] | sockets, `fork`, reaping children |
+| [[Example - ansi_demo]] | colors, cursor, raw keyboard input |
+| [[Example - curses_demo]] | ncurses with arrow keys |
+| [[Example - gtk_hello]] | GTK window, buttons, a callback |
+| [[Example - paint]] | Cairo drawing, mouse events, doubles |
+| [[Example - sdl_demo]] | SDL2 frame loop, events, animation |
+
+## How do I…
+
+- [[Recipe - Read a File Line by Line]]
+- [[Recipe - Process Command-Line Arguments]]
+- [[Recipe - Interactive Terminal Program]]
+- [[Recipe - GTK Application]] / [[Recipe - Drawing with Cairo]]
+- [[Recipe - SDL2 Game Loop]]
+- [[Recipe - TCP Server]]
+- [[Recipe - Run Another Program]]
+- [[Recipe - Allocate Memory]]
+- [[Recipe - Measure Time and Sleep]]
+- [[Recipe - Call Any C Function]]
+- [[Recipe - Add a New Macro]]
+
+## When something goes wrong
+
+[[Troubleshooting]] lists real assembler, linker and runtime errors with their causes and fixes. [[Glossary]] explains the terms.
+
+## About these docs
+
+This vault lives in `docs/` next to the code. `make test` runs `tools/doccheck`, which fails if a macro has no note or a link is broken. To add or change a note, see [[Writing the Docs]] and [[Running the Tests]].

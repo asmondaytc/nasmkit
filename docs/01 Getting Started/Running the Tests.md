@@ -1,0 +1,112 @@
+---
+tags: [getting-started, tests]
+---
+# Running the Tests
+
+`make test` builds everything and checks every layer of nasmkit against known results. Run it after installing, after a system upgrade, and after any change to `include/`, `lib/`, `tools/` or `templates/`. It takes a few seconds.
+
+```sh
+cd ~/development/nasmkit
+make test            # the same as tests/run.sh
+```
+
+The output is one line per check, grouped, then a summary. The exit status is 0 only if nothing failed.
+
+```text
+== build
+  PASS  make + nkbuild
+== templates
+  PASS  template gtk builds
+  PASS  template libc builds
+  ...
+== documentation
+  PASS  docs: every macro has a note, links resolve
+
+39 passed, 0 failed, 0 skipped
+```
+
+A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
+
+## What each group checks
+
+| Group | Check | How |
+|---|---|---|
+| **build** | make + nkbuild | `make all` (library + all examples), then `nkbuild` on every `tests/*_test.asm`. If this fails, the run stops. |
+| **templates** | template NAME builds | every file in `templates/` is turned into a program with `nknew` in a temporary directory and built with `nkbuild` |
+| | template name substitution | the `plain` template, created as `t_plain`, prints `Hello from t_plain` |
+| **io / syscalls** | number/string formatting | `tests/fmt_test` output equals `tests/fmt_test.expected`: [[print_udec]], [[print_sdec]], [[print_hex]] with widths, [[strlen]], [[parse_udec]], arguments passed in "crossed" registers |
+| | errno messages | its stderr is exactly `No such file or directory` and `close: Bad file descriptor (errno 9)`: [[eprint_errno]] and [[or_die]] |
+| | or_die exit status | `or_die` exits with status 1 |
+| | ccallf double arguments | `tests/ccallf_test` (linked with `-lm`) passes doubles in every accepted form (xmm register, `qword [mem]`, literal, negated `%define`) to `printf` and `pow`: [[ccallf]] |
+| **files** | read_file / write_file / next_line | `tests/file_test` writes a file, reads it back, splits lines (with and without a final newline), reads a 300 001-byte file and `/proc/self/status` (size 0 in `stat`): [[read_file]], [[write_file]], [[next_line]] |
+| | read_file missing file | the error message for a missing file |
+| | wc matches wc(1) | `examples/wc` gives the same counts as the system `wc` on three files |
+| | wc on stdin (line reader) | the same through a pipe, which uses [[reader_init]] / [[read_line]] |
+| | wc across reader buffer refills | a 1.3 MB file (`seq 1 200000`), so lines cross the 64 KiB reader buffer |
+| **incremental builds** | unchanged source is skipped | a second `nkbuild` prints `up to date` |
+| | edited source rebuilds | after `touch`, it rebuilds |
+| | --force rebuilds | `nkbuild -f` always rebuilds |
+| | incbin dependency: up to date from any directory | a program that `incbin`s a file, built once, is up to date when nkbuild is started from another directory |
+| | changed incbin file rebuilds | touching the `incbin` file makes the next build rebuild |
+| | hello | `examples/hello x` reports one argument |
+| **regressions** | cstr keeps local label scope | `tests/cstr_scope_test` has a [[cstr]] inside a loop, between `.loop:` and `jnz .loop`; it must assemble and print `tick` three times |
+| | ccallf rejects bare label | `tests/should_fail/ccallf_bare_label.asm` must **fail** to build, with the message `must be a literal with a decimal point` ([[ccallf]]) |
+| | macros reject narrow arguments | `tests/should_fail/narrow_argument.asm` (`print_udec ax`) must **fail** to build with `is not 64 bits` ([[How Macro Arguments Are Passed#What you may pass]]) |
+| | macros reject rsp arguments | `tests/should_fail/rsp_argument.asm` (`print_udec qword [rsp+8]`) must **fail** to build with `uses rsp` |
+| | nksizecheck flags unsized memory operands | building a file with `mov [x], 5` prints the `memory operand has no size` warning for that line and not for the `mov qword [x], 5` line ([[Building with nkbuild#The size check]]) |
+| | term_raw twice then term_restore | calling [[term_raw]] twice, then [[term_restore]] once, leaves the terminal in normal mode (`stty -a` shows `icanon` and `echo`) |
+| | fail restores terminal | [[fail]] in raw mode shows the cursor, leaves the alternate screen, restores the mode and exits with 1 |
+| | Ctrl+C restores terminal, exits by SIGINT | Ctrl+C in `examples/ansi_demo` restores the terminal and the program dies by `SIGINT` (status 130) |
+| | term_raw without a tty is harmless | the same programs with stdin not a terminal run normally |
+| **cat** | binary file, stdin, continues after error | `examples/cat` copies 200 KB of random bytes exactly, copies stdin, and on a missing file prints an error, continues with the next file and exits with 1 |
+| **sockets** | echo server round trip | starts `examples/echo_server` on a random port, sends `ping`, expects `ping` back |
+| **terminal** | ansi raw keys | runs `examples/ansi_demo` in a pseudo-terminal (`script`), types `z` and `q`, checks the coloured key code and `Bye.` |
+| | ncurses demo | runs `examples/curses_demo` in a pseudo-terminal, sends Down and `q`, expects a clean exit |
+| **graphics** | sdl2 runs (dummy video) | `examples/sdl_demo` with `SDL_VIDEODRIVER=dummy` must still be running after 1 s (no window appears) |
+| | gtk callback | `examples/gtk_hello` under gdb: stops at `gtk_main`, calls the `on_click` callback by hand, checks the label text `Clicked 1 time(s)` |
+| | paint: events + cairo render | `examples/paint` under gdb: fakes a button press and a motion event, checks that 2 points were recorded, renders `on_draw` into a 100×60 PNG |
+| **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
+
+The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.
+
+## Running parts by hand
+
+The test programs stay in `tests/build/` and the examples in `examples/build/` after a run, so you can rerun one check:
+
+```sh
+tests/build/fmt_test | diff - tests/fmt_test.expected
+examples/build/wc README.md
+tools/doccheck -v
+```
+
+`tools/doccheck -v` also prints a summary line on success: notes, macros and links checked.
+
+## Adding a test
+
+Most tests are a small program whose output is compared with a file.
+
+1. Write `tests/NAME_test.asm`. Print results with [[print_udec]], [[print_hex]], [[print_lit]] and friends, one result per line. The build step builds every `tests/*_test.asm` automatically, so a test that does not assemble already fails `make + nkbuild`.
+2. Run it and check the output by hand. When it is right, save it:
+   ```sh
+   tools/nkbuild tests/NAME_test.asm
+   tests/build/NAME_test > tests/NAME_test.expected
+   ```
+3. Add a check to `tests/run.sh`, in the group it belongs to, with the helpers `ok`, `bad` and `check`:
+   ```sh
+   out=$(tests/build/NAME_test 2>&1)
+   [[ "$out" == "$(cat tests/NAME_test.expected)" ]] && ok "NAME" || bad "NAME" "$out"
+   ```
+   `check NAME COMMAND...` passes when the command exits with 0, which suits tests that are a pipeline or a `cmp`:
+   ```sh
+   check "cat binary file" cmp <($B/cat "$TMP/big") "$TMP/big"
+   ```
+   `$TMP` is a temporary directory removed at the end; `$B` is `examples/build`.
+4. A test that must **not** assemble goes in `tests/should_fail/` (it is not built by the build step); check its error message in `run.sh` the way the `ccallf rejects bare label` check does.
+5. A program that needs `main` or a C library is fine: the `; nk-libs:` and `%include` rules of [[Building with nkbuild]] apply to tests too.
+
+If you add a macro to `include/`, the documentation check fails until the macro has a note: see [[Recipe - Add a New Macro]] and [[Writing the Docs]].
+
+## See also
+- [[Building with nkbuild]]
+- [[Installation and Toolchain]]
+- [[Writing the Docs]]

@@ -5,6 +5,17 @@ system calls, ANSI terminal control, ncurses, GTK 3 and SDL2, a one-command
 build that picks the right linker and libraries, and a Lite XL plugin that
 builds, runs and opens programs in edb or gdb.
 
+## Documentation
+
+The full manual is an Obsidian vault in [`docs/`](docs/Home.md): open the
+`docs` folder as a vault in Obsidian (or read the Markdown anywhere). It has a
+note for every macro, the concepts behind them, constant tables, example
+walkthroughs, how-to recipes and troubleshooting. Start at `docs/Home.md`.
+
+`make test` runs `tools/doccheck`: it fails if a macro has no note or a link
+is broken. After editing macro notes, run `tools/docindex` to refresh the
+Macro Index.
+
 ## Toolchain
 
 | Piece | Used for |
@@ -35,6 +46,9 @@ templates/          starting points for new programs (see nknew)
 tests/              make test
 tools/nkbuild       build one .asm file
 tools/nknew         new program from a template
+tools/doccheck      check the docs vault against the code
+tools/docindex      regenerate docs/09 Reference/Macro Index.md
+docs/               the manual: an Obsidian vault
 editor/lite-xl/     the Lite XL plugin
 ```
 
@@ -115,8 +129,10 @@ grows with `mremap`. For stdin, pipes or huge files use the buffered reader:
 ### Macro arguments
 
 Macro arguments follow the man-page order, and may be any 64-bit register,
-immediate, label, or sized memory operand (`qword [fd]`), in any combination:
-arguments go through the stack, so `sys_write rsi, rdi, rdx` is safe.
+immediate (signed 32-bit range), label, or 64-bit memory operand
+(`qword [fd]`), in any combination: arguments go through the stack, so
+`sys_write rsi, rdi, rdx` is safe. Narrower operands (`eax`, `ax`, `al`,
+`dword [x]`) and immediates that do not fit are assembly errors.
 Syscalls clobber `rax`, `rcx`, `r11` and the argument registers.
 
 ### C libraries
