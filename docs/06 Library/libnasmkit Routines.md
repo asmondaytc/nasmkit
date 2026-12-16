@@ -103,6 +103,19 @@ aliases:
   - nk_sound_play
   - nk_sound_free
   - nk_sound_busy
+  - nk_spawn_io
+  - nk_wait_pid
+  - nk_wait_any
+  - nk_kill_pid
+  - nk_run
+  - nk_run_timeout
+  - nk_run_shell
+  - nk_run_cmd
+  - nk_pipe_run
+  - nk_run_capture
+  - nk_run_capture_alloc
+  - nk_cmd_split
+  - nk_spawn_env
 ---
 # libnasmkit Routines
 
@@ -171,6 +184,12 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_args_init_start`, `nk_args_init_main` | `lib/args.asm` | [[args_init]], [[args_init_main]] | record argc, argv, envp |
 | `nk_arg`, `nk_getenv` | `lib/args.asm` | [[arg]], [[env_get]] | an argument / an environment variable |
 | `nk_argc`, `nk_argv`, `nk_envp` | `lib/args.asm` | none (data) | the recorded values |
+| `nk_spawn_io` | `lib/spawn.asm` | [[spawn]], [[spawn_io]] | start a program in the background (the core of the layer) |
+| `nk_wait_pid`, `nk_wait_any`, `nk_kill_pid` | `lib/spawn.asm` | [[wait_pid]], [[wait_any]], [[kill_pid]] | wait for children (with a time limit), send signals |
+| `nk_run`, `nk_run_timeout`, `nk_run_shell`, `nk_run_cmd` | `lib/spawn.asm` | [[run]], [[run_timeout]], [[run_shell]], [[run_cmd]] | run and wait |
+| `nk_pipe_run` | `lib/spawn.asm` | [[pipe_run]] | `a \| b` |
+| `nk_run_capture`, `nk_run_capture_alloc` | `lib/spawn.asm` | [[run_capture]], [[run_capture_alloc]] | run with stdin data, capture stdout |
+| `nk_cmd_split`, `nk_spawn_env` | `lib/spawn.asm` | [[cmd_split]], [[spawn_env]] | shell-style word splitting; the children's environment |
 | `nk_dump_regs`, `nk_assert_fail` | `lib/debug.asm` | [[dump_regs]], [[assert]] | register dump, assertion failure |
 | `nk_rand_seed`, `nk_rand_seed_os` | `lib/random.asm` | [[rand_seed]] | seed with a number / from the OS |
 | `nk_rand`, `nk_rand_range`, `nk_rand_double` | `lib/random.asm` | [[rand]], [[rand_range]], [[rand_double]] | random numbers |
@@ -452,6 +471,48 @@ The same with a NUL-terminated key: `(Map *m, const char *key [, long value])`. 
 ### nk_argc, nk_argv, nk_envp
 Three qwords in `.bss`, 0 until one of the init routines runs.
 
+## lib/spawn.asm
+Running other programs for [[spawn.inc]]; how a child is started (`clone(CLONE_VM | CLONE_VFORK)`, the error passed back in shared memory) is in [[spawn.inc#How a program is started]]. "Status" below: 0–255 exit status, 128 + N killed by signal N, negative `-errno`. Uses `nk_mem_alloc` and friends, `nk_read_file` and `nk_envp`. Not thread-safe.
+
+### nk_spawn_io
+`long nk_spawn_io(char **argv, int in, int out, int err)` → the child's pid, or `-errno` (`-EINVAL` for a null or empty `argv`). A descriptor other than -1 becomes the child's 0, 1 or 2. Searches `PATH` like `execvp` (skipping `EACCES` candidates, `/bin/sh` for `ENOEXEC`), passes the environment from [[nk_spawn_env]], `nk_envp` or `/proc/self/environ`. Wrapped by [[spawn]] and [[spawn_io]].
+
+### nk_wait_pid
+`long nk_wait_pid(long pid, long ms)` → status, `rdx` = pid; `-ETIMEDOUT` after `ms` milliseconds (`ms` < 0: no limit); `-ECHILD`. With a limit: `wait4(WNOHANG)`, then `pidfd_open` + `poll`; without a pidfd, `wait4(WNOHANG)` with growing naps (1 to 32 ms). Wrapped by [[wait_pid]].
+
+### nk_wait_any
+`long nk_wait_any(long ms)` → `nk_wait_pid(-1, ms)`: the first child to end, `rdx` = its pid. Wrapped by [[wait_any]].
+
+### nk_kill_pid
+`long nk_kill_pid(long pid, long sig)` → 0 or `-errno` (the `kill` system call). Wrapped by [[kill_pid]].
+
+### nk_run
+`long nk_run(char **argv)` → status. [[nk_spawn_io]] with -1, -1, -1, then [[nk_wait_pid]] with no limit. Wrapped by [[run]].
+
+### nk_run_timeout
+`long nk_run_timeout(char **argv, long ms)` → status, or `-ETIMEDOUT` after killing (`SIGKILL`) and reaping the child. Wrapped by [[run_timeout]].
+
+### nk_run_shell
+`long nk_run_shell(const char *cmd)` → status of `/bin/sh -c cmd`. Wrapped by [[run_shell]].
+
+### nk_run_cmd
+`long nk_run_cmd(const char *line)` → status: [[nk_cmd_split]], [[nk_run]], free; `-ENOENT` for a line without words. Wrapped by [[run_cmd]].
+
+### nk_pipe_run
+`long nk_pipe_run(char **argv1, char **argv2)` → status of `argv2`, `rdx` = status of `argv1`. One `pipe2(O_CLOEXEC)`; both ends closed in the caller before waiting. Wrapped by [[pipe_run]].
+
+### nk_run_capture
+`long nk_run_capture(char **argv, void *buf, long size, const void *in, long inlen)` → status, `rdx` = bytes stored (≤ `size`), `rcx` = bytes written by the program. `in` = 0: the child shares the caller's stdin. One `poll` loop feeds the input (non-blocking, `SIGPIPE` ignored meanwhile) and drains the output. Wrapped by [[run_capture]].
+
+### nk_run_capture_alloc
+`long nk_run_capture_alloc(char **argv, const void *in, long inlen)` → status, `rdx` = a heap block with the output and a 0 byte after it, `rcx` = length; `rdx` = 0 when the status is negative. Wrapped by [[run_capture_alloc]].
+
+### nk_cmd_split
+`char **nk_cmd_split(const char *line)` → one heap block: the pointer array (0-terminated) followed by the words' text; `rdx` = number of words; `-EINVAL` for an unclosed quote or a final backslash, `-ENOMEM`. The rules of Python's `shlex.split`. Wrapped by [[cmd_split]].
+
+### nk_spawn_env
+`void nk_spawn_env(char **envp)`. Stores the environment for later children; 0 = the default. Wrapped by [[spawn_env]].
+
 ## lib/debug.asm
 ### nk_dump_regs
 Not a C function: called by the [[dump_regs]] macro with the file name, line, all 16 registers and the flags already pushed in a fixed order (flags at `[rsp + 8]` on entry). It formats them to stderr with `nk_vfprint` and returns; the macro pops everything back.
@@ -649,12 +710,13 @@ $(LIB): $(LIBOBJ)
 | any [[heap.inc]] macro | `heap.o` (about 740 bytes of code), plus `io.o` and `str.o` (`nk_fput_hex` for its error message, `nk_mem_set`/`nk_mem_copy`) |
 | any [[vec.inc]] macro | `vec.o` (about 340 bytes), plus `heap.o`, `io.o`, `str.o` |
 | any [[map.inc]] macro | `map.o` (about 880 bytes), plus `heap.o`, `vec.o` (for `nk_oom`), `io.o`, `str.o` |
+| any [[spawn.inc]] macro | `spawn.o` (about 3.5 KB), plus `args.o`, `file.o`, `heap.o`, `io.o`, `str.o` |
 | any [[game.inc]] macro | `game.o` (about 2.4 KB of code) and `font5x7.o` (665 bytes of font data), plus `heap.o`, `io.o`, `str.o`; the program must link SDL2 |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[spawn.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]

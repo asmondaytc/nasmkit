@@ -1,0 +1,88 @@
+true: 0
+false: 1
+exit 42: 42
+exit 255: 255
+SIGTERM: 143
+SIGKILL: 137
+SIGSEGV: 139
+not in PATH: -2
+no such path: -2
+not executable: -13
+a directory: -13
+empty name: -2
+null argv: -22
+no zombies: -10
+PATH: 0 [hello from PATH: one / two words
+]
+only non-executable: -13
+skips non-executable: 0 [executable one
+]
+no #! line: 0 [no shebang x
+]
+env: 0 [hello
+]
+spawn_env: 0 [custom
+]
+default PATH: 0 [nopath
+]
+empty PATH entry: 0 [in the current directory
+]
+env again: 0 [hello
+]
+exact: 0 8 8 [abcdefgh]
+short: 0 5 8 [abcde]
+none: 0 0 8
+1 MiB into 16: 0 16 1048576 guard #
+alloc 1 MiB: 0 1048576 lines 65536 nul 0
+alloc failed: -2 0 0
+wc: 0 [3
+]
+empty input: 0 0
+cat 1 MiB both ways: 0 1048576 same 1
+input not read: 0 0
+SIGPIPE action restored: 1
+child has our signal mask: 1
+run_timeout: -110 in time 1
+run_timeout finished: 7
+spawn: pid > 0 1
+wait_pid 0 ms: -110
+wait_pid 100 ms: -110 pid 1
+kill_pid: 0
+wait_pid: 143
+wait_pid again: -10
+wait_pid again, with a limit: -10
+wait_pid on init: -10
+wait_any: sum 6 pids 3 then -10
+wait_any 50 ms: -110
+wait_any 5 s: 0 pid 1
+a
+b
+c
+sort: 0 0
+statuses: 4 3
+y
+yes | head: 0 141
+missing writer: -2
+missing reader: -2
+no zombies: -10
+child fds: [0
+1
+2
+3
+]
+child fds with input: [0
+1
+2
+3
+]
+0 1 2 3 
+our fds: 0 1 2 
+a b|c d|e"f|| 0
+its 0
+run_cmd status: 9
+unbalanced: -22
+blank: -2
+not found: -2
+HI
+run_shell: 5
+no zombies: -10
