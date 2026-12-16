@@ -39,12 +39,21 @@ include/            %include these from your programs
   proc.inc          proc/endproc with named args and locals, invoke; .if/.while/.repeat
   fmt.inc           print/eprint/fprint/sprint: C-style formatting (%d %x %s %f ...)
   str.inc           compare, copy, search, split, trim strings; parse numbers; mem_*
+  heap.inc          mem_alloc/mem_free/mem_realloc without libc (catches double free)
+  vec.inc           growable arrays of any element size
+  map.inc           hash maps: string keys -> 64-bit values
+  args.inc          argv and environment: args_init, arg I, env_get NAME
+  time.inc          clocks, sleep_ms, dates (time_format, time_split)
+  random.inc        seeded or OS-seeded random numbers, unbiased ranges
+  debug.inc         dump_regs (changes nothing), assert COND
   ncurses.inc       ncurses externs, colors, attributes, KEY_* codes
   gtk.inc           GTK 3 + Cairo externs, GDK event offsets, g_signal_connect
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
 lib/                runtime routines behind io.inc / term_ansi.inc -> build/libnasmkit.a
 examples/           hello, cat, wc, echo_server, ansi_demo, curses_demo, gtk_hello,
                     paint, sdl_demo
+apps/todo/          a full-screen to-do list (3 source files, terminal)
+apps/notes/         a GTK text editor (2 source files)
 templates/          starting points for new programs (see nknew)
 tests/              make test
 tools/nkbuild       build one .asm file
@@ -62,7 +71,7 @@ make                          # library + every example
 tools/nkbuild prog.asm        # build any program -> ./build/prog next to it
 make run-hello                # build and run examples/hello.asm
 make test                     # build everything and check every layer
-tools/nknew --list            # templates: plain terminal libc ncurses gtk sdl2
+tools/nknew --list            # templates: plain structured terminal libc ncurses gtk sdl2 project
 tools/nknew gtk ~/asm/paint   # creates ~/asm/paint.asm from the gtk template
 ```
 
@@ -128,6 +137,33 @@ widths and precision, and formats doubles exactly like C (the test suite
 compares ~2000 random cases with C-style formatting on every run). It is
 named `print`, not `printf`, so programs that use libc can still call
 `printf`.
+
+### Memory, collections, arguments
+
+```nasm
+%include "map.inc"
+%include "args.inc"
+
+_start:
+    args_init                       ; first line: records argv / environment
+    env_get "HOME"                  ; rax = value or 0
+    mem_alloc 4096                  ; rax = block (no libc needed)
+    map_init counts
+    map_slotn counts, rax, rdx      ; key = pointer + length (e.g. a token)
+    inc qword [rax]                 ; count it
+```
+
+### Projects with several files
+
+```sh
+nknew project ~/asm/myapp           # nkproject, src/, include/, Makefile
+cd ~/asm/myapp && nkbuild .         # or F7 on any of its files in Lite XL
+```
+
+A header declares the shared functions with `extern` and every file
+includes it, the defining file too (NASM then makes the definitions
+global). `nkbuild` reassembles only what changed and links once.
+`apps/todo` and `apps/notes` are complete programs built this way.
 
 ### Pure system calls
 
