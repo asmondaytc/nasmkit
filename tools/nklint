@@ -3,6 +3,11 @@
 
     nklint FILE.asm...          warnings on stderr; exit 1 if there were any
     nklint --explain MACRO      what nklint believes MACRO changes and returns
+    nklint --state [--stdin] FILE LINE [REG]
+                                what nklint knows about each register just
+                                before LINE (one per line; only REG if given;
+                                --stdin: the text comes from standard input,
+                                FILE only says where it lives)
 
 The classic nasmkit bug: a value kept in rax, rcx, rdx, rsi, rdi or r8-r11
 and read again after a `print`, `invoke` or any other macro or call that
@@ -230,7 +235,32 @@ class Lint:
             m.setdefault(k, v)
         # registers the program set itself: only those set on both paths
         m["@user"] = a.get("@user", frozenset()) & b.get("@user", frozenset())
+        # (for --state) where each kept value was set: on both paths
+        sa, sb = a.get("@set", {}), b.get("@set", {})
+        m["@set"] = {r: sa[r] | sb[r] for r in sa if r in sb}
         return m
+
+    # ---- for --state: where a register's value came from ---------------------
+    @staticmethod
+    def wrote(st, regs, desc, lineno):
+        s = dict(st.get("@set", {}))
+        for r in regs:
+            if r and not r.startswith("@"):
+                s[r] = frozenset({(desc, lineno)})
+        st["@set"] = s
+
+    @staticmethod
+    def forget(st, regs):
+        s = st.get("@set")
+        if s and any(r in s for r in regs):
+            st["@set"] = {k: v for k, v in s.items() if k not in regs}
+
+    @staticmethod
+    def bare(states):
+        """the states without the --state notes (so they cannot change
+        how many times the code is gone over)"""
+        return {k: None if v is None else {kk: vv for kk, vv in v.items() if kk not in ("@set", "@from")}
+                for k, v in states.items()}
 
     def run(self, lines):
         # parse once: (lineno, kind, name, operands, quiet)
@@ -311,8 +341,9 @@ class Lint:
         for _ in range(6):
             self.jumps_in = {}
             Lint.loops, Lint.cont = [], []
-            self.exec_block(0, len(stmts), {}, top=True)
-            if self.jumps_in == self.label_in:
+            self.before = {}
+            self.exec_block(0, len(stmts), {"@from": "the top of the file"}, top=True)
+            if self.bare(self.jumps_in) == self.bare(self.label_in):
                 break
             self.label_in = self.jumps_in
         return self.out
@@ -322,14 +353,16 @@ class Lint:
         i = start
         while i < end:
             lineno, kind, name, ops, quiet = self.stmts[i]
+            self.before[lineno] = None if state is None else dict(state)
             if kind == "label":
                 if name in self.followed:
                     # what falls through, merged with what the jumps bring
                     state = self.merge(state, self.label_in.get(name))
                     if state is None:
-                        state = {}
+                        state = {"@from": "the label %s, line %d" % (name, lineno)}
                 else:
-                    state = {}                  # reached from elsewhere: unknown
+                    # reached from elsewhere: unknown
+                    state = {"@from": "the label %s, line %d (reached from elsewhere)" % (name, lineno)}
                 i += 1
                 continue
             if name == ".if":
@@ -344,10 +377,13 @@ class Lint:
                     self.loops[-1].append(state if name == ".break" else None)
                     if name == ".continue":
                         self.cont[-1] = self.merge(self.cont[-1], state)
-                state = None
+                if not ops:
+                    state = None                # (.break COND goes on when COND is false)
                 i += 1
                 continue
             state = self.exec_one(state, lineno, name, ops, quiet)
+            if state:
+                self.forget(state, [r for r in state if not r.startswith("@")])
             i += 1
         return state
 
@@ -422,7 +458,7 @@ class Lint:
     def exec_one(self, state, lineno, name, ops, quiet):
         if state is None:
             if name in ("proc", "cfunc", "testcase"):
-                return {}
+                return {"@from": "the start of %s %s, line %d" % (name, (ops or ["?"])[0], lineno)}
             return None                         # unreachable code
         allregs = [r for r in regs_in(" ".join(ops))]
         mem = []
@@ -433,7 +469,7 @@ class Lint:
         if name == "endtest":
             name = "endproc"
         if name in ("proc", "endproc", "cfunc"):
-            return None if name == "endproc" else {}
+            return None if name == "endproc" else {"@from": "the start of %s %s, line %d" % (name, (ops or ["?"])[0], lineno)}
         if name in ("uses", "local"):
             return state
         if name in self.table and name not in ("call",):
@@ -451,6 +487,7 @@ class Lint:
                 if printer and r in user and r not in allregs:
                     continue                    # (stays marked as changed)
                 st.pop(r, None)
+                self.wrote(st, [r], "the result of `%s`" % name, lineno)
             st["@user"] = user - clob
             if name in END_MACROS:
                 return None
@@ -462,7 +499,7 @@ class Lint:
             # a macro of the program itself: what it does is not known, so
             # from here on nothing is assumed (no warnings until set again)
             self.read(state, lineno, allregs, quiet)
-            return {}
+            return {"@from": "your macro %s, line %d" % (name, lineno)}
         # an instruction
         base = name
         if base.startswith("rep"):
@@ -482,10 +519,12 @@ class Lint:
             for r in used + (["rcx"] if rep else []) + (["rax"] if "lods" in what else []):
                 if r != "rax" or "lods" in what:
                     st.pop(r, None)
+                    self.wrote(st, [r], "set by `%s`" % what.strip(), lineno)
             return st
         if name == "syscall":
             self.read(state, lineno, ["rax"], quiet)
             st.pop("rax", None)
+            self.wrote(st, ["rax"], "the result of `syscall`", lineno)
             st["rcx"] = ("`syscall`", lineno)
             st["r11"] = ("`syscall`", lineno)
             return st
@@ -495,42 +534,52 @@ class Lint:
             if target.startswith(".") and not target.startswith("..@"):
                 target = self.scope_at.get(lineno, "") + target
             if target in self.plain_labels:
-                return {}                       # a hand-written routine: its own rules
+                # a hand-written routine: its own rules
+                return {"@from": "`call %s`, line %d (a routine with its own rules)" % (target, lineno)}
             for r in VOLATILE:
                 st[r] = ("`call %s`" % target, lineno)
             st.pop("rax", None)
             st.pop("rdx", None)
             for i in range(16):
                 st.pop("xmm%d" % i, None)       # floats: too many conventions
+            self.forget(st, ["xmm%d" % i for i in range(16)])
+            self.wrote(st, ["rax", "rdx"], "the result of `call %s`" % target, lineno)
             for r in CALL_RESULTS.get(target, ()):
                 st.pop(r, None)
+                self.wrote(st, [r], "the result of `call %s`" % target, lineno)
             return st
         if name in ("div", "idiv", "mul") or (name == "imul" and len(ops) == 1):
             self.read(state, lineno, allregs + ["rax"] + (["rdx"] if name in ("div", "idiv") else []), quiet)
             st.pop("rax", None)
             st.pop("rdx", None)
+            self.wrote(st, ["rax", "rdx"], "your value", lineno)
             return st
         if name in ("cqo", "cdq", "cwd"):
             self.read(state, lineno, ["rax"], quiet)
             st.pop("rdx", None)
+            self.wrote(st, ["rdx"], "your value", lineno)
             return st
         if name in ("cdqe", "cwde", "cbw"):
             self.read(state, lineno, ["rax"], quiet)
+            self.wrote(st, ["rax"], "your value", lineno)
             return st
         if name == "cpuid":
             self.read(state, lineno, ["rax"], quiet)  # (rcx only for some leaves)
             for r in ("rax", "rbx", "rcx", "rdx"):
                 st.pop(r, None)
+            self.wrote(st, ["rax", "rbx", "rcx", "rdx"], "set by `cpuid`", lineno)
             return st
         if name in ("rdtsc", "rdtscp", "xgetbv"):
             if name == "xgetbv":
                 self.read(state, lineno, ["rcx"], quiet)
             for r in ("rax", "rdx", "rcx"):
                 st.pop(r, None)
+            self.wrote(st, ["rax", "rdx", "rcx"], "set by `%s`" % name, lineno)
             return st
         if name in ("cmpxchg",):
             self.read(state, lineno, allregs + ["rax"], quiet)
             st.pop("rax", None)
+            self.wrote(st, ["rax"], "your value", lineno)
             return st
         if name in ("loop", "loope", "loopne", "loopz", "loopnz"):
             self.read(state, lineno, ["rcx"], quiet)
@@ -558,6 +607,7 @@ class Lint:
             self.read(state, lineno, allregs, quiet)
             for r in allregs if dest_is_reg else sregs:
                 st.pop(r, None)
+                self.wrote(st, [r], "your value", lineno)
             return st
         zero = name in ZERO_IDIOM and len(ops) == 2 and dest_is_reg and regs_in(ops[1]) == dregs and "[" not in ops[1]
         write_only = (name in WRITE_ONLY or name.startswith("set") or zero
@@ -567,12 +617,72 @@ class Lint:
             self.read(state, lineno, [] if zero else sregs if write_only else allregs, quiet)
             st.pop(dregs[0], None)
             st["@user"] = state.get("@user", frozenset()) | {dregs[0]}
+            self.wrote(st, [dregs[0]], "your value", lineno)
         else:
             self.read(state, lineno, allregs, quiet)  # memory destination: its address is read
         return st
 
 
+# ---- --state: what is known about the registers at a line ----------------------
+def describe(state, reg):
+    """one register's line for --state"""
+    if reg in state:
+        what, at = state[reg]
+        return "changed by %s on line %d" % (what, at)
+    sets = state.get("@set", {}).get(reg)
+    if sets:
+        by = {}
+        for desc, at in sets:
+            by.setdefault(desc, []).append(at)
+        parts = []
+        for desc in sorted(by, key=lambda d: min(by[d])):
+            at = sorted(by[desc])
+            where = ("line %d" % at[0]) if len(at) == 1 else "lines " + ", ".join(map(str, at[:-1])) + " or %d" % at[-1]
+            parts.append(("%s, set on %s" if desc == "your value" else "%s on %s") % (desc, where))
+        return " or ".join(parts)
+    return "nothing known (after %s)" % state.get("@from", "the top of the file")
+
+
+def state_report(path, text, line, reg=None):
+    lint = Lint(macro_table(), path)
+    lint.run(text.split("\n"))
+    after = sorted(n for n in lint.before if n >= line)
+    if after:
+        state = lint.before[after[0]]
+    elif lint.before:
+        return ["no code here"]
+    else:
+        return ["no code here"]
+    if state is None:
+        return ["unreachable (no path leads here: after a jump, return or the end of a proc)"]
+    if reg is not None:
+        r = norm(reg)
+        if r is None:
+            return ["%s: not a register" % reg]
+        return ["%s: %s" % (r, describe(state, r))]
+    regs = [r for r in GPR if r != "rsp"]
+    regs += sorted({r for r in list(state) + list(state.get("@set", {})) if r.startswith("xmm")},
+                   key=lambda r: int(r[3:]))
+    return ["%s: %s" % (r, describe(state, r)) for r in regs]
+
+
 def main(argv):
+    if argv and argv[0] == "--state":
+        rest = argv[1:]
+        stdin = bool(rest) and rest[0] == "--stdin"
+        if stdin:
+            rest = rest[1:]
+        if len(rest) not in (2, 3) or not rest[1].isdigit():
+            print("usage: nklint --state [--stdin] FILE LINE [REG]", file=sys.stderr)
+            return 2
+        try:
+            text = sys.stdin.read() if stdin else open(rest[0], errors="replace").read()
+        except OSError as e:
+            print("nklint: %s: %s" % (rest[0], e.strerror), file=sys.stderr)
+            return 2
+        for l in state_report(rest[0], text, int(rest[1]), rest[2] if len(rest) == 3 else None):
+            print(l)
+        return 0
     if len(argv) >= 2 and argv[0] == "--explain":
         clob, res = macro_table().get(argv[1], (None, None))
         if clob is None:
