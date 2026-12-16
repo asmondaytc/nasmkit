@@ -3,7 +3,7 @@ tags: [layer]
 ---
 # thread.inc
 
-Threads, locks and atomic operations, with no C library: start a function in a new thread and wait for its result, spread a loop over every CPU, protect shared data with a mutex, and count or flag with atomic instructions.
+Threads, locks and atomic operations, with no C library: start a function in a new thread and wait for its result, spread a loop over every CPU, protect shared data with a mutex, let threads wait for each other with conditions, hand work to several threads through a work queue, and count or flag with atomic instructions.
 
 ```nasm
 %include "thread.inc"
@@ -11,17 +11,19 @@ Threads, locks and atomic operations, with no C library: start a function in a n
     thread_join rax                 ; rax = what work returned
     parallel_for 1000, piece, ctx   ; piece(i, ctx) for i = 0 .. 999, on all CPUs
     mutex_lock mtx / mutex_unlock mtx
+    cond_wait cnd, mtx / cond_signal cnd
+    queue_push q, rax / queue_pop q / queue_done q
     atomic_add total, rax
 ```
 
 ## When to use it
-When a program has work that can be cut into independent parts and one CPU is too slow: hashing or compressing many files, searching, number crunching, rendering. A modern machine has 4 to 32 CPUs, and a single-threaded program uses one. [[parallel_for]] is the easy way in (see [[Recipe - Use All CPU Cores]]); [[thread_start]] and [[thread_join]] are for threads that each do something different, such as a worker that runs beside the main loop.
+When a program has work that can be cut into independent parts and one CPU is too slow: hashing or compressing many files, searching, number crunching, rendering. A modern machine has 4 to 32 CPUs, and a single-threaded program uses one. [[parallel_for]] is the easy way in (see [[Recipe - Use All CPU Cores]]); the work queue ([[queue_pop]]) is for work that is not known in advance, such as the folders of a tree that is being walked; [[thread_start]] and [[thread_join]] are for threads that each do something different, such as a worker that runs beside the main loop.
 
 Not needed for waiting on several things at once (sockets, a terminal, child processes): `poll` in one thread does that with less trouble (see [[net.inc]], [[spawn.inc]]). Threads pay off for *computing* in parallel.
 
 ## What it includes and needs
 - Includes [[syscalls.inc]] and [[io.inc]].
-- Runtime: `lib/thread.asm` and `lib/mutex.asm` in `libnasmkit.a`, linked automatically. Works in `_start` programs. In `main` programs too, but the threads themselves must not call C functions (see [[#What is safe in the library]]).
+- Runtime: `lib/thread.asm`, `lib/mutex.asm` and `lib/queue.asm` in `libnasmkit.a`, linked automatically. Works in `_start` programs. In `main` programs too, but the threads themselves must not call C functions (see [[#What is safe in the library]]).
 
 ## Macros
 | Macro | Does | `rax` |
@@ -34,12 +36,21 @@ Not needed for waiting on several things at once (sockets, a terminal, child pro
 | [[mutex_lock]] `M` | wait for the lock and take it | — |
 | [[mutex_trylock]] `M` | take it if free | 1 / 0 |
 | [[mutex_unlock]] `M` | release it | — |
+| [[cond_wait]] `C, M` | unlock `M`, sleep until `C` is signalled, lock `M` again | — |
+| [[cond_signal]] `C` | wake one thread waiting on `C` | — |
+| [[cond_broadcast]] `C` | wake all of them | — |
+| [[queue_init]] `Q` | an empty, open work queue | — |
+| [[queue_push]] `Q, ITEM` | add a nonzero qword at the end | 0, or `-ENOMEM` |
+| [[queue_pop]] `Q` | take the oldest item; wait while there is none but work goes on | item, or 0 = finished (ZF set) |
+| [[queue_done]] `Q` | a popped item is fully handled | — |
+| [[queue_close]] `Q` | no more items from outside | — |
+| [[queue_free]] `Q` | give its memory back | — |
 | [[atomic_add]] `ADDR, N` | `[ADDR] += N`, indivisibly | value before |
 | [[atomic_inc]] `ADDR` | `[ADDR] += 1`, indivisibly | value before |
 | [[atomic_cas]] `ADDR, OLD, NEW` | if `[ADDR] == OLD`: `[ADDR] = NEW` | 1 / 0, `rdx` = value before |
 | [[atomic_store]] `ADDR, N` | `[ADDR] = N` with a full barrier | — |
 
-A mutex is a dword that starts as 0 (`mtx: resd 1`); the atomic macros work on 8-byte aligned qwords. All macros clobber rax, rcx, rdx, rsi, rdi, r8–r11 and keep rbx, rbp, r12–r15.
+A mutex and a condition are dwords that start as 0 (`mtx: resd 1`); a queue is `NkQueue_size` bytes (`q: resb NkQueue_size`); the atomic macros work on 8-byte aligned qwords. All macros clobber rax, rcx, rdx, rsi, rdi, r8–r11 and keep rbx, rbp, r12–r15.
 
 ## A complete program
 `lc` counts the lines of several files at once, one thread per file. Each thread writes its own slot of `lines` (no lock needed), adds its count to the total with [[atomic_add]] (one number: an atomic instruction is enough), and updates the "longest file" record, two numbers that must change together, under a mutex. The main thread joins them all before it prints anything, so the output is in argument order whatever order the threads finished in.
@@ -155,6 +166,66 @@ lc: nosuch.txt: No such file or directory
      324 total; the longest is include/str.inc
 ```
 
+## Conditions
+A mutex keeps threads out of each other's way; a **condition** lets a thread wait until another one has changed something: "the box has a number in it", "a place is free", "the gate is open". The state itself lives in ordinary variables protected by a mutex; the condition (a dword, 0 at the start) is only the place to sleep and to be woken:
+
+```nasm
+    ; the thread that waits
+    mutex_lock mtx
+    .while qword [ready] == 0           ; a loop, not an .if
+        cond_wait cnd, mtx              ; sleeps without mtx, wakes with it
+    .endw
+    ; here ready != 0, and mtx is held
+    mutex_unlock mtx
+
+    ; the thread that changes the state
+    mutex_lock mtx
+    mov qword [ready], 1
+    mutex_unlock mtx
+    cond_signal cnd                     ; or cond_broadcast
+```
+
+Three rules make it work: the waiter checks the state **in a loop** (it can wake without reason, or find that another thread was quicker); the state is changed **only with the mutex held**; and the signal comes after the change. A signal when nobody waits is simply lost, which is harmless, because a thread that comes later checks the state before it waits. [[cond_signal]] wakes one waiter (one item, one free place), [[cond_broadcast]] all of them (finished, open, stop). The examples in [[cond_wait]] (a one-number mailbox between two threads), [[cond_signal]] (at most two threads at a time in one part of the code) and [[cond_broadcast]] (a start gate) are complete programs.
+
+Under the hood a condition is a sequence number: a waiter reads it with the mutex held and asks the kernel to sleep only while it is unchanged (`futex` wait); a signal adds 1 and wakes (`futex` wake). A signal between the waiter's unlock and its sleep therefore cannot be missed.
+
+## The work queue
+An `NkQueue` is a list of items (nonzero qwords, usually pointers to a `struc` of work) that any number of threads push to and take from, and that knows when the work is **finished**: when it has been closed and every item pushed has been handled. It is built from a mutex and a condition, so a worker that finds it empty sleeps instead of spinning. Every worker runs the same loop:
+
+```nasm
+    queue_init q
+    queue_push q, first_item            ; ... as many as there are
+    queue_close q                       ; nothing more from outside
+    cpu_count
+    parallel_for rax, worker, 0, rax    ; one worker on each CPU
+
+proc worker, index, ctx
+    .next:
+    queue_pop q                         ; waits while empty and work goes on
+    jz .finished                        ; 0: all done, for every thread
+    ; handle the item in rax; queue_push new items if it brings more work
+    queue_done q
+    jmp .next
+    .finished:
+endproc
+```
+`parallel_for N, worker, ctx, N` runs `worker` once on each of `N` threads, and returns when they have all seen the end; [[thread_start]] and [[thread_join]] work too, and so does a mix (producers that are threads of their own, as in [[queue_close]]).
+
+The important property is that **work can feed itself**: a worker that handles one item may push new ones before its [[queue_done]], and the queue does not end while any item is being handled. Walking a directory tree (a folder brings its subfolders), searching a game tree, crawling links, all fit. The queue counts the items that are pushed and not yet done, plus one for "the outside" until [[queue_close]]; when that count reaches 0, every waiting [[queue_pop]] returns 0. [[dir_walk_parallel]] is built exactly like that.
+
+**Queue or [[parallel_for]]?**
+
+| | [[parallel_for]] | the work queue |
+|---|---|---|
+| the pieces | known in advance, numbered 0 to N-1 | arrive while the threads run, or are found by the work itself |
+| cost per piece | one `lock xadd` | a mutex lock and unlock for the push, the pop and the done |
+| order | any | first in, first out (taken in order, finished in any order) |
+| typical use | a range of numbers, the items of a Vec | a producer and consumers, a tree, a graph, input read while others work |
+
+When both would do, `parallel_for` is simpler. Whichever you use, give each piece enough work (some microseconds at least) for the bookkeeping not to matter.
+
+The complete programs are in the macro notes: producer and consumers ([[queue_init]]), pointers to jobs ([[queue_push]]), a consumer that waits for items as they come ([[queue_pop]]), work that feeds itself, the 10 queens puzzle ([[queue_done]]), several producers ([[queue_close]]) and a queue in a local variable ([[queue_free]]).
+
 ## What threads share
 Threads of one program share **everything** but their registers and their stacks:
 - **Memory:** every global variable, every heap block, and also each other's stacks (a thread can read another's [[local]] variables if it has the address: see [[#Pitfalls]]).
@@ -169,7 +240,7 @@ Safe to use from several threads at once:
 - **The heap:** [[mem_alloc]], [[mem_free]], [[mem_realloc]], [[mem_size]] (and so [[read_file]], [[vec_push]] on a vector of your own, [[map_set]] on a map of your own ...). The heap takes one lock on every call, but only once a second thread exists: until the first [[thread_start]] there is no locking at all, so single-threaded programs pay nothing. After it, the lock stays on for the rest of the program.
 - [[vec_sort]] and [[vec_sort_unstable]] (on different vectors).
 - **Printing:** [[print]], [[eprint]], [[fprint]], [[sprint]] and the number printers ([[print_udec]], [[print_sdec]], [[print_hex]]) build their text on the caller's stack. A `print` writes its text with one `write` call per 512 bytes, so lines shorter than that are never mixed with another thread's (the tests check 16000 lines from 8 threads). Several `print`s that make one line, though, can be split by another thread's line: build the line with one `print` (or [[sprint]], then one write).
-- The `str` routines, [[hash.inc]], [[dir.inc]] (a [[dir_walk]] per thread), [[file.inc]] (a reader per thread), [[net.inc]], [[time.inc]]: they keep their state on the stack or in memory you pass them.
+- The `str` routines, [[hash.inc]], [[dir.inc]] (a [[dir_walk]] per thread; [[dir_walk_parallel]] runs its callback on several threads itself), [[file.inc]] (a reader per thread), [[net.inc]], [[time.inc]]: they keep their state on the stack or in memory you pass them.
 
 Not safe without a lock of your own:
 - **One Vec or Map used by two threads at once**, if either changes it. Reading only (nobody adds, removes or sorts) is fine. A `vec_push` may move the whole array, so an address from [[vec_at]] is only good while nobody else can push. Put a mutex next to it, as in [[mutex_unlock]]'s work queue.
@@ -300,4 +371,5 @@ The same work, about 50 to 90 times slower when the four counters share a cache 
 - [[Recipe - Use All CPU Cores]]
 - [[heap.inc]], [[vec.inc]], [[time.inc]]
 - [[LOCK]], [[XADD]], [[CMPXCHG]], [[XCHG]], [[MFENCE]], [[PAUSE]]
-- [[sys_exit_thread]], [[libnasmkit Routines#lib/thread.asm]], [[libnasmkit Routines#lib/mutex.asm]]
+- [[dir_walk_parallel]]: a directory tree read on all cores, with the work queue
+- [[sys_exit_thread]], [[libnasmkit Routines#lib/thread.asm]], [[libnasmkit Routines#lib/mutex.asm]], [[libnasmkit Routines#lib/queue.asm]]

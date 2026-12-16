@@ -3,7 +3,7 @@ tags: [layer]
 ---
 # str.inc
 
-String and memory routines: compare, copy safely, search, split, trim, change case, parse numbers, move and fill blocks. No libc needed.
+String and memory routines: compare, copy safely, search, split, trim, change case, parse numbers, move and fill blocks, and search memory fast with SIMD. No libc needed.
 
 ```nasm
 %include "str.inc"
@@ -16,7 +16,7 @@ Any program that reads text: command-line arguments, configuration files, comman
 
 ## What it includes and needs
 - Includes [[syscalls.inc]] and [[io.inc]], so [[strlen]], [[parse_udec]], [[or_die]], [[quit]] and the rest of `io.inc` come with it.
-- Runtime: `lib/str.asm` in `libnasmkit.a`, linked automatically. No system calls are made.
+- Runtime: `lib/str.asm` and `lib/memfind.asm` (the memory searches) in `libnasmkit.a`, linked automatically. No system calls are made.
 
 ## Macros
 | Macro | Does | `rax` (and `rdx`) |
@@ -40,6 +40,11 @@ Any program that reads text: command-line arguments, configuration files, comman
 | [[mem_copy]] `DST, SRC, N` | copy bytes, overlap-safe (`memmove`) | `DST` |
 | [[mem_set]] `DST, BYTE, N` | fill bytes | `DST` |
 | [[mem_eq]] `A, B, N` | compare bytes | 1 / 0 |
+| [[mem_find]] `BUF, LEN, NEEDLE, NLEN` | find bytes in memory (`memmem`) | address or 0 |
+| [[mem_find_nocase]] `BUF, LEN, NEEDLE, NLEN` | the same, ASCII case ignored | address or 0 |
+| [[mem_chr]] `BUF, LEN, BYTE` | first copy of a byte (`memchr`) | address or 0 |
+| [[mem_rchr]] `BUF, LEN, BYTE` | last copy of a byte (`memrchr`) | address or 0 |
+| [[mem_count]] `BUF, LEN, BYTE` | how many times a byte occurs (lines: 10) | count |
 
 ## A complete program
 Reading `key = value` settings from text in memory: lines with [[next_token]], a writable copy with [[str_copy]], blanks removed with [[str_trim]], split at `=` with [[str_chr]], names compared with [[str_eq]] and numbers read with [[parse_sdec]]:
@@ -106,6 +111,22 @@ name = [demo]
 depth = [-3]
 skipped: bogus line
 ```
+
+## Searching memory
+The `str_*` searches ([[str_chr]], [[str_find]]) work on NUL-terminated strings. Data read from a file or a socket is a block with a **length**: it may contain zero bytes, and has no NUL at the end of each line. The `mem_*` searches take an address and a length and never read past it:
+
+| You want | Use |
+|---|---|
+| where some text (any bytes) first occurs | [[mem_find]]; ignoring ASCII case: [[mem_find_nocase]] |
+| where a byte first occurs (the end of a line, a separator) | [[mem_chr]] |
+| where it last occurs (the last `/` of a path, the last newline in a buffer) | [[mem_rchr]] |
+| how often it occurs (the lines of a file) | [[mem_count]] |
+
+They use SIMD instructions: with AVX2 (most x86-64 CPUs since 2013) they look at 32 bytes per step, otherwise SSE2 (every x86-64 CPU) at 16. Which one is decided once, on the first call ([[cpu_has]]); the results are the same. [[mem_find]] compares the needle's first and last byte at 32 positions at once and looks closer only where both fit, so it is fast on ordinary text even for long needles.
+
+Unlike every other routine in this layer they do **not** keep the vector registers (`xmm0`–`xmm7`, `ymm`), like any System V function: a program that keeps values there across a call must save them.
+
+Typical loops (complete programs in each note): split a buffer into lines with [[mem_chr]] (no copy, no NUL needed: print a line with `%S`), find every occurrence with [[mem_find]] (search on from the find + 1), count lines with `mem_count buf, len, 10`.
 
 ## Pitfalls
 - **Read-only text.** [[cstr]] strings and anything in `section .rodata` cannot be changed: [[str_upper]], [[str_lower]], [[str_copy]]/[[str_cat]] into them, or writing a zero into them, crashes with `SIGSEGV`. Work on a copy in `.bss`, `.data` or the stack.
