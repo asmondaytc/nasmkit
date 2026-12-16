@@ -3,7 +3,8 @@
 x86-64 Linux assembly with NASM, without the busywork: macro libraries for
 system calls, ANSI terminal control, ncurses, GTK 3 and SDL2, a one-command
 build that picks the right linker and libraries, and a Lite XL plugin that
-builds, runs and opens programs in edb or gdb.
+builds, runs and opens programs in edb or gdb, marks errors and warnings in
+the code (F4 to visit them) and can build on every save.
 
 ## Installing
 

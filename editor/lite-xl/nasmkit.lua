@@ -29,7 +29,8 @@
 --  Settings (put in ~/.config/lite-xl/init.lua to override):
 --    config.plugins.nasmkit.root     = "/path/to/nasmkit"   (found by itself:
 --                                     $NASMKIT_HOME, ~/.local/share/nasmkit,
---                                     /usr/local/share/nasmkit, ~/development/nasmkit)
+--                                     /usr/local/share/nasmkit, /usr/share/nasmkit,
+--                                     ~/development/nasmkit)
 --    config.plugins.nasmkit.terminal = { "xfce4-terminal", "-x" }
 --    config.plugins.nasmkit.build_on_save = true   (default false): saving a
 --                                     .asm/.inc builds it, or its project, in
@@ -50,6 +51,7 @@ local function find_root()
   for _, dir in ipairs({ os.getenv("NASMKIT_HOME") or "",
                          home .. "/.local/share/nasmkit",
                          "/usr/local/share/nasmkit",
+                         "/usr/share/nasmkit",
                          home .. "/development/nasmkit" }) do
     if dir ~= "" and system.get_file_info(dir .. "/include/syscalls.inc") then return dir end
   end

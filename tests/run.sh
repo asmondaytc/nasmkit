@@ -365,14 +365,14 @@ if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then
   mkdir -p "$TMP/lx/user/plugins" && (cd "$TMP/lx" && "$LXAPP" --appimage-extract >/dev/null 2>&1)
   ln -s "$ROOT/editor/lite-xl/nasmkit.lua" "$TMP/lx/user/plugins/nasmkit.lua"
   cp tests/lite-xl/plugin_test.lua "$TMP/lx/user/plugins/zz_test.lua"
-  ( cd "$TMP/lx" && SDL_VIDEODRIVER=dummy LITE_USERDIR="$TMP/lx/user" NK_ROOT="$ROOT" NK_TEST_RESULT="$TMP/lx/result" \
+  ( cd "$TMP/lx" && NASMKIT_HOME="$ROOT" SDL_VIDEODRIVER=dummy LITE_USERDIR="$TMP/lx/user" NK_ROOT="$ROOT" NK_TEST_RESULT="$TMP/lx/result" \
       timeout -s KILL 60 "$TMP/lx/squashfs-root/usr/bin/lite-xl" >/dev/null 2>&1 )
   # a theme chosen in init.lua must win over the plugin's default
   mkdir -p "$TMP/lx/user2/plugins"
   ln -s "$ROOT/editor/lite-xl/nasmkit.lua" "$TMP/lx/user2/plugins/nasmkit.lua"
   cp tests/lite-xl/plugin_test.lua "$TMP/lx/user2/plugins/zz_test.lua"
   echo 'local core = require "core"; core.reload_module("colors.summer")' > "$TMP/lx/user2/init.lua"
-  ( cd "$TMP/lx" && SDL_VIDEODRIVER=dummy LITE_USERDIR="$TMP/lx/user2" NK_ROOT="$ROOT" NK_TEST_RESULT="$TMP/lx/result2" NK_EXPECT_THEME=user \
+  ( cd "$TMP/lx" && NASMKIT_HOME="$ROOT" SDL_VIDEODRIVER=dummy LITE_USERDIR="$TMP/lx/user2" NK_ROOT="$ROOT" NK_TEST_RESULT="$TMP/lx/result2" NK_EXPECT_THEME=user \
       timeout -s KILL 60 "$TMP/lx/squashfs-root/usr/bin/lite-xl" >/dev/null 2>&1 )
   grep -q "^theme ok" "$TMP/lx/result2" 2>/dev/null && ok "plugin: a theme set in init.lua is kept" || bad "plugin: user theme kept" "$(cat "$TMP/lx/result2" 2>/dev/null)"
   if [[ -s "$TMP/lx/result" ]]; then
