@@ -36,6 +36,7 @@ include/            %include these from your programs
   file.inc          read_file/write_file, next_line, buffered read_line reader
   term_ansi.inc     ANSI colors/cursor/raw-mode macros (no libraries; includes io.inc)
   ccall.inc         ccall / ccallf: C ABI calls (ints + doubles), stack alignment; cfunc/cret
+  proc.inc          proc/endproc with named args and locals, invoke; .if/.while/.repeat
   ncurses.inc       ncurses externs, colors, attributes, KEY_* codes
   gtk.inc           GTK 3 + Cairo externs, GDK event offsets, g_signal_connect
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
@@ -75,6 +76,38 @@ tools/nknew gtk ~/asm/paint   # creates ~/asm/paint.asm from the gtk template
   `libnasmkit.a` and `nkbuild` itself. `nkbuild -f` forces a rebuild.
 
 ## Writing programs
+
+### Procedures and structured control flow
+
+`proc.inc` gives assembly the shape of a structured language without hiding
+the machine: every `.if` is one `cmp`/`test` plus one conditional jump.
+
+```nasm
+%include "proc.inc"
+%include "io.inc"
+
+proc classify, n                ; n arrives in rdi; [n] is its stack slot
+    uses rbx                    ; callee-saved registers you change
+    local count, buf:64         ; 8-byte variable, 64-byte buffer
+    .if qword [n] < 0           ; signed;  u< u<= u> u>= are unsigned
+        print_lit "negative", 10
+    .elseif qword [n] == 0
+        print_lit "zero", 10
+    .else
+        print_lit "positive", 10
+    .endif
+    return 0
+endproc
+
+    invoke classify, -5         ; procs use the C calling convention
+```
+
+Loops: `.while COND` ... `.endw`, `.repeat` ... `.until COND`, with
+`.break` / `.continue` (optionally `.break rax == 0`). Conditions can be
+joined with `&&` or `||`. Operators need spaces around them, and memory on
+the left needs a size (`qword [x]`): mistakes stop the build with a message
+saying what to fix. `tools/nknew structured prog` starts a program in this
+style.
 
 ### Pure system calls
 
