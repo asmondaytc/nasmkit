@@ -34,19 +34,21 @@ Any program that takes options: it gives it GNU-style options (`-il`, `-j4`, `--
 | [[opts_status]] `N` | exit status for usage mistakes (default 2) |
 | [[opt_flag]] `S, L, VAR, HELP [, VALUE]` | no value: `VAR` = 1 (or `VALUE`) |
 | [[opt_count]] `S, L, VAR, HELP` | no value: `VAR` + 1 each time (`-vvv`) |
-| [[opt_number]] `S, L, VAR, META, HELP [, MIN, MAX]` | a decimal number, optionally within limits |
-| [[opt_size]] `S, L, VAR, META, HELP` | a size in bytes: `4096`, `10k`, `2M`, `1G`, `1T` |
+| [[opt_number]] `S, L, VAR, META, HELP [, MIN, MAX]` | a decimal number, optionally within limits; negative too if `MIN` < 0 |
+| [[opt_size]] `S, L, VAR, META, HELP` | a size in bytes: `4096`, `10k`, `2M`, `1G`, `1T` (`2m` = `2M`) |
 | [[opt_string]] `S, L, VAR, META, HELP` | any text: `VAR` = its address |
 | [[opt_list]] `S, L, COUNT, ARRAY, MAX, META, HELP` | repeatable: every value into an array |
 | [[opt_choice]] `S, L, VAR, "a\|b\|c", HELP` | one of some words: `VAR` = its number |
 | [[opt_call]] `S, L, FUNC, META, HELP` | your function checks the value (`META` 0: no value) |
+| [[opt_optional]] `VALUE` | after an option: its value may be left out (`--color[=WHEN]`); alone it gets `VALUE` |
+| [[opts_command]] `NAME, TABLE, HELP` | a subcommand (`prog run ...`) whose arguments are read with `TABLE` |
 | [[opts_end]] | end the table |
-| [[opts_parse]] `NAME` | read the arguments: `rax` = operand count, `rdx` = operand array |
+| [[opts_parse]] `NAME` | read the arguments: `rax` = operand count, `rdx` = operand array, `rcx` = the table used (a command's) |
 | [[opts_operand]] `I` | `rax` = operand `I`, or 0 |
 | [[opts_fail]] `FMT [, args]` | a usage mistake of your own, in the same form; exits |
 | [[opts_help]] `NAME` | print the help text |
 
-`S` is the short name (`'v'`, or 0 for none), `L` the long name (`"verbose"`, or 0), `META` the value's name in the help (`"N"`, `"FILE"`). `-h`/`--help` and (with [[opts_version]]) `--version` are added by themselves.
+`S` is the short name (`'v'`, or 0 for none), `L` the long name (`"verbose"`, or 0), `META` the value's name in the help (`"N"`, `"FILE"`). `-h`/`--help` and (with [[opts_version]]) `--version` are added by themselves. `OPTS_INT_MIN` and `OPTS_INT_MAX` (-2⁶³, 2⁶³-1) are the limits for a signed [[opt_number]] with no limit on one side.
 
 ## A complete program
 `seq` with three options and one or two operands that must be numbers (checked with [[opts_fail]]):
@@ -176,7 +178,10 @@ usage: nseq [options] [FIRST] LAST   (nseq -h: help)
 - **Short options** are one letter after `-`, several can go together: `-qw` = `-q -w`. A value follows directly or as the next argument: `-i3`, `-i 3`.
 - **Long options**: `--increment=3` or `--increment 3`. A long name may be shortened as long as only one option starts that way (`--incr`); otherwise: `option --ver is ambiguous: --verbose --version`.
 - **Operands** (everything else) may come before, between and after options (`OPTS_PERMUTE`, as GNU tools do); [[opts_mode]] changes that. `--` ends the options: the rest are operands even if they start with `-`. A lone `-` is an operand (by custom: standard input).
-- A value is taken from the next argument even if it starts with `-` (`-s -` sets the separator to `-`).
+- A value is taken from the next argument even if it starts with `-` (`-s -` sets the separator to `-`; `-o -5` gives a signed [[opt_number]] -5).
+- **Optional values** ([[opt_optional]]) only attached: `--color=never`, `-cnever`; `--color` or `-c` alone takes the table's value, and the next argument is never the value.
+- **Negative numbers:** `-5` standing alone is an option, as with GNU `getopt` (a short option `5`: `unknown option -5` unless the table has one); only as the value of an option is it a number. A negative operand goes after `--`.
+- **Commands** ([[opts_command]]): in a table with commands, options are read until the first operand, which names the command; the arguments after it are read with the command's table (own options, operands, `-h`, mode). So global options go before the command: `prog -v run -x FILE`.
 - The same option given twice: the last value wins ([[opt_list]]: all are kept; [[opt_count]]: counted).
 
 ## Messages
@@ -198,17 +203,20 @@ usage: seek [options] TEXT [PATH...]   (seek -h: help)
 | [[opt_choice]] | `option -k: 'x' is not one of: oldest, newest, shortest, first` |
 | [[opt_list]] | `option -g given more than 16 times` |
 | [[opt_call]] | `option -size: ` and the function's reason |
+| [[opt_number]] signed | `option -o: '-200' is out of range (-100 to 100)`, `(at least -20)`, `(at most 10)` |
 | [[opts_operands]] | `missing operand`, `extra operand 'c'` |
+| [[opts_command]] | `missing command`, `unknown command 'x'` |
 | `OPTS_OPERANDS_FIRST` | `'x' must come before the options` |
 
-The program name is the first word of the usage line (not `argv[0]`, so messages do not depend on how the program was started).
+The program name is the first word of the usage line (not `argv[0]`, so messages do not depend on how the program was started). After a command, the usage line is the command table's and the hint names the command: `(prog run -h: help)`.
 
 ## Notes
 - **The table is data.** It is built in `.data` by the macros at assembly time (the layout is `NkOpts` and `NkOpt` in the include file); nothing is allocated except one array for the operands. A short name used twice in a table, or an option outside a table, is an assembly error.
 - **Defaults** are the variables' starting values: in `.data` for anything but 0.
 - **Checks the table cannot express** (an operand must be a number, two options exclude each other) go after [[opts_parse]] with [[opts_fail]]; values that need a special syntax go to an [[opt_call]] function.
 - Do not name variables like the macros (`opt_count:`): NASM warns, since `opt_count` is a macro with parameters.
-- Not supported: optional values (`--color[=WHEN]`), negative numbers in [[opt_number]] (use [[opt_call]] with [[parse_sdec]]), subcommands with their own options (`git commit -m`).
+- **Subcommands** are tables too: one per command, named in the top table with [[opts_command]] (`git commit -m X` style; nesting works: `prog remote add`). An option wanted both before and after the command goes in both tables, with the same variable.
+- Not supported: options with several values at once (`--range 1 5`: use [[opt_list]] or one value with a separator), abbreviated command names.
 
 ## Programs that use it
 - [[Application - seek]]: GNU style, a list option (`-g`), a number (`-j`).

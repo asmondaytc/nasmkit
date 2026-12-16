@@ -76,7 +76,7 @@ Options:
 - The words must be given in full and with the same case (`--sort=t` is refused); the option's own name can still be shortened (`--so=time`).
 
 ## Under the hood
-An entry of kind `NK_OPT_CHOICE`, the words in its `b` field; the value is compared with each word between the `|`s.
+An entry of kind `NK_OPT_CHOICE`, the words in its `a` field; the value is compared with each word between the `|`s.
 
 ## See also
 - [[opt_flag]] (with `VALUE`: another way to choose a mode)

@@ -17,7 +17,7 @@ opts_help NAME
 | `NAME` | the table ([[opts_begin]]) | label, register, `qword [mem]` |
 
 ## Result
-The help on stdout: `usage: ` and the usage line, the description, `Options:` with one aligned line per option (`-h, --help` and `--version` included), the epilog.
+The help on stdout: `usage: ` and the usage line, the description, `Options:` with one aligned line per option (`-h, --help` and `--version` included; an optional value in brackets: `--color[=WHEN]`), `Commands:` with one line per [[opts_command]] if the table has commands, the epilog.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11 (like other library calls)

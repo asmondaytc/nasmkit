@@ -177,6 +177,34 @@ types: db DT_REG, DT_DIR, DT_LNK, DT_FIFO, DT_SOCK, DT_CHR, DT_BLK
 
 **Help without arguments.** If `rax` is 0 after [[opts_parse]], call [[opts_help]] and [[quit]].
 
+**A value that may be left out** (`--color[=WHEN]`, `ls` style): [[opt_optional]] after the option gives the value it gets when it comes alone. Three cases, three places: not given = the variable's start value, alone = the `opt_optional` value, `--color=never` = what was typed:
+```nasm
+  opt_choice 'c', "color", color, "never|always|auto", "colour the output (alone: always)"
+  opt_optional "always"
+  ...
+color: dq 2                     ; in .data: auto when -c is not given
+```
+
+**Negative numbers.** A negative `MIN` in [[opt_number]] makes it signed: `opt_number 'o', "offset", off, "N", "lines to move", -1000, 1000` takes `-o -5`, `-o-5`, `--offset=-5`. A lone `-5` stays an (unknown) option, as with GNU tools; a negative operand goes after `--`.
+
+**Subcommands** (`git commit -m X`, `nk run`): one table per command, and [[opts_command]] lines in the top table. Global options go before the command, the command's after it; `rcx` after [[opts_parse]] says which table was used:
+```nasm
+opts_begin options, "todo [options] COMMAND [ARGS...]", "Keep a list of things to do."
+  opt_flag 'q', "quiet", quiet, "say nothing when it works"
+  opts_command "add",  add_opts,  "add TEXT to the list"
+  opts_command "list", list_opts, "show the list"
+opts_end
+opts_begin add_opts, "todo add [options] TEXT", "Add TEXT to the list."
+  opts_operands 1, 1
+  opt_number 'p', "priority", prio, "N", "-10 to 10", -10, 10
+opts_end
+  ...
+    opts_parse options
+    .if rcx == add_opts
+        ...
+```
+`todo -h` lists the commands, `todo add -h` shows the options of `add`, and a mistake after the command shows `add`'s usage line. For many commands, dispatch on the number instead: `mov rax, [options + NkOpts.command]` and a jump table.
+
 ## From hand-written parsing
 A loop over [[arg]] with [[str_eq]] for each option, [[parse_udec]] for the numbers and a usage label becomes the table. Typical savings: [[Application - seek]] went from 780 to 688 lines, [[Application - ff]] from 346 to 238, and both gained long options, options anywhere, precise messages and a complete `-h`. Keep the program's names and exit statuses: users' scripts depend on them.
 

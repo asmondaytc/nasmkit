@@ -88,7 +88,7 @@ usage: geom [options]   (geom -h: help)
 - With `META` 0 (no value) it is an action: count something, set two variables at once, print a list and [[quit]].
 
 ## Under the hood
-Kinds `NK_OPT_CALL` and `NK_OPT_CALL0`, the function in the entry's `b` field, called with [[ccall_raw]] (not [[ccall]], which would clear `rax` first).
+Kinds `NK_OPT_CALL` and `NK_OPT_CALL0`, the function in the entry's `a` field, called with [[ccall_raw]] (not [[ccall]], which would clear `rax` first).
 
 ## See also
 - [[opt_number]], [[opt_string]]
