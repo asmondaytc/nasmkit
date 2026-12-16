@@ -23,7 +23,7 @@ New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the f
 1. [[Installation and Toolchain]]: what to install (`tools/nkcheck` lists what is missing), and `make install`
 2. [[Your First Program]]: from an empty file to a running binary
 3. [[Building with nkbuild]]: how programs are assembled and linked
-4. [[Lite XL Workflow]] ([[Lite XL - Machine Code and Macros]], [[Lite XL - Tests and Output]]): F7 build, F5 run, F9 debug, F1 help on the word under the cursor, F12 go to definition
+4. [[Lite XL Workflow]] ([[Lite XL - Debugging in the Editor]], [[Lite XL - Machine Code and Macros]], [[Lite XL - Tests and Output]]): F7 build, F5 run, F9 debug, F1 help on the word under the cursor, F12 go to definition
 5. [[Starting a Program with nknew]]: templates for each kind of program
 6. [[Debugging with edb and gdb]], starting with [[crash_report]]: a crash prints file, line and callers
 7. [[Recipe - Structured Programs with proc]]: functions with named arguments, `.if` and `.while`, once the basics feel familiar

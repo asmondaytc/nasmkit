@@ -27,6 +27,10 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Ctrl+Shift+F5 | `nasmkit:toggle-run-on-save` | run the program into the panel after each successful build on save (like `nk watch`) |
 | Ctrl+Alt+L | `nasmkit:toggle-machine-code` | a column right of the code with each line's offset and bytes, a macro line's total size; the status bar gives the size of the proc at the caret ([[Lite XL - Machine Code and Macros]]) |
 | Ctrl+Alt+E | `nasmkit:expand-macro` | a panel with every instruction the caret's line becomes (nested macros flattened), with offsets and bytes |
+| Ctrl+F9 | `nasmkit:debug-start` | build and debug in the editor: run to the F8 breakpoints, current line marked, registers panel ([[Lite XL - Debugging in the Editor]]) |
+| F10 / Shift+F10 | `nasmkit:debug-step-over` / `-step-into` | during a session: one source line (a macro line is one step) / into a call or invoke |
+| Ctrl+F10 / Shift+F5 | `nasmkit:debug-run-to-caret` / `-continue` | during a session: run to the caret line / to the next breakpoint or the end |
+| Ctrl+F2 | `nasmkit:debug-stop` | kill the debugged program and gdb |
 | | `nasmkit:clear-diagnostics` | remove all error and warning marks |
 | | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
@@ -299,6 +303,7 @@ config.plugins.nasmkit = { theme = "dracula" }        -- or any theme in a color
 `make install-editor` also links the theme into `~/.config/lite-xl/colors/`, so it can be picked by name anywhere: `core.reload_module("colors.energy-green")`.
 
 ## See also
+- [[Lite XL - Debugging in the Editor]]
 - [[Lite XL - Machine Code and Macros]]
 - [[Lite XL - Tests and Output]]
 - [[Multi-file Projects]]
