@@ -5,11 +5,11 @@ echo "== regex: regular expressions (regex.inc)"
 R=tests/build/regex_test
 mkdir -p "$TMP/regex"
 if [[ -x $R ]]; then
-  check "regex: every syntax element, empty matches, anchors, 41 bad patterns (message and offset) vs Python re" \
+  check "regex: every syntax element, empty matches, anchors, loops around empty matches, \$ before a final newline, 41 bad patterns (message and offset) vs Python re" \
     python3 -I tests/regex_model.py "$ROOT/$R" "$TMP/regex" 1 fixed
   check "regex: 2500 random patterns on 10000 texts vs Python re (span, groups, fullmatch, first matching line)" \
     python3 -I tests/regex_model.py "$ROOT/$R" "$TMP/regex" 2 random 2500
-  check "regex: 500 random patterns on texts of 100-3000 bytes vs Python re" \
+  check "regex: 500 random patterns on texts of 100-3000 bytes vs Python re (cases Python backtracks on for long: linear here, self-consistent)" \
     python3 -I tests/regex_model.py "$ROOT/$R" "$TMP/regex" 3 long 500
   out=$($R abi 2>&1)
   [[ "$out" == "abi: 20 calls, 0 failures" ]] && ok "regex routines keep rbx, rbp, r12-r15, rsp, DF" || bad "regex ABI" "$out"

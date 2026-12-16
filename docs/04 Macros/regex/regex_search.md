@@ -61,7 +61,7 @@ first date: 2026-12-01 (bytes 19 to 29)
 
 ## Notes
 - Leftmost-first, as in Python: the match starting earliest; among those, the one the pattern prefers (`a|ab` on `ab` gives `a`). See [[regex.inc#How a match is chosen]].
-- `^` is offset 0 and `$` is offset `LEN` (with `REGEX_MULTILINE` also the places next to a `\n`).
+- `^` is offset 0 and `$` is offset `LEN`, or `LEN - 1` when the last byte is a `\n` (as in Python; with `REGEX_MULTILINE` also the places next to a `\n`). `\Z` is only `LEN`.
 - For the groups' text use [[regex_exec]]; to find the next match, [[regex_search_from]]; to find matching lines, [[regex_find_line]] (faster).
 - Time grows linearly with `LEN`, whatever the pattern.
 
