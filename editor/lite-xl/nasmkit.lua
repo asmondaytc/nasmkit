@@ -151,7 +151,14 @@ local function build(on_ok)
       core.log("nasmkit: built %s", bin or "?")
       if on_ok and bin then on_ok(bin, dir) end
     else
-      local first = output:match("[^\n]*error:[^\n]*") or ("exit code " .. tostring(rc))
+      local first = output:match("[^\n]*error:[^\n]*")
+                 or output:match("[^\n]*undefined reference[^\n]*")
+      if not first then             -- last line that is not an echoed command
+        for line in output:gmatch("[^\n]+") do
+          if not line:match("^%+ ") then first = line end
+        end
+      end
+      first = first or ("exit code " .. tostring(rc))
       core.error("nasmkit: build failed: %s  (Ctrl+F7 for full log)", first)
       jump_to_first_error(output)
     end

@@ -7,9 +7,11 @@
 ;  Every macro takes its arguments in the same order as the C prototype in
 ;  man section 2, e.g.   sys_write STDOUT, msg, msg_len
 ;
-;  Arguments may be registers (64-bit names: rax, rbx, ... r15), immediates
-;  (32-bit signed range), labels (non-PIE build, which nkbuild does), or
-;  memory operands with an explicit size:   sys_close qword [fd]
+;  Arguments may be 64-bit registers (rax, rbx, ... r15), immediates in the
+;  signed 32-bit range, labels (non-PIE build, which nkbuild does), or 64-bit
+;  memory operands:   sys_close qword [fd]
+;  Anything narrower (eax, ax, al, dword [x]...) or a too-large immediate is
+;  an assembly error, because arguments travel through 8-byte push/pop.
 ;
 ;  Arguments are passed through the stack (push all, pop into rdi, rsi, rdx,
 ;  r10, r8, r9), so you never need to care which register holds what: e.g.
@@ -209,9 +211,57 @@ default rel
 %define st_size         48
 
 ; ------------------------------------------------------------- internals ---
+; __nk_check_arg ARG - assembly-time guard used by every argument-loading
+; macro: arguments travel through 8-byte push/pop, so anything that is not
+; 64 bits would silently corrupt the stack or be truncated. Rejects 8/16/32-
+; bit registers, byte/word/dword memory operands, and numeric immediates
+; outside the signed 32-bit range (push sign-extends a 32-bit immediate).
+%macro __nk_inlist 2-*.nolist
+  %define %%needle %1
+  %assign __nk_found 0
+  %rep %0 - 1
+    %rotate 1
+    %ifidni %%needle, %1
+      %assign __nk_found 1
+    %endif
+  %endrep
+%endmacro
+%macro __nk_check_arg 1.nolist
+  %ifid %1
+    __nk_inlist %1, eax,ebx,ecx,edx,esi,edi,ebp,esp,r8d,r9d,r10d,r11d,r12d,r13d,r14d,r15d, \
+      ax,bx,cx,dx,si,di,bp,sp,r8w,r9w,r10w,r11w,r12w,r13w,r14w,r15w, \
+      al,bl,cl,dl,sil,dil,bpl,spl,r8b,r9b,r10b,r11b,r12b,r13b,r14b,r15b,ah,bh,ch,dh
+    %defstr %%t %1
+    %if __nk_found
+      %strcat %%m "nasmkit macro argument ", %%t, " is not 64 bits: use the 64-bit register (movzx/movsx into it first if needed)"
+      %error %%m
+    %else
+      %substr %%w %%t 1,5
+      %ifidni %%w, "byte "
+        %assign __nk_found 1
+      %elifidni %%w, "word "
+        %assign __nk_found 1
+      %elifidni %%w, "dword"
+        %assign __nk_found 1
+      %endif
+      %if __nk_found
+        %strcat %%m "nasmkit macro argument ", %%t, " is not 64 bits: memory arguments must be qword (movzx/movsx a smaller value into a register first)"
+        %error %%m
+      %endif
+    %endif
+  %elifnum %1
+    %if ((%1) > 0x7FFFFFFF) || ((%1) < -0x80000000)
+      %defstr %%t %1
+      %strcat %%m "nasmkit macro argument ", %%t, " does not fit in a signed 32-bit immediate: mov it into a 64-bit register first"
+      %error %%m
+    %endif
+  %endif
+%endmacro
+
 ; __nk_load a1, ..., a6  ->  rdi, rsi, rdx, r10, r8, r9   (syscall order)
 %macro __nk_load_sys 0-6.nolist
   %rep %0
+    __nk_check_arg %1
     push %1
     %rotate 1
   %endrep
@@ -238,6 +288,7 @@ default rel
 ; __nk_load_c a1, ..., a6  ->  rdi, rsi, rdx, rcx, r8, r9   (C ABI order)
 %macro __nk_load_c 0-6.nolist
   %rep %0
+    __nk_check_arg %1
     push %1
     %rotate 1
   %endrep

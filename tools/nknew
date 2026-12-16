@@ -17,5 +17,6 @@ tpl="$T/$1.asm"; out="$2"
 [[ -e "$out" ]] && { echo "nknew: $out already exists" >&2; exit 1; }
 mkdir -p "$(dirname "$out")"
 name="$(basename "$out" .asm)"
-sed "s/{{NAME}}/$name/g" "$tpl" > "$out"
+esc=$(printf '%s' "$name" | sed 's/[&/\]/\\&/g')   # safe as a sed replacement
+sed "s/{{NAME}}/$esc/g" "$tpl" > "$out"
 echo "created: $(readlink -f "$out")"
