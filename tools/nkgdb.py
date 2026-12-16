@@ -135,10 +135,25 @@ def split_args(arg):
         return arg.split()
 
 
+def cli(command):
+    """gdb.execute(command, to_string=True) as plain text. Under GDB/MI (gdb
+--interpreter=mi, as the Lite XL debugger runs it) some commands return
+their text as MI console records (~"text\\n"): those are decoded."""
+    out = gdb.execute(command, to_string=True)
+    if not out.startswith('~"'):
+        return out
+    parts = []
+    for rec in re.findall(r'~"((?:[^"\\]|\\.)*)"', out):
+        parts.append(re.sub(r'\\(\d{3}|.)', lambda m: chr(int(m.group(1), 8))
+                            if len(m.group(1)) == 3 else
+                            {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), rec))
+    return "".join(parts)
+
+
 def symbol_at(addr):
     """'label+off' for an address that has a symbol, else None."""
     try:
-        out = gdb.execute("info symbol 0x%x" % addr, to_string=True).strip()
+        out = cli("info symbol 0x%x" % addr).strip()
     except gdb.error:
         return None
     if out.startswith("No symbol"):
@@ -1102,7 +1117,7 @@ early at a breakpoint, a signal (crash) or the end of the program."""
             gdb.execute("set suppress-cli-notifications off", to_string=True)
             State.quiet = False
             State.before = start_regs     # nk-regs: changed over the whole line
-        out = gdb.execute("frame", to_string=True).splitlines()
+        out = cli("frame").splitlines()
         new = gdb.selected_frame()
         if State.signal:
             print("\nProgram received signal %s." % State.signal)
@@ -1138,7 +1153,7 @@ REGS32 = {"eax": "rax", "ebx": "rbx", "ecx": "rcx", "edx": "rdx", "esi": "rsi",
 
 def signal_name():
     try:
-        out = gdb.execute("info program", to_string=True)
+        out = cli("info program")
     except gdb.error:
         return None
     m = re.search(r"signal (SIG\w+)", out)

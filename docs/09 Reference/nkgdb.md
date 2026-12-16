@@ -31,7 +31,7 @@ Your `~/.gdbinit` is still read, after nkgdb's settings, so yours win. To have t
 source /path/to/nasmkit/tools/nkgdb.py
 ```
 
-From Lite XL, Shift+F9 runs `nkgdb -t` with your F8 breakpoints ([[Lite XL Workflow#Debugging (F9, Shift+F9)]]).
+From Lite XL, Shift+F9 runs `nkgdb -t` with your F8 breakpoints ([[Lite XL Workflow#Debugging (F9, Shift+F9)]]), and Ctrl+F9 debugs inside the editor itself, with the same commands underneath ([[Lite XL - Debugging in the Editor]]).
 
 ### TUI or not
 
