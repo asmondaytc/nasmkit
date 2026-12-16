@@ -42,7 +42,8 @@
 ;  write past a block (beyond the 16-byte rounding) crashes at the faulty
 ;  instruction. It costs at least 4 KiB of memory per block: a mode for
 ;  finding bugs, not for normal runs.
-;  Not thread-safe.
+;  Thread-safe: once a second thread exists (nk_threads_active), every call
+;  takes one mutex; before that there is no locking at all.
 ; =============================================================================
 
 %define NASMKIT_BUILDING_LIB
@@ -85,6 +86,8 @@ hold_ring:  resq HOLD_MAX               ; freed small blocks, oldest first
 hold_first: resq 1                      ; index of the oldest
 hold_count: resq 1
 hold_bytes: resq 1                      ; their capacities, added up
+alignb 8
+heap_lock:  resq 1                      ; the mutex (a dword; used once threads exist)
 
 section .rodata
 msg_double:  db "nasmkit: mem_free/mem_realloc: block already freed (double free): "
@@ -103,7 +106,7 @@ debug_var_len equ $ - debug_var
 
 section .text
 global nk_mem_alloc, nk_mem_alloc_zero, nk_mem_free, nk_mem_realloc, nk_mem_size
-extern nk_fput_hex, nk_mem_set, nk_mem_copy
+extern nk_fput_hex, nk_mem_set, nk_mem_copy, nk_mutex_lock, nk_mutex_unlock, nk_threads_active
 
 ; size_class(rdi = size) -> rax = class 0..7, or -1 for a big block
 ;   rcx = class capacity
@@ -422,7 +425,7 @@ report:
     syscall
 
 ; -----------------------------------------------------------------------------
-nk_mem_alloc:
+m_alloc:
     movzx eax, byte [heap_mode]
     cmp eax, MODE_NORMAL
     je .normal
@@ -431,7 +434,7 @@ nk_mem_alloc:
     push rdi
     call heap_init
     pop rdi
-    jmp nk_mem_alloc
+    jmp m_alloc
 .normal:
     call size_class
     test rax, rax
@@ -530,6 +533,32 @@ nk_mem_alloc:
     mov [rax - 8], rdx
     ret
 
+; ---- the public entry points: locked once threads exist ----------------------
+; Single-threaded programs (nk_threads_active = 0) go straight to the code;
+; once thread_start has run, one mutex keeps the heap consistent.
+%macro locked 1                         ; the routine doing the work
+    cmp byte [nk_threads_active], 0
+    je %1
+    push rdi
+    push rsi
+    lea rdi, [heap_lock]
+    call nk_mutex_lock
+    pop rsi
+    pop rdi
+    call %1
+    push rax
+    push rdx
+    lea rdi, [heap_lock]
+    call nk_mutex_unlock
+    pop rdx
+    pop rax
+    ret
+%endmacro
+nk_mem_alloc:   locked m_alloc
+nk_mem_free:    locked m_free
+nk_mem_realloc: locked m_realloc
+nk_mem_size:    locked m_size
+
 ; -----------------------------------------------------------------------------
 nk_mem_alloc_zero:
     push rdi
@@ -546,7 +575,7 @@ nk_mem_alloc_zero:
     ret
 
 ; -----------------------------------------------------------------------------
-nk_mem_free:
+m_free:
     test rdi, rdi
     jz .done
     call check_block
@@ -668,7 +697,7 @@ hold:
     jmp report
 
 ; -----------------------------------------------------------------------------
-nk_mem_size:
+m_size:
     push rdi
     call check_block
     pop rdi
@@ -676,15 +705,15 @@ nk_mem_size:
     ret
 
 ; -----------------------------------------------------------------------------
-nk_mem_realloc:
+m_realloc:
     test rdi, rdi
     jnz .have
     mov rdi, rsi
-    jmp nk_mem_alloc                    ; realloc(0, n) = alloc(n)
+    jmp m_alloc                    ; realloc(0, n) = alloc(n)
 .have:
     test rsi, rsi
     jnz .resize
-    call nk_mem_free                    ; realloc(p, 0) = free(p), 0
+    call m_free                    ; realloc(p, 0) = free(p), 0
     xor eax, eax
     ret
 .resize:
@@ -723,7 +752,7 @@ nk_mem_realloc:
     jmp .ret
 .move:
     mov rdi, r12
-    call nk_mem_alloc
+    call m_alloc
     test rax, rax
     jz .ret
     mov r12, rax
@@ -732,7 +761,7 @@ nk_mem_realloc:
     mov rdx, [rbx - 16]                 ; old capacity < new size
     call nk_mem_copy
     mov rdi, rbx
-    call nk_mem_free
+    call m_free
     mov rax, r12
     jmp .ret
 .oom:

@@ -89,7 +89,6 @@ errno_open:  db " (errno "
 errno_open_len equ $ - errno_open
 
 section .bss
-io_buf: resb 48
 
 section .data
 ; Called (if non-zero) by nk_exit / die / fail before the process ends.
@@ -132,9 +131,10 @@ nk_utoa:
     pop rbx
     ret
 
-; write io_buf .. rdi to fd ebx   (internal)
+; write the bytes from rsi up to rdi to fd ebx   (internal)
+; The number routines build their text in a buffer on their own stack, not
+; in a shared one, so threads can print numbers at the same time.
 flush_io_buf:
-    lea rsi, [io_buf]
     mov rdx, rdi
     sub rdx, rsi
     mov edi, ebx
@@ -147,11 +147,14 @@ flush_io_buf:
 ; -----------------------------------------------------------------------------
 nk_fput_udec:
     push rbx
+    sub rsp, 48
     mov ebx, edi
     mov rax, rsi
-    lea rdi, [io_buf]
+    mov rdi, rsp
     call nk_utoa
+    mov rsi, rsp
     call flush_io_buf
+    add rsp, 48
     pop rbx
     ret
 
@@ -160,8 +163,9 @@ nk_fput_udec:
 ; -----------------------------------------------------------------------------
 nk_fput_sdec:
     push rbx
+    sub rsp, 48
     mov ebx, edi
-    lea rdi, [io_buf]
+    mov rdi, rsp
     test rsi, rsi
     jns .pos
     mov byte [rdi], '-'
@@ -170,7 +174,9 @@ nk_fput_sdec:
 .pos:
     mov rax, rsi
     call nk_utoa
+    mov rsi, rsp
     call flush_io_buf
+    add rsp, 48
     pop rbx
     ret
 
@@ -179,6 +185,7 @@ nk_fput_sdec:
 ; -----------------------------------------------------------------------------
 nk_fput_hex:
     push rbx
+    sub rsp, 48
     mov ebx, edi
     mov rax, rsi
     mov rcx, rdx
@@ -187,7 +194,7 @@ nk_fput_hex:
     mov ecx, 16
 .w_ok:
     lea r10, [hexdigits]
-    lea rdi, [io_buf + 40]      ; end of output; digits built backwards
+    lea rdi, [rsp + 40]         ; end of output; digits built backwards
     mov r8, rdi
 .digit:
     mov edx, eax
@@ -209,6 +216,7 @@ nk_fput_hex:
     mov edi, ebx
     mov eax, SYS_write
     syscall
+    add rsp, 48
     pop rbx
     ret
 
@@ -326,9 +334,9 @@ nk_die_errno:
     mov edi, STDERR
     mov rsi, rbx
     call nk_fput_udec
-    mov word [io_buf], `)\n`
+    push `)\n`
     mov edi, STDERR
-    lea rsi, [io_buf]
+    mov rsi, rsp
     mov edx, 2
     mov eax, SYS_write
     syscall

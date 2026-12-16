@@ -48,7 +48,9 @@ extern nk_mem_alloc, nk_mem_free, nk_oom
 
 ; get_scratch(bytes) -> rax = block, rdx = 1 if it is private (free it after)
 proc get_scratch, bytes
-    .if qword [sort_busy] == 0
+    mov eax, 1
+    xchg [sort_busy], rax               ; claim the kept block (atomically:
+    .if rax == 0                        ; another thread may be sorting too)
         mov rax, [bytes]
         .if rax u> qword [sort_cap]
             mov rdi, [sort_buf]
@@ -68,12 +70,12 @@ proc get_scratch, bytes
             .endif
             mov [sort_buf], rax
         .endif
-        mov qword [sort_busy], 1
         mov rax, [sort_buf]
         xor edx, edx
         return
     .endif
-    mov rdi, [bytes]                    ; a sort inside a comparison
+    mov rdi, [bytes]                    ; busy (a sort inside a comparison,
+                                        ; or another thread): a private block
     call nk_mem_alloc
     .if rax == 0
         jmp nk_oom
