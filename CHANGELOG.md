@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **httpd**: every answer is built in growing buffers (buf.inc) and sent with one send; the log line too, never cut. Directory listings have no limits any more (before: silently cut at 4096 entries or a 1 MiB page); names sorted with vec_sort_unstable; ~3 MB less .bss.
+- **httpd**: options with opts.inc: long names (`--port`, `--bind`, `--timeout`), `-h`, and new `--no-listing`, `-l`/`--log FILE`, `-q`/`--quiet`. A usage mistake is now named before the usage line (exit 2).
+- **httpd -c FILE / --config FILE**: settings from an INI file (ini.inc): port, bind, root (relative to the file), timeout, listing, log (yes/no/FILE); the command line wins; unknown keys warn with FILE:LINE, bad values stop with FILE:LINE and the key (exit 2). See `apps/httpd/httpd.ini.example`.
+- **ini.inc**: `ini_at` also returns the key's line number in r8 (for "FILE:LINE: unknown key" messages).
 - **nklint** follows loops and jumps written by hand (`jmp`, `jcc`, `loop`): a label reached only by jumps gets their states; lines continued with `\` are one statement; a `print`'s byte count read on purpose is no longer flagged. It found three more real bugs in the docs' examples (fixed: `sys_lseek` printed the length of its message, `if`'s signed example and a recipe relied on luck).
 - **test.inc**: programs that use the C library (`main`) can be tested too: the runner's `_start` is weak and it is also a `main`; `printf` output is flushed before each test's result. nkbuild finds `global main` (and layer includes) also in program files a source `%include`s.
 - **dupes**: options from an opts.inc table (main.asm 469 -> 266 lines); every option has a long name (`--min-size`, `--name`, `--depth`, `--jobs`, `--keep`, `--prefer`, `--delete`, `--link`, `--interactive` ...), `-h` in the standard layout, and mistakes say what is wrong (`dupes: -D, -i and -L do not mix`) before the usage line.

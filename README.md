@@ -88,7 +88,7 @@ apps/notes/         a GTK text editor (2 source files)
 apps/snake/         a Snake game with SDL2 (3 source files)
 apps/breakout/      Breakout with double-precision ball physics (3 source files)
 apps/view/          a file viewer with search (ncurses, 3 source files)
-apps/httpd/         a static-file web server: fork per connection, keep-alive, safe paths
+apps/httpd/         a static-file web server: fork per connection, keep-alive, safe paths, -c config file
 apps/dupes/         duplicate files: report, delete or hard-link (by a rule or by hand)
 apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
 apps/seek/          search files for text on all cores, like grep -rnF (seek -h)
