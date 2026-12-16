@@ -18,6 +18,7 @@ The build still goes on: a warning is not an error. Fix the line by keeping the 
 
 ```sh
 nklint FILE.asm...          # warnings on stderr; exit status 1 if there were any
+nklint --stdin FILE         # the same for text on standard input, named FILE
 nklint --explain MACRO      # what nklint believes MACRO changes and returns
 nklint --state FILE LINE [REG]  # what it knows about the registers just before LINE
 NK_NO_LINT=1 nkbuild ...    # build without it
@@ -27,6 +28,15 @@ NK_NO_LINT=1 nkbuild ...    # build without it
 $ nklint --explain read_line
 read_line changes: r10, r11, r8, r9, rdi, rsi
 read_line returns in: rax, rcx, rdx
+```
+
+### Unsaved text: --stdin
+
+`nklint --stdin FILE` checks the text it reads from standard input instead of the file, and names FILE in its warnings (FILE need not exist; its folder is where nklint looks for the file's own include files). The warnings and the exit status are the same as for a file with that text. Lite XL's live lint runs it on the text of the editor while you type ([[Lite XL - Live Lint]]).
+
+```text
+$ printf '%%include "io.inc"\n_start:\n    mov rcx, 5\n    print_lit "x"\n    print_udec rcx\n' | nklint --stdin /tmp/new.asm
+/tmp/new.asm:5: warning: rcx is read here, but `print_lit` on line 4 changed it (macros and calls keep only rbx, rbp, r12-r15) [nklint]
 ```
 
 ### What it knows at a line: --state

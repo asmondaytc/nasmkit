@@ -1,6 +1,7 @@
 -- mod-version:3
 -- run_test.lua - the run.lua feature file: tests in the editor (F6,
--- Shift+F6), the output panel (Ctrl+F5), its time limit and run on save.
+-- Shift+F6), the output panel (Shift+F5), its time limit and run on save
+-- (driven by nk.on_build, not by the log's wording).
 -- Results go to $NK_TEST_RESULT, one "name ok|FAIL detail" line each; the
 -- small programs are written into $NK_TMP.
 local core    = require "core"
@@ -166,7 +167,7 @@ s2: db "abd", 0
     local last2 = core.log_items[#core.log_items].text
     check("tests-build-status", last2:find("1 test program did not build", 1, true), last2)
 
-    -- ---- Ctrl+F5: output and exit status ---------------------------------------
+    -- ---- Shift+F5: output and exit status ---------------------------------------
     write(TMP .. "/hello.asm", [[
 %include "syscalls.inc"
 section .text
@@ -261,10 +262,25 @@ _start:
     for i, l in ipairs(hd.lines) do if l:find("out line", 1, true) then n = i end end
     hd:remove(n, 1, n, #hd.lines[n])
     hd:insert(n, 1, '    print_lit "saved and run", 10\n')
+    -- the log's messages do not matter (the run comes from nk.on_build):
+    -- silence them while the save builds
+    local log_quiet = core.log_quiet
+    core.log_quiet = function() end
     hd:save()
     wait_for(out_has("[exit"), 60)
+    core.log_quiet = log_quiet
     text = panel_text("nasmkit output")
     check("run-on-save", text:find("saved and run\nerr line\n[exit status 3,", 1, true), text)
+    -- a save whose build fails runs nothing (and the next good one runs again)
+    nk.show_panel("nasmkit output", "")
+    hd:insert(1, 1, "    mov rax, rbx, rcx\n")
+    hd:save()
+    coroutine.yield(2)
+    check("run-on-save-failed-build", not panel_text("nasmkit output"):find("[exit", 1, true), panel_text("nasmkit output"))
+    hd:remove(1, 1, 2, 1)
+    hd:save()
+    wait_for(out_has("[exit"), 60)
+    check("run-on-save-again", panel_text("nasmkit output"):find("saved and run\n", 1, true), panel_text("nasmkit output"))
     command.perform("nasmkit:toggle-run-on-save")
     check("run-on-save-off", not config.plugins.nasmkit.run_on_save and not config.plugins.nasmkit.build_on_save,
           core.log_items[#core.log_items].text)
@@ -275,10 +291,21 @@ _start:
     coroutine.yield(1.5)
     check("run-on-save-stays-off", not panel_text("nasmkit output"):find("[exit", 1, true), panel_text("nasmkit output"))
 
+    -- Shift+F5 runs in the panel when no debugging session claims the key
+    -- (session-only bindings stay in front of it)
+    nk.show_panel("nasmkit output", "")
+    core.set_active_view(core.root_view:open_doc(hd))
+    local keymap0 = require "core.keymap"
+    keymap0.on_key_pressed("left shift"); keymap0.on_key_pressed("f5")
+    keymap0.on_key_released("f5"); keymap0.on_key_released("left shift")
+    wait_for(out_has("[exit"), 60)
+    check("shift-f5", panel_text("nasmkit output"):find("[exit status 3,", 1, true), panel_text("nasmkit output"))
+
     -- the commands are in the palette and on their keys
     local keymap = require "core.keymap"
     check("keys", keymap.map["f6"][1] == "nasmkit:run-tests" and keymap.map["shift+f6"][1] == "nasmkit:run-test-at-caret"
-          and keymap.map["ctrl+f5"][1] == "nasmkit:run-in-panel"
+          and keymap.map["shift+f5"][#keymap.map["shift+f5"]] == "nasmkit:run-in-panel"
+          and (keymap.map["ctrl+f5"] == nil or keymap.map["ctrl+f5"][1] ~= "nasmkit:run-in-panel")
           and keymap.map["ctrl+shift+f5"][1] == "nasmkit:toggle-run-on-save"
           and command.map["nasmkit:set-run-arguments"] ~= nil)
   end)
