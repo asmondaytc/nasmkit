@@ -33,7 +33,7 @@ Search this page (Ctrl+F) for a few words of your message. Assembler messages ha
 | `Unknown error` from `eprint_errno` | [[#eprint_errno prints Unknown error]] |
 | `macro argument ... uses rsp` | [[#rsp-relative macro arguments]] |
 | `fatal: condition ... needs a size`, `put spaces around the operator`, `.endif without a matching .if`, `unclosed .while before endproc`, `proc inside a proc`… | [[#proc and control-flow errors]] |
-| segfault right after `invoke` returns | [[#Segfault after invoke returns]] |
+| `rbx` or `r12`–`r15` changed after `invoke` | [[#Wrong values in rbx or r12–r15 after invoke returns]] |
 | `printf` output appears late or out of order | [[#printf output out of order or missing]] |
 | `cannot open display`, `No available video device` | [[#No display]] |
 | gdb: `No source file named prog.asm.` | [[#gdb does not know the source file]] |
@@ -267,7 +267,7 @@ The macros in [[proc.inc]] check their structure and stop the build at the first
 | `fatal: endproc without proc`, `return outside a proc`, `local outside a proc`, `uses outside a proc` | used outside a proc | move it inside `proc` … `endproc` |
 | `fatal: proc argument names must be identifiers` | e.g. `proc f, 5` | use names |
 | ``symbol `..@4.next0' not defined`` (any number) | an `.if` never closed, outside a proc | add the `.endif` |
-| `invalid register set size` inside a proc | an argument or local named like a register: `proc f, rax` | rename it |
+| `fatal: proc argument rax is a register name: pick another name` (also `fatal: local ecx is a register name: ...`) | an argument or local named like a register | rename it |
 
 ## Linker errors
 
@@ -366,15 +366,13 @@ Segmentation fault         ./build/noexit
 
 **Fix:** end every path through `_start` with `sys_exit STATUS` (or [[fail]], [[die]]).
 
-### Segfault after invoke returns
+### Wrong values in rbx or r12–r15 after invoke returns
 
-```text
-Segmentation fault         ./build/forgot_uses
-```
+A loop counter or pointer the caller kept in `rbx` or `r12`–`r15` has a different value after an [[invoke]], [[ccall]] or a plain `call`: a loop ends early, a pointer goes wrong.
 
-**Cause:** the called proc changed `rbx` (or `r12`–`r15`) without declaring it with [[uses]]. [[invoke]] and [[ccall]] keep the caller's stack pointer in `rbx` during the call, so the caller restores a garbage `rsp` and crashes on its next instruction. A C library calling your proc as a callback can fail the same way.
+**Cause:** the called proc changed that register without declaring it with [[uses]] (or a hand-written function did not save it). These registers are callee-saved: the caller is entitled to find them unchanged. `invoke`/`ccall` themselves keep the stack pointer on the stack, so the stack survives; the register does not. A C library calling your proc as a callback (GTK, `qsort`) relies on the same rule and can crash in its own code.
 
-**Fix:** list every callee-saved register the proc changes: `uses rbx, r12`. See [[uses]].
+**Fix:** list every callee-saved register the proc changes: `uses rbx, r12`. See [[uses]] for an example.
 
 ### Segfault inside a C function
 

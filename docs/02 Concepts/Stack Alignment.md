@@ -72,16 +72,15 @@ What makes misalignment hard to find: the crash depends on the function, the C l
 `ccall` ends with [[ccall_raw]], which is:
 
 ```nasm
-    push rbx                    ; rbx is about to be used: save it
-    mov rbx, rsp                ; remember the current rsp
+    push rsp                    ; the current rsp ...
+    push qword [rsp]            ; ... stored twice
     and rsp, -16                ; round rsp down to a multiple of 16
     xor eax, eax                ; al = 0 vector registers (variadic-safe)
     call FUNC
-    mov rsp, rbx                ; undo the rounding
-    pop rbx
+    mov rsp, [rsp + 8]          ; one copy is always here: undo the rounding
 ```
 
-`and rsp, -16` clears the low four bits, which moves `rsp` down by 0 or 8 bytes. `rbx` is callee-saved, so the C function keeps it intact and it can carry the old `rsp` across the call. Because the alignment is computed at run time, `ccall` works at any stack depth: in `main`, in a callback, after your own pushes, in a `_start` program.
+`and rsp, -16` clears the low four bits, which moves `rsp` down by 0 or 8 bytes. The two copies of the old `rsp` sit just above, and whichever way the rounding went, one of them is at `[rsp + 8]` after the call. Keeping the saved value on the stack rather than in a register means a called function that wrongly changes a callee-saved register cannot corrupt the stack pointer. Because the alignment is computed at run time, `ccall` works at any stack depth: in `main`, in a callback, after your own pushes, in a `_start` program.
 
 ## The stack at the entry points
 

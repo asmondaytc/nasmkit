@@ -156,6 +156,58 @@ HOME = /home/user
 4. `getenv` looks a variable up by name and returns a pointer or 0 (`NULL`).
 5. With libc, `strtol` and `strtoul` convert numbers with sign, base and overflow checks: see [[Recipe - Call Any C Function]].
 
+## Shorter with parse_sdec and print
+
+[[parse_sdec]] (from [[str.inc]]) reads an optional sign and the digits and returns where it stopped, which makes strict checking two comparisons; [[print]] and [[eprint]] format the results:
+
+```nasm
+; sum.asm - add up numbers given on the command line, with checking
+%include "str.inc"
+%include "fmt.inc"
+
+section .text
+global _start
+_start:
+    mov r12, [rsp]              ; argc
+    lea r13, [rsp + 8]          ; argv
+    cmp r12, 2
+    jb .usage
+    xor r15d, r15d              ; sum
+    mov r14, 1
+.next:
+    cmp r14, r12
+    jae .done
+    mov rbx, [r13 + r14*8]
+    parse_sdec rbx              ; accepts -12 and +7 too
+    cmp rdx, rbx
+    je .bad                     ; no digits
+    cmp byte [rdx], 0
+    jne .bad                    ; trailing junk: "12abc"
+    add r15, rax
+    inc r14
+    jmp .next
+.done:
+    dec r12
+    print "%d numbers, sum %d\n", r12, r15
+    sys_exit 0
+.bad:
+    eprint "%s: not a whole number\n", rbx
+    sys_exit 1
+.usage:
+    eprint "usage: sum NUMBER...\n"
+    sys_exit 2
+```
+
+Run as `./build/sum 10 -3 +25`, then `./build/sum 4 x7`:
+
+```text
+3 numbers, sum 32
+x7: not a whole number
+```
+
+- `rdx == rbx` after `parse_sdec` means no digits at all; a non-zero byte at `[rdx]` means something follows the number (`12abc`).
+- Options such as `--verbose` can be recognised with [[str_starts]] or [[str_eq]], and `name=value` arguments split with [[str_chr]].
+
 ## Variations
 
 - **Options:** compare `argv[i]` with `-v` as a 2-byte word plus a terminating 0: `cmp word [r15], '-v'` / `jne` / `cmp byte [r15 + 2], 0`. Shift the remaining arguments by advancing the index.
@@ -165,6 +217,7 @@ HOME = /home/user
 - **Signed numbers:** check for a leading `-`, call [[parse_udec]] on the rest, then `neg rax`. Print with [[print_sdec]].
 
 ## See also
+- [[parse_sdec]], [[print]], [[str_eq]], [[str_starts]]
 - [[Program Entry - _start vs main]]
 - [[Example - hello]], [[Example - cat]], [[Example - echo_server]]
 - [[Error Handling]]

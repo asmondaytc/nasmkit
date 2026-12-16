@@ -168,6 +168,54 @@ exit=1
 
 `read_file` also works for files whose size reads as 0, such as `/proc/self/status`: it grows the buffer as it reads.
 
+## Method 3: shorter with print and %S
+
+[[next_line]] and [[read_line]] return each line as an address and a length. [[print]]'s `%S` conversion prints exactly such a pair, so a numbered listing needs one line of output code:
+
+```nasm
+; numbered.asm - print a file with line numbers, using print and %S
+%include "file.inc"
+%include "fmt.inc"
+%include "io.inc"
+
+section .bss
+cursor: resq 1
+
+section .text
+global _start
+_start:
+    cmp qword [rsp], 2
+    jb .usage
+    mov rbx, [rsp + 16]         ; argv[1]
+    read_file rbx
+    or_die "read_file"
+    mov [cursor], rax
+    xor r12d, r12d              ; line number
+.line:
+    next_line cursor            ; rax = line, rdx = length (0 at the end)
+    test rax, rax
+    jz .done
+    inc r12
+    print "%4d | %S\n", r12, rax, rdx
+    jmp .line
+.done:
+    sys_exit 0
+.usage:
+    eprint "usage: numbered FILE\n"
+    sys_exit 2
+```
+
+With `sample.txt` holding four lines, the third one empty, run as `./build/numbered sample.txt`:
+
+```text
+   1 | first line
+   2 | second line
+   3 | 
+   4 | fourth, after an empty one
+```
+
+`%4d` pads the line number to four columns. To work on the words of a line, split it with [[next_token]]; to drop surrounding blanks, copy it with [[str_copy]] (size = length + 1) and use [[str_trim]].
+
 ## Variations
 
 - **Only count lines:** keep a counter and add `rcx` for every line (not 1): that is how `wc -l` counts, and a final line without a newline does not count. [[Example - wc]] does this.
@@ -178,6 +226,7 @@ exit=1
 - **Several readers at once:** each needs its own `NkReader` in `.bss` (or memory from [[alloc_pages]]).
 
 ## See also
+- [[print]] (`%S`), [[next_token]], [[str_trim]]
 - [[file.inc]], [[nk_read_line]], [[nk_next_line]]
 - [[Example - wc]], [[Example - cat]]
 - [[Error Handling]]

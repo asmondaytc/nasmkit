@@ -94,6 +94,7 @@ global total is still 1000
 - **Give a size** when writing an immediate: `mov qword [count], 0`. A bare `mov [count], 0` writes one byte in NASM 3.01; [[Building with nkbuild#The size check|nkbuild]] warns about it.
 - Locals live only while the proc runs. Never return the address of a local buffer.
 - Large buffers make a large frame on the stack (8 MiB by default for the whole program on Linux). For big or long-lived memory use [[alloc_pages]] or `.bss`.
+- A register name is refused: `local count, ecx` gives `fatal: local ecx is a register name: pick another name`.
 - Outside a proc: `fatal: local outside a proc`.
 
 ## See also

@@ -173,11 +173,38 @@ With the plugin installed ([[Installation and Toolchain#Lite XL]]):
 
 The status-bar and terminal texts above are quoted from the plugin's source (`editor/lite-xl/nasmkit.lua`); the error line itself is NASM's real output for this mistake. All keys and settings: [[Lite XL Workflow]].
 
+## 7. Text and numbers in one line
+
+The program above prints a fixed text. Most programs print values too. [[print]] from [[fmt.inc]] formats them like C's `printf`, in one call:
+
+```nasm
+; first_print.asm - text and numbers in one line with print
+%include "syscalls.inc"
+%include "fmt.inc"
+
+section .text
+global _start
+_start:
+    mov rbx, [rsp]              ; argc (copied: macros may not use rsp)
+    sys_getpid                  ; rax = this process's id
+    print "Hello! I am process %d, argc is %d.\n", rax, rbx
+    sys_exit 0
+```
+
+Run as `./build/first_print a b`:
+
+```text
+Hello! I am process 867809, argc is 3.
+```
+
+`%d` takes the next argument and prints it in decimal; the process id differs on every run. `argc` is copied into `rbx` first because macro arguments may not refer to `rsp` ([[How Macro Arguments Are Passed]]). [[print]] lists every conversion (`%s`, `%x`, `%f`…), widths and flags.
+
 ## Where to go next
 
 - [[Starting a Program with nknew]]: templates for terminal, libc, ncurses, GTK and SDL2 programs
 - [[Registers and Calling Conventions]] and [[Linux System Calls]]: the two ideas everything else builds on
 - [[Error Handling]]: what to do when a system call fails
+- [[print]] and [[str.inc]]: formatted output and everyday string work
 - [[Example - hello]], [[Example - cat]]: complete small programs, explained
 
 ## See also

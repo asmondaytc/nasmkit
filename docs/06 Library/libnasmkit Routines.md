@@ -26,20 +26,39 @@ aliases:
   - nk_next_line
   - nk_reader_init
   - nk_read_line
+  - nk_vfprint
+  - nk_vsprint
+  - nk_str_eq
+  - nk_str_cmp
+  - nk_str_copy
+  - nk_str_cat
+  - nk_str_find
+  - nk_str_chr
+  - nk_str_starts
+  - nk_str_ends
+  - nk_str_upper
+  - nk_str_lower
+  - nk_str_trim
+  - nk_next_token
+  - nk_mem_copy
+  - nk_mem_set
+  - nk_mem_eq
+  - nk_parse_sdec
+  - nk_parse_hex
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]] and [[term_ansi.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C.
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]] and [[str.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C.
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
-- **Arguments** in `rdi`, `rsi`, `rdx` (in that order).
+- **Arguments** in `rdi`, `rsi`, `rdx`, `rcx`, `r8` (in that order; most take three or fewer).
 - **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
 - **Preserved:** rbx, rbp, r12–r15 (and rsp).
-- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
-- **No stack-alignment requirement:** they make no libc calls and use no aligned SSE, so a plain `call` works at any `rsp`.
+- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
+- **No stack-alignment requirement:** they make no libc calls and use no aligned SSE loads (the double formatting uses scalar SSE2 only), so a plain `call` works at any `rsp`.
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
-- **Not reentrant:** the number printers and `nk_term_*` share static buffers. Do not call them from several threads at once or from a signal handler.
+- **Not reentrant:** the number printers and `nk_term_*` share static buffers (`nk_vfprint`/`nk_vsprint` and the `str` routines keep everything on the stack and are reentrant). Do not call them from several threads at once or from a signal handler.
 
 ## Routines at a glance
 | Routine | Source | Macro | Purpose |
@@ -68,6 +87,18 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_next_line` | `lib/file.asm` | [[next_line]] | next line of an in-memory buffer |
 | `nk_reader_init` | `lib/file.asm` | [[reader_init]] | set up a buffered line reader |
 | `nk_read_line` | `lib/file.asm` | [[read_line]] | next line from a reader |
+| `nk_vfprint` | `lib/fmt.asm` | [[print]], [[eprint]], [[fprint]] | format and write to a file descriptor |
+| `nk_vsprint` | `lib/fmt.asm` | [[sprint]] | format into memory |
+| `nk_str_eq` | `lib/str.asm` | [[str_eq]] | string equality |
+| `nk_str_cmp` | `lib/str.asm` | [[str_cmp]] | string ordering |
+| `nk_str_starts`, `nk_str_ends` | `lib/str.asm` | [[str_starts]], [[str_ends]] | prefix / suffix test |
+| `nk_str_copy`, `nk_str_cat` | `lib/str.asm` | [[str_copy]], [[str_cat]] | bounded copy / append |
+| `nk_str_chr`, `nk_str_find` | `lib/str.asm` | [[str_chr]], [[str_find]] | find a byte / a string |
+| `nk_str_upper`, `nk_str_lower` | `lib/str.asm` | [[str_upper]], [[str_lower]] | ASCII case in place |
+| `nk_str_trim` | `lib/str.asm` | [[str_trim]] | span without surrounding blanks |
+| `nk_next_token` | `lib/str.asm` | [[next_token]] | next delimited field |
+| `nk_parse_sdec`, `nk_parse_hex` | `lib/str.asm` | [[parse_sdec]], [[parse_hex]] | parse signed decimal / hex |
+| `nk_mem_copy`, `nk_mem_set`, `nk_mem_eq` | `lib/str.asm` | [[mem_copy]], [[mem_set]], [[mem_eq]] | copy (overlap-safe) / fill / compare bytes |
 
 ## lib/io.asm
 
@@ -168,6 +199,76 @@ One byte each in `.data`, 0 or 1. The macros [[term_hide_cursor]] / [[term_show_
 - `rax` = 0 at end of input, `-errno` on a read error.
 - The line lives in the reader's buffer and is valid until the next call.
 - A line longer than the 65536-byte buffer comes back in buffer-sized pieces with `rcx` = 0.
+
+## lib/fmt.asm
+
+### nk_vfprint
+`long nk_vfprint(int fd, const char *fmt, const long *args, long nargs)`. Formats `fmt` with the `nargs` 64-bit values at `args` (one per conversion, two for `%S`) and writes the result to `fd`.
+- The conversions, flags and escapes are those of [[print]].
+- Output is collected in a 512-byte buffer on the routine's own stack and written with `write` whenever it fills up and at the end; nothing is kept between calls.
+- `rax` = total bytes produced, or the `-errno` of the first failed `write`.
+- Clobbers xmm0–xmm7 (double formatting) in addition to the usual registers.
+- A conversion with no argument left prints `(missing arg)`; nothing outside the array is read.
+- In C: `long nk_vfprint(int, const char *, const long *, long);` with the arguments in a `long` array (doubles stored with `memcpy` into a `long`).
+
+### nk_vsprint
+`long nk_vsprint(char *buf, long size, const char *fmt, const long *args, long nargs)`. The same formatting into `buf`: at most `size - 1` bytes and a terminating 0 (nothing at all if `size` is 0).
+- `rax` = length of the full result; `rax >= size` means the text was cut.
+- Makes no system calls.
+
+## lib/str.asm
+All routines take NUL-terminated strings unless a length is given, make no system calls and keep no state.
+
+### nk_str_eq
+`long nk_str_eq(const char *a, const char *b)` → 1 if equal, else 0.
+
+### nk_str_cmp
+`long nk_str_cmp(const char *a, const char *b)` → the difference of the first differing bytes (as unsigned 0–255), 0 if equal. Only the sign is meaningful.
+
+### nk_str_starts
+`long nk_str_starts(const char *s, const char *prefix)` → 1 / 0.
+
+### nk_str_ends
+`long nk_str_ends(const char *s, const char *suffix)` → 1 / 0.
+
+### nk_str_copy
+`unsigned long nk_str_copy(char *dst, const char *src, unsigned long size)` → `strlen(src)`. Copies at most `size - 1` bytes and terminates (BSD `strlcpy`).
+
+### nk_str_cat
+`unsigned long nk_str_cat(char *dst, const char *src, unsigned long size)` → the length the full result would have. Appends within `size` bytes in all and terminates (BSD `strlcat`). If `dst` has no 0 in its first `size` bytes, nothing is written and the result is `size + strlen(src)`.
+
+### nk_str_chr
+`char *nk_str_chr(const char *s, int c)` → address of the first byte `c`, or 0; `c` = 0 finds the terminator.
+
+### nk_str_find
+`char *nk_str_find(const char *haystack, const char *needle)` → address of the first match, or 0; an empty needle matches at the start.
+
+### nk_str_upper
+`char *nk_str_upper(char *s)` → `s`. ASCII `a`–`z` to upper case, in place.
+
+### nk_str_lower
+`char *nk_str_lower(char *s)` → `s`. ASCII `A`–`Z` to lower case, in place.
+
+### nk_str_trim
+`nk_str_trim(const char *s)` → `rax` = first non-blank byte, `rdx` = length up to the last non-blank byte. The string is not changed. In C only as `struct { const char *p; long len; }`.
+
+### nk_next_token
+`nk_next_token(const char **cursor, const char *delims)` → `rax` = next token or 0, `rdx` = its length. Skips delimiters, then advances `*cursor` past the token. The string is not changed.
+
+### nk_parse_sdec
+`nk_parse_sdec(const char *p)` → `rax` = value, `rdx` = first byte not used. Optional sign; no digits: `rax` = 0, `rdx` = `p`. No overflow check.
+
+### nk_parse_hex
+`nk_parse_hex(const char *p)` → `rax` = value, `rdx` = first byte not used. Optional `0x`/`0X`; no digits: `rax` = 0, `rdx` = `p`.
+
+### nk_mem_copy
+`void *nk_mem_copy(void *dst, const void *src, unsigned long n)` → `dst`. Overlap-safe (`memmove`): `rep movsb` forwards, or backwards with the direction flag set (and cleared again) when `dst` lies inside the source block.
+
+### nk_mem_set
+`void *nk_mem_set(void *dst, int byte, unsigned long n)` → `dst`. `rep stosb`.
+
+### nk_mem_eq
+`long nk_mem_eq(const void *a, const void *b, unsigned long n)` → 1 if the `n` bytes are equal (also for `n` = 0), else 0.
 
 ## Calling the routines from assembly
 The macros are thin wrappers: [[print_udec]] is `__nk_load_c STDOUT, VALUE` then `call nk_fput_udec`. You can make the same calls yourself, which is useful when the arguments are already in the right registers.
@@ -270,7 +371,7 @@ $(LIB): $(LIBOBJ)
 	ar rcs $@ $^
 ```
 - Each `lib/NAME.asm` is assembled to `build/lib/NAME.o`, with DWARF debug info (you can step into the routines in gdb or edb).
-- `nasm -MD` writes `build/lib/NAME.d` listing the include files that object actually uses, and the Makefile includes those files. Editing `include/file.inc` rebuilds only `file.o`; editing `syscalls.inc` rebuilds all three.
+- `nasm -MD` writes `build/lib/NAME.d` listing the include files that object actually uses, and the Makefile includes those files. Editing `include/file.inc` rebuilds only `file.o`; editing `syscalls.inc` rebuilds every object.
 - `ar rcs` packs the objects into `build/libnasmkit.a` (`r` insert or replace, `c` create, `s` write a symbol index).
 - `make lib` builds only the library; `make clean` removes it.
 
@@ -283,11 +384,13 @@ $(LIB): $(LIBOBJ)
 | any [[io.inc]] macro | `io.o` (about 1.3 KB of code) |
 | a [[file.inc]] macro | `file.o` |
 | a run-time [[term_ansi.inc]] macro, or [[term_hide_cursor]] / [[term_show_cursor]] / [[term_alt_screen]] / [[term_main_screen]] (they set a flag in `term.o`) | `term.o`, plus `io.o` (`term.o` uses `nk_utoa` and `nk_exit_hook`) |
+| any [[fmt.inc]] macro | `fmt.o` (about 2.4 KB of code, no other object) |
+| any [[str.inc]] macro | `str.o`, plus `io.o` (`str.o` uses `nk_strlen`) |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]

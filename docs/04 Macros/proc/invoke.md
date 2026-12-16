@@ -64,7 +64,7 @@ _start:
 - Arguments go through the stack (push all, pop into the registers), so they may come from any registers in any order: `invoke weighted, rsi, rdi, ...` above passes `rsi` as the first argument. See [[How Macro Arguments Are Passed]].
 - All nasmkit argument checks apply: narrow registers (`eax`), `byte`/`word`/`dword` memory, immediates that do not fit 32 bits and anything using `rsp` stop the build with a message.
 - More than 6 arguments, or `double` arguments: use [[ccallf]] for doubles; more than 6 integers need a manual call.
-- The callee must preserve `rbx`: `invoke` keeps the caller's `rsp` there during the call. See [[uses]] for what happens otherwise.
+- The callee must preserve `rbx`, `rbp` and `r12`–`r15` (a proc does that with [[uses]]); the caller relies on them. See [[uses]] for what happens otherwise. `invoke` itself keeps the stack pointer on the stack, not in a register.
 
 ## See also
 - [[proc]], [[return]], [[ccall]], [[ccallf]]

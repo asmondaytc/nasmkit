@@ -47,6 +47,8 @@ Each include file is a layer. Include only what a program needs.
 |---|---|---|
 | [[syscalls.inc]] | every Linux system call you commonly need, constants, `print_lit`, `cstr` | nothing (ld) |
 | [[io.inc]] | printing numbers and strings, parsing numbers, error exits | nothing |
+| [[fmt.inc]] | formatted output: `print "%s = %d\n", rsi, rax`, `eprint`, `fprint`, `sprint` | nothing |
+| [[str.inc]] | compare, copy, search, split, trim strings; parse signed/hex numbers; copy and fill memory | nothing |
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
 | [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys | nothing |
 | [[ccall.inc]] | calling any C function, callbacks, `main` | libc (gcc) |
@@ -89,6 +91,8 @@ The everyday ones: [[MOV]], [[LEA]], [[ADD]], [[SUB]], [[CMP]], [[Jcc]], [[CALL]
 
 ## How do I…
 
+- Print text with numbers in it: [[print]] (and [[sprint]] to build a string)
+- Split, trim or compare text: [[next_token]], [[str_trim]], [[str_eq]] ([[str.inc]])
 - [[Recipe - Structured Programs with proc]]
 - [[Recipe - Read a File Line by Line]]
 - [[Recipe - Process Command-Line Arguments]]

@@ -25,10 +25,10 @@ proc NAME, ...
 - **Preserves:** the listed registers, for the caller
 
 ## Example
-`digits.asm` in [[repeat|.repeat]] declares `uses rbx` in `show`, because `show` keeps a value in `rbx` across the print macros. Without that line:
+`digits.asm` in [[repeat|.repeat]] declares `uses rbx` in `show`, because `show` keeps a value in `rbx` across the print macros. Without that line, and with a caller that counts in `rbx`:
 
 ```nasm
-; forgot_uses.asm - digits.asm (see .repeat) without "uses rbx" in show: crashes
+; forgot_uses.asm - digits.asm (see .repeat) without "uses rbx" in show
 %include "proc.inc"
 %include "io.inc"
 
@@ -57,22 +57,22 @@ proc show, value
 endproc
 
 _start:
-    invoke show, 0
-    invoke show, 7
-    invoke show, 1234567
+    mov rbx, 3                  ; the caller counts down in rbx
+.again:
+    invoke show, rbx            ; show 3, show 2, show 1 ... expected
+    dec rbx
+    jnz .again
     sys_exit 0
 ```
 ```text
-$ ./build/forgot_uses
-0 has 1 digit(s)
-Segmentation fault         ./build/forgot_uses
+3 has 1 digit(s)
 ```
 
-(The second line is printed by the shell; exit status 139.)
+The caller expected three lines (3, 2, 1). `show` left the digit count, 1, in `rbx`; the caller's `dec rbx` made it 0 and the loop stopped. Nothing crashed, which makes this kind of bug easy to miss.
 
 ## Notes
 - **Which registers:** exactly the callee-saved ones you change: `rbx`, `r12`, `r13`, `r14`, `r15` (`rbp` and `rsp` are handled by [[proc]]). The others (`rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11`) the caller already expects to lose. See [[Registers and Calling Conventions]].
-- **Forgetting it crashes the caller, not the proc.** In the example above, `show` changes `rbx` without saving it. `invoke` (like [[ccall]]) keeps the caller's stack pointer in `rbx` across the call, so when `show` returns, the caller restores a garbage `rsp` and dies at the next instruction. This is the C rule; C code calling your proc would break the same way.
+- **Forgetting it breaks the caller, not the proc.** In the example above, `show` changes `rbx` without saving it, and the caller's loop counter is gone. This is the C rule: C code calling your proc (a `qsort` comparator, a GTK handler) relies on it too, and can crash inside the library. `invoke` and [[ccall]] keep the stack pointer on the stack, so at least the stack itself survives.
 - Put `uses` first in the proc, before any code that pushes. Several `uses` lines add up.
 - Only 64-bit registers: `uses ebx` stops with `nasmkit macro argument ebx is not 64 bits: ...`.
 - Outside a proc: `fatal: uses outside a proc`.

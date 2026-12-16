@@ -14,7 +14,7 @@ ccall FUNC [, ARG1 [, ARG2 ... [, ARG6]]]
 ## Parameters
 | Parameter | Meaning | Accepted forms |
 |---|---|---|
-| `FUNC` | the function to call | a label declared with `extern` (or defined in your program), or a function pointer in r10 or r12–r15 (not rax, rbx or an argument register: see Notes) |
+| `FUNC` | the function to call | a label declared with `extern` (or defined in your program), or a function pointer in rbx, r10 or r12–r15 (not rax or an argument register: see Notes) |
 | `ARG1` … `ARG6` | integer or pointer arguments, in the C prototype's order | register (64-bit name), immediate (signed 32-bit), label, `qword [mem]` |
 
 The arguments go into `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`, in that order. They may come from any registers in any combination: `ccall f, rsi, rdi` is safe, because the arguments pass through the stack first (see [[How Macro Arguments Are Passed]]).
@@ -27,7 +27,7 @@ The arguments go into `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`, in that order. The
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11 (the C function may change them all), xmm0–xmm15, flags
-- **Preserves:** rbx (the macro saves and restores it), rbp, r12–r15, rsp
+- **Preserves:** rbx, rbp, r12–r15, rsp (ccall itself uses no register beyond rax and the argument registers)
 
 Keep values you need after the call in rbx, rbp or r12–r15. In a function of your own, save those first: [[cfunc]] does it.
 
@@ -69,10 +69,12 @@ HOME is 10 characters long
 - **Immediates are signed 32-bit.** A larger constant goes into a register first: `mov rax, 0x1234567890` then `ccall f, rax`.
 - **No rsp-relative arguments.** `ccall f, qword [rsp + 8]` would read the wrong slot because the argument pushes move `rsp`, so it is an assembly error (`uses rsp, which the macro's own pushes change`). Copy the value to a register first. `rbp`-relative operands are fine.
 - **At most six arguments.** A seventh gives `warning: multi-line macro 'ccall' exists, but not taking 8 parameters` and an error. Functions with stack arguments need a hand-written call: see [[ccall_raw]].
-- **Calling through a pointer.** `ccall r12, rdi` calls the function whose address is in `r12`. Do not keep the pointer in `rax` (zeroed for `al` just before the call), `rbx` (holds the saved stack pointer) or any argument register the call loads.
+- **Calling through a pointer.** `ccall r12, rdi` calls the function whose address is in `r12`. Do not keep the pointer in `rax` (zeroed for `al` just before the call) or in an argument register the call loads; `rbx` and `r12`–`r15` are fine.
 - **Name clashes with macros.** `io.inc` has a `strlen` macro. `ccall strlen, rbx` still calls the C function, because the name is not at the start of a line; a line starting with `strlen` runs the macro.
 
 ## Under the hood
+The original `rsp` is kept in two stack slots rather than in a register, so even a called function that breaks the rules and changes `rbx` cannot make the caller restore a wrong stack pointer ([[ccall_raw#Under the hood]]).
+
 ```nasm
     ; ccall printf, fmt, name, rax  expands to:
     push fmt                ; arguments through the stack ...
@@ -81,13 +83,12 @@ HOME is 10 characters long
     pop rdx                 ; ... popped into the C argument registers
     pop rsi
     pop rdi
-    push rbx                ; ccall_raw printf:
-    mov rbx, rsp            ;   remember the unaligned rsp
-    and rsp, -16            ;   align to 16
+    push rsp                ; ccall_raw printf:
+    push qword [rsp]        ;   two copies of the original rsp
+    and rsp, -16            ;   align to 16 (one copy is now at [rsp + 8])
     xor eax, eax            ;   al = 0 vector registers
     call printf
-    mov rsp, rbx            ;   undo the alignment
-    pop rbx
+    mov rsp, [rsp + 8]      ;   back to the original rsp
 ```
 
 ## See also
