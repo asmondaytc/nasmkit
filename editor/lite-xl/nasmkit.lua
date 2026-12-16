@@ -8,7 +8,7 @@
 --    F5          nasmkit:run            build, then run it in a terminal
 --    F9          nasmkit:debug-edb      build, then open it in edb (F8 breakpoints
 --                                       copied to the clipboard as addresses)
---    Shift+F9    nasmkit:debug-gdb      build, then gdb -tui in a terminal
+--    Shift+F9    nasmkit:debug-gdb      build, then tools/nkgdb -t (gdb) in a terminal
 --    Ctrl+F7     nasmkit:show-log       open the last build's full output
 --    Ctrl+Alt+N  nasmkit:new-program    new .asm file from a template
 --    F1          nasmkit:help           the docs note for the word at the caret
@@ -517,7 +517,7 @@ local function gdb_breakpoint_args()
   local args, n = {}, 0
   for file, set in pairs(breakpoints) do
     for line in pairs(set) do
-      table.insert(args, "-ex " .. shell_quote("break " .. file .. ":" .. line))
+      table.insert(args, "-b " .. shell_quote(file .. ":" .. line))
       n = n + 1
     end
   end
@@ -622,9 +622,11 @@ command.add(nil, {
 
   ["nasmkit:debug-gdb"] = function()
     build(function(bin, dir)
-      local bps, n = gdb_breakpoint_args()
-      if n > 0 then bps = bps .. " -ex run" end      -- run to the first breakpoint
-      in_terminal("gdb -q -tui " .. bps .. " " .. shell_quote(bin), dir)
+      -- tools/nkgdb: gdb with Intel syntax and the nk-* commands; with -b
+      -- breakpoints it runs the program to the first one
+      local bps = gdb_breakpoint_args()
+      in_terminal(shell_quote(cfg().root .. "/tools/nkgdb") .. " -t " .. bps .. " "
+                  .. shell_quote(bin), dir)
     end)
   end,
 

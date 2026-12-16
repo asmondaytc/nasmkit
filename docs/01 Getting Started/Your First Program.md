@@ -169,7 +169,7 @@ With the plugin installed ([[Installation and Toolchain#Lite XL]]):
    nasmkit: build failed: /home/you/asm/first.asm:14: error: instruction expected, found `print_udecc rbx'  (Ctrl+F7 for full log)
    ```
    A misspelt macro name looks like an unknown instruction to NASM.
-7. Press **Shift+F9** to open the program in `gdb -tui`, or **F9** for edb. Continue with [[Debugging with edb and gdb]].
+7. Press **Shift+F9** to open the program in gdb (through [[nkgdb]], in its TUI), or **F9** for edb. Continue with [[Debugging with edb and gdb]].
 
 The status-bar and terminal texts above are quoted from the plugin's source (`editor/lite-xl/nasmkit.lua`); the error line itself is NASM's real output for this mistake. All keys and settings: [[Lite XL Workflow]].
 
