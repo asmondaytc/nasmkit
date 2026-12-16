@@ -111,6 +111,25 @@ st, h, body = get("/")
 st2, h2, body2 = get("/empty/")
 report("listing of an empty directory", st2 == 200 and body2.count(b"<li>") == 1, body2)
 
+# listings that the old fixed buffers cut: 5000 entries (it stopped at 4096)
+# and 600 long names that need escaping (a 1.4 MB page; it stopped at 1 MiB)
+import re, urllib.parse
+def listing_complete(d):
+    st, h, body = get(f"/{d}/")
+    names = sorted(os.listdir(os.path.join(WWW, d)), key=os.fsencode)
+    hrefs = re.findall(rb'<li><a href="([^"]*)">', body)[1:]          # [0] is ../
+    want = [urllib.parse.quote(n, safe="-._~").encode() for n in names]
+    return (st == 200 and int(h["Content-Length"]) == len(body) and hrefs == want
+            and body.endswith(b"</ul>\n</body></html>\n")), (st, len(body), len(hrefs), len(want))
+ok_many, d_many = listing_complete("many")
+report(f"a listing of {len(os.listdir(os.path.join(WWW, 'many')))} entries is complete and sorted", ok_many, d_many)
+ok_long, d_long = listing_complete("long")
+report(f"a listing page of {d_long[1] / 1e6:.1f} MB (600 long escaped names) is complete", ok_long and d_long[1] > 1048576, d_long)
+r = raw(b"HEAD /long/ HTTP/1.0\r\n\r\n")
+head, _, rest = r.partition(b"\r\n\r\n")
+report("HEAD of a big listing: its length, no body",
+       status_of(r) == 200 and f"Content-Length: {d_long[1]}".encode() in head and rest == b"", r[:300])
+
 # ---- path traversal: never the secret, never outside WWW ----
 secret = open(os.path.join(WWW, "..", "secret.txt"), "rb").read()
 attempts = ["/../secret.txt", "/%2e%2e/secret.txt", "/%2E%2E%2Fsecret.txt", "/sub/../../secret.txt",
@@ -248,11 +267,14 @@ report(f"a client dribbling one byte per 0.5 s is dropped too ({time.time() - t:
 s.close()
 
 # ---- the log ----
+long_target = "x" * 3990                # a request line of 4006 bytes
+raw(f"GET /{long_target} HTTP/1.0\r\n\r\n".encode())
 time.sleep(0.3)
 log = open(LOG).read().splitlines()
 want = [f'127.0.0.1 "GET /data.json HTTP/1.1" 200 {len(file("data.json"))}',
         '127.0.0.1 "GET /missing.html HTTP/1.1" 404 107',
         '127.0.0.1 "GET /../secret.txt HTTP/1.0" 403 107',
-        '127.0.0.1 "HELLO" 400 111']
+        '127.0.0.1 "HELLO" 400 111',
+        f'127.0.0.1 "GET /{long_target} HTTP/1.0" 404 107']
 missing = [w for w in want if w not in log]
-report("one log line per request (address, request line, status, length)", not missing, missing)
+report("one log line per request (address, request line, status, length; a 4 KB request line whole)", not missing, [m[:100] for m in missing])

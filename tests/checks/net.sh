@@ -158,6 +158,10 @@ echo "<p>index of withindex</p>" > "$W/withindex/index.html"
 ln -s ../secret.txt "$W/link_out"
 ln -s index.html "$W/link_in"
 head -c $((5 * 1024 * 1024 + 123)) /dev/urandom > "$W/big.bin"
+mkdir -p "$W/many" "$W/long"                    # listings over the old limits
+(cd "$W/many" && seq -f "f%04g" 0 4999 | xargs touch)
+python3 -I -c "import os, sys
+for i in range(600): open(os.path.join(sys.argv[1], '%03d ' % i + '&<>' * 83), 'w').close()" "$W/long"
 apps/httpd/build/httpd -p 0 -t 2 "$W" > "$N/httpd.log" 2>&1 & HPID=$!; net_pids+=($HPID)
 for _ in $(seq 50); do grep -q "serving" "$N/httpd.log" 2>/dev/null && break; sleep 0.1; done
 HPORT=$(sed -n 's|.*http://127.0.0.1:\([0-9]*\)/$|\1|p' "$N/httpd.log" | head -1)
@@ -185,8 +189,75 @@ if [[ -n "$HPORT" ]]; then
 else
   bad "httpd starts" "$(cat "$N/httpd.log")"
 fi
-out=$(apps/httpd/build/httpd -p 99999 2>&1); [[ $? -ne 0 && "$out" == usage:* ]] && ok "httpd: a bad port gives the usage line" || bad "httpd bad port" "$out"
+out=$(apps/httpd/build/httpd -p 99999 2>&1); rc=$?
+[[ $rc -eq 2 && "$out" == "httpd: option -p: '99999' is out of range (0 to 65535)"$'\n'"usage: httpd [options] [DIR]"* ]] && ok "httpd: a bad port is named, then the usage line (exit 2)" || bad "httpd bad port" "rc=$rc $out"
 out=$(apps/httpd/build/httpd -p 0 "$N/nonexistent" 2>&1); [[ $? -eq 1 && "$out" == *"No such file or directory"* ]] && ok "httpd: a missing directory is reported" || bad "httpd missing dir" "$out"
+
+# ---- httpd -c FILE: a configuration file ----
+H=apps/httpd/build/httpd
+C="$N/conf"; mkdir -p "$C"
+# start_httpd LOG ARGS... -> HPORT2 = the port it printed (empty if it did not start)
+start_httpd() {
+  local log=$1; shift
+  $H "$@" > "$log" 2>&1 & net_pids+=($!)
+  for _ in $(seq 50); do grep -q "serving" "$log" 2>/dev/null && break; sleep 0.1; done
+  HPORT2=$(sed -n 's|.*http://127.0.0.1:\([0-9]*\)/$|\1|p' "$log" | head -1)
+}
+free_port() { python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+http_status() { python3 -I -c "import sys, urllib.request, urllib.error
+try: print(urllib.request.urlopen(sys.argv[1], timeout=5).status)
+except urllib.error.HTTPError as e: print(e.code)" "http://127.0.0.1:$1$2"; }
+P1=$(free_port)
+printf '; httpd test configuration\nport = %s\nbind = 127.0.0.1\nroot = ../www          ; relative: to this file'"'"'s directory\ntimeout = 2\nlisting = no\nlog = %s\n' "$P1" "$C/access.log" > "$C/httpd.ini"
+start_httpd "$C/out1" -c "$C/httpd.ini"
+if [[ "$HPORT2" == "$P1" ]] && grep -qxF "httpd: serving $C/../www on http://127.0.0.1:$P1/" "$C/out1"; then
+  a=$(http_status "$P1" /index.html); b=$(http_status "$P1" /sub/); c=$(http_status "$P1" /withindex/)
+  sleep 0.2
+  [[ "$a $b $c" == "200 403 200" && $(grep -c '"GET /sub/ HTTP/1.1" 403 ' "$C/access.log") == 1 && $(wc -l < "$C/out1") == 1 ]] \
+    && ok "httpd -c: port, root (relative to the file), listing = no, log = FILE are used" \
+    || bad "httpd -c values" "$a $b $c; log: $(cat "$C/access.log"); out: $(cat "$C/out1")"
+else
+  bad "httpd -c starts on the port of the file" "$(cat "$C/out1")"
+fi
+P2=$(free_port)
+start_httpd "$C/out2" -c "$C/httpd.ini" -p "$P2" --log "$C/other.log" "$W/sub"
+if [[ "$HPORT2" == "$P2" ]] && grep -qF "httpd: serving $W/sub on " "$C/out2"; then
+  a=$(http_status "$P2" /z.txt); sleep 0.2
+  [[ "$a" == 200 && $(grep -c '"GET /z.txt HTTP/1.1" 200 4' "$C/other.log") == 1 ]] \
+    && ok "httpd -c: options on the command line win (-p, --log, DIR)" || bad "httpd command line wins" "$a $(cat "$C/other.log")"
+else
+  bad "httpd -c with -p and DIR" "$(cat "$C/out2")"
+fi
+start_httpd "$C/out3" -c "$C/httpd.ini" -p 0 -q
+a=$(http_status "$HPORT2" /index.html); sleep 0.2
+[[ "$a" == 200 && $(grep -c . "$C/access.log") == 3 && $(wc -l < "$C/out3") == 1 ]] \
+  && ok "httpd -c with -q: no log at all" || bad "httpd -q" "$a; log: $(cat "$C/access.log"); out: $(cat "$C/out3")"
+printf 'port = 0\ncolour = blue\n[extra]\nport = 1\n' > "$C/unknown.ini"
+start_httpd "$C/out4" -c "$C/unknown.ini" "$W"
+want="httpd: $C/unknown.ini:2: warning: unknown key \"colour\" (ignored)
+httpd: $C/unknown.ini:4: warning: unknown key \"port\" in [extra] (ignored)"
+[[ -n "$HPORT2" && "$(head -2 "$C/out4")" == "$want" ]] \
+  && ok "httpd -c: unknown keys give a warning with FILE:LINE, then it runs" || bad "httpd unknown keys" "$(cat "$C/out4")"
+# bad values: a message with FILE:LINE and the key, exit 2, no server
+badcase() {   # badcase "line" "expected message"
+  printf '; bad\nlisting = yes\n%s\n' "$1" > "$C/bad.ini"
+  local out; out=$($H -c "$C/bad.ini" -p 0 "$W" 2>&1 </dev/null); local rc=$?
+  [[ $rc -eq 2 && "$out" == "httpd: $C/bad.ini:3: $2" ]] || echo "rc=$rc [$1] $out"
+}
+wrong=$(
+  badcase "port = 70000" 'port: bad value "70000" (want a port number, 0-65535)'
+  badcase "port = 80x" 'port: bad value "80x" (want a port number, 0-65535)'
+  badcase "timeout = 0" 'timeout: bad value "0" (want seconds, 1-3600)'
+  badcase "bind = 1.2.3" 'bind: bad value "1.2.3" (want an IPv4 address like 0.0.0.0)'
+  badcase "listing = maybe" 'listing: bad value "maybe" (want yes or no)'
+  badcase "log =" 'log: bad value "" (want yes, no or a file name)'
+  badcase "root =" 'root: bad value "" (want a directory)'
+  badcase "just words" 'not a setting (want key = value)'
+)
+[[ -z "$wrong" ]] && ok "httpd -c: bad values and lines are named with FILE:LINE and the key, exit 2 (8 cases)" || bad "httpd bad config values" "$wrong"
+out=$($H -c "$C/nosuch.ini" 2>&1); rc=$?
+[[ $rc -eq 2 && "$out" == "httpd: $C/nosuch.ini: No such file or directory" ]] && ok "httpd -c: a missing file is reported (exit 2)" || bad "httpd missing config" "rc=$rc $out"
+unset -f start_httpd free_port http_status badcase; unset H C P1 P2 HPORT2 want wrong
 
 # ---- stop everything started here ----
 for p in "${net_pids[@]}"; do

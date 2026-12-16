@@ -8,7 +8,8 @@
 ;  long nk_ini_get_num(Ini *h, sec, key, long dflt)   rdx = 1 if from the file
 ;  long nk_ini_get_bool(Ini *h, sec, key, long dflt)  rdx = 1 if from the file
 ;  long nk_ini_count(Ini *h)
-;  char *nk_ini_at(Ini *h, long i)        rax = section, rdx = key, rcx = value
+;  char *nk_ini_at(Ini *h, long i)        rax = section, rdx = key, rcx = value,
+;                                         r8 = line number
 ;  void nk_ini_free(Ini *h)
 ;
 ;  The text is copied once; names and values are cut out of the copy in
@@ -33,6 +34,7 @@ struc IniEnt
   .sec: resq 1
   .key: resq 1
   .val: resq 1
+  .line: resq 1                 ; line number of the value (from 1)
 endstruc
 
 section .rodata
@@ -304,6 +306,7 @@ nk_ini_parse:
     mov [rax + IniEnt.key], rcx
     mov rcx, VALS
     mov [rax + IniEnt.val], rcx
+    mov [rax + IniEnt.line], r14
     jmp .next
 .again:                                 ; a key seen before: the new value wins
     mov rax, [rax]
@@ -311,6 +314,7 @@ nk_ini_parse:
     add rax, [rbx + Ini.ents + Vec.data]
     mov rcx, VALS
     mov [rax + IniEnt.val], rcx
+    mov [rax + IniEnt.line], r14
     jmp .next
 
     ; ---- [section]
@@ -620,11 +624,13 @@ nk_ini_at:
     mov rax, [rsi + IniEnt.sec]
     mov rdx, [rsi + IniEnt.key]
     mov rcx, [rsi + IniEnt.val]
+    mov r8, [rsi + IniEnt.line]
     ret
 .none:
     xor eax, eax
     xor edx, edx
     xor ecx, ecx
+    xor r8d, r8d
     ret
 
 ; -----------------------------------------------------------------------------

@@ -27,8 +27,10 @@
 ;                             missing or anything else. rdx as for ini_get_num.
 ;    ini_count H              rax = number of keys (all sections)
 ;    ini_at H, I              key number I (0 .. count-1) in file order:
-;                             rax = section, rdx = key, rcx = value
-;                             (rax = 0 when I is out of range)
+;                             rax = section, rdx = key, rcx = value,
+;                             r8 = its line number in the file (from 1;
+;                             for a key given twice, the later line);
+;                             rax = 0 when I is out of range
 ;    ini_free H               release everything (H = 0 does nothing)
 ;
 ;  The syntax:
