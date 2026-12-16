@@ -37,6 +37,14 @@ out=$(tests/build/proc_test 2>&1)
 if diff <(echo "$out") tests/proc_test.expected >"$TMP/d"; then ok "proc/local/uses/.if/.while/.repeat"; else bad "proc/local/uses/.if/.while/.repeat" "$(cat "$TMP/d")"; fi
 [[ "$(tests/build/proc_c_test)" == "-7 -7 0 5 13 42 1000 " ]] && ok "proc as a C callback (qsort)" || bad "proc as a C callback" "$(tests/build/proc_c_test)"
 
+echo "== formatting and strings"
+out=$(tests/build/print_test 2>&1)
+if diff <(echo "$out") tests/print_test.expected >"$TMP/d"; then ok "print/sprint conversions, widths, flags"; else bad "print/sprint" "$(cat "$TMP/d")"; fi
+mkdir -p "$TMP/cmp"; n=$(python3 -I tests/fmt_compare.py "$TMP/cmp")
+if tools/nkbuild "$TMP/cmp/cmp.asm" >/dev/null 2>&1 && diff <("$TMP/cmp/build/cmp") "$TMP/cmp/cmp.expected" >"$TMP/d"; then ok "print matches C formatting on $n random cases"; else bad "print vs C formatting" "$(head -8 "$TMP/d")"; fi
+out=$(tests/build/str_test 2>&1)
+if diff <(echo "$out") tests/str_test.expected >"$TMP/d"; then ok "str.inc functions"; else bad "str.inc functions" "$(cat "$TMP/d")"; fi
+
 echo "== files"
 head -c 400000 /dev/urandom | tr -d '\0' | head -c 300001 > "$TMP/big2"
 out=$(tests/build/file_test "$TMP/f.txt" "$TMP/big2" 2>"$TMP/err")

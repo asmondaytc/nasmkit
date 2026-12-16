@@ -11,7 +11,8 @@
 ;      * al = 0 (no vector registers used), so variadic functions such as
 ;        printf / printw / g_snprintf are safe
 ;    Result in rax (eax for int). The C callee may clobber rax, rcx, rdx,
-;    rsi, rdi, r8-r11; it preserves rbx, rbp, r12-r15.
+;    rsi, rdi, r8-r11; it preserves rbx, rbp, r12-r15. (ccall itself uses
+;    no register beyond rax and the argument registers.)
 ;
 ;    Limits: at most 6 integer/pointer arguments; for double arguments use
 ;    ccallf. Do not pass rsp-relative operands.
@@ -55,9 +56,13 @@
 
 ; ccall_raw FUNC [, N_XMM] - just align the stack and call; arguments are
 ;   already loaded; al = N_XMM (number of xmm args, default 0)
+; The caller's rsp is kept in two stack slots (not in a register), so even a
+; callee that breaks the rules and changes rbx cannot wreck the stack:
+;   push rsp / push qword [rsp]  -> two copies of the original rsp
+;   and rsp, -16                 -> aligned; one copy is now at [rsp + 8]
 %macro ccall_raw 1-2.nolist 0
-  push rbx
-  mov rbx, rsp
+  push rsp
+  push qword [rsp]
   and rsp, -16
   %if %2 == 0
     xor eax, eax
@@ -65,8 +70,7 @@
     mov eax, %2
   %endif
   call %1
-  mov rsp, rbx
-  pop rbx
+  mov rsp, [rsp + 8]
 %endmacro
 
 ; ---- ccallf -------------------------------------------------------------

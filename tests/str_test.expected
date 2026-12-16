@@ -1,0 +1,20 @@
+eq 1 0
+cmp world>hello: 15
+find offset 6
+chr: o world
+starts 0 ends 1
+copy [hello world] 11
+copy cut [hello] 11
+cat [helloworld] 10
+cat cut [helloworldhello] 21
+trim [padded text]
+token [alpha]
+token [beta]
+token [gamma]
+sdec -1234 rest xyz
+hex deadbeef rest !
+upper MIXED 123
+lower mixed 123
+set *****
+overlap hehelloorld
+mem_eq 1 0

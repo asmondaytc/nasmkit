@@ -1,0 +1,12 @@
+plain line
+42 -42 18446744073709551615 ff FF 10 101
+[   42] [42   ] [00042] [+42] [ 42] [007]
+[nasmkit] [   nasmkit] [nasmkit   ] [nas] [hi]
+[nasm] [0x401000] [100%]
+3.141593 3.14 3 3.141593e+00
+1.500000e+20 -1.234560e-04 -1.235e-04 10.000000
+[   3.142] [3.14    ] [-000.000] [+3.1] [0]
+1 (missing arg)
+sprint -> [x=123 y=nasmkit] len 15
+cut -> [nasmkit] full len 15
+rdx:nasmkit rdi:7

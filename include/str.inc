@@ -1,0 +1,108 @@
+; =============================================================================
+;  str.inc - strings, memory blocks and number parsing              (nasmkit)
+; =============================================================================
+;  Runtime in libnasmkit.a, no libc. Strings are NUL-terminated. Macros
+;  clobber rax, rcx, rdx, rsi, rdi, r8-r11 (like other library calls).
+;  strlen and parse_udec are in io.inc; formatting numbers is sprint (fmt.inc).
+;
+;  Comparing
+;    str_eq   A, B            rax = 1 if equal, else 0
+;    str_cmp  A, B            rax < 0, 0, > 0 (byte order, like strcmp)
+;    str_starts S, PREFIX     rax = 1 / 0
+;    str_ends   S, SUFFIX     rax = 1 / 0
+;  Copying (never write more than SIZE bytes; always NUL-terminate)
+;    str_copy DST, SRC, SIZE  rax = strlen(SRC); rax >= SIZE: it was cut
+;    str_cat  DST, SRC, SIZE  rax = length of the whole result; >= SIZE: cut
+;  Searching
+;    str_chr  S, CHAR         rax = pointer to first CHAR, or 0
+;    str_find S, NEEDLE       rax = pointer to first NEEDLE, or 0
+;  Changing / splitting (S itself is changed only by upper/lower)
+;    str_upper S   str_lower S      ASCII case, in place; rax = S
+;    str_trim S                     rax = first non-blank, rdx = length
+;    next_token CURSOR, DELIMS      rax = next token (0 at end), rdx = length;
+;                                   CURSOR = address of a qword pointing into
+;                                   the string; it moves past the token
+;  Numbers
+;    parse_sdec PTR           rax = signed value, rdx = first byte not used
+;    parse_hex  PTR           rax = value (optional 0x), rdx = first unused
+;  Memory blocks
+;    mem_copy DST, SRC, N     rax = DST (overlap-safe, like memmove)
+;    mem_set  DST, BYTE, N    rax = DST
+;    mem_eq   A, B, N         rax = 1 if equal
+; =============================================================================
+
+%ifndef NASMKIT_STR_INC
+%define NASMKIT_STR_INC
+
+%include "syscalls.inc"
+
+%ifndef NASMKIT_BUILDING_LIB
+extern nk_str_eq, nk_str_cmp, nk_str_copy, nk_str_cat, nk_str_find
+extern nk_str_chr, nk_str_starts, nk_str_ends, nk_str_upper, nk_str_lower
+extern nk_str_trim, nk_next_token, nk_mem_copy, nk_mem_set, nk_mem_eq
+extern nk_parse_sdec, nk_parse_hex
+%endif
+
+%macro __nk_str_call 2-4.nolist          ; ROUTINE, args...
+  __nk_load_c %{2:-1}
+  call %1
+%endmacro
+
+%macro str_eq 2.nolist
+  __nk_str_call nk_str_eq, %1, %2
+%endmacro
+%macro str_cmp 2.nolist
+  __nk_str_call nk_str_cmp, %1, %2
+%endmacro
+%macro str_starts 2.nolist
+  __nk_str_call nk_str_starts, %1, %2
+%endmacro
+%macro str_ends 2.nolist
+  __nk_str_call nk_str_ends, %1, %2
+%endmacro
+%macro str_copy 3.nolist
+  __nk_str_call nk_str_copy, %1, %2, %3
+%endmacro
+%macro str_cat 3.nolist
+  __nk_str_call nk_str_cat, %1, %2, %3
+%endmacro
+%macro str_chr 2.nolist
+  __nk_str_call nk_str_chr, %1, %2
+%endmacro
+%macro str_find 2.nolist
+  __nk_str_call nk_str_find, %1, %2
+%endmacro
+%macro str_upper 1.nolist
+  __nk_load_c %1
+  call nk_str_upper
+%endmacro
+%macro str_lower 1.nolist
+  __nk_load_c %1
+  call nk_str_lower
+%endmacro
+%macro str_trim 1.nolist
+  __nk_load_c %1
+  call nk_str_trim
+%endmacro
+%macro next_token 2.nolist
+  __nk_str_call nk_next_token, %1, %2
+%endmacro
+%macro parse_sdec 1.nolist
+  __nk_load_c %1
+  call nk_parse_sdec
+%endmacro
+%macro parse_hex 1.nolist
+  __nk_load_c %1
+  call nk_parse_hex
+%endmacro
+%macro mem_copy 3.nolist
+  __nk_str_call nk_mem_copy, %1, %2, %3
+%endmacro
+%macro mem_set 3.nolist
+  __nk_str_call nk_mem_set, %1, %2, %3
+%endmacro
+%macro mem_eq 3.nolist
+  __nk_str_call nk_mem_eq, %1, %2, %3
+%endmacro
+
+%endif ; NASMKIT_STR_INC

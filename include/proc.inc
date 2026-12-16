@@ -684,6 +684,12 @@
     %ifnid %1
       %fatal "proc argument names must be identifiers"
     %endif
+    __nk_is_reg %1
+    %if __nk_found
+      %defstr %%r %1
+      %strcat %%m "proc argument ", %%r, " is a register name: pick another name"
+      %fatal %%m
+    %endif
     %defstr %%nm %1
     %assign __nk_proc_off __nk_proc_off + 8
     __nk_proc_define %%nm, __nk_proc_off
@@ -720,6 +726,12 @@
     %else
       %define %%nm %%spec
       %assign %%bytes 8
+    %endif
+    %deftok %%ntok %%nm
+    __nk_is_reg %%ntok
+    %if __nk_found
+      %strcat %%m "local ", %%nm, " is a register name: pick another name"
+      %fatal %%m
     %endif
     %if %%bytes >= 16                   ; buffers: 16-byte aligned for SSE
       %assign __nk_proc_off ((__nk_proc_off + %%bytes + 15) & ~15)
