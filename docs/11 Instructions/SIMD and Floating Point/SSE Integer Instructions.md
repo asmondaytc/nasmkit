@@ -26,12 +26,12 @@ All legacy forms take `xmm, xmm/m128`, and a memory operand must be 16-byte alig
 | `pmaddubsw` | unsigned byte × signed byte, pairs added, saturated → word | b → w | SSSE3 |
 | `pmulhrsw` | `(a * b + 0x4000) >> 15` (fixed-point Q15 multiply) | w | SSSE3 |
 | `pavgb/w` | `(a + b + 1) >> 1`, unsigned | b w | SSE2 |
-| `psadbw` | sum of the absolute differences `a - b` over each 8 bytes → two 16-bit sums | b | SSE2 |
+| `psadbw` | sum of the absolute differences `a - b` over each 8 bytes → two 16-bit sums | b | SSE2 · [[PSADBW]] |
 | `pabsb/w/d` | absolute value | b w d | SSSE3 |
 | `psignb/w/d` | `b < 0 ? -a : b == 0 ? 0 : a` | b w d | SSSE3 |
 | `phaddw/d`, `phsubw/d`, `phaddsw` | horizontal add / subtract of adjacent pairs | w d | SSSE3 |
-| `pminub`, `pmaxub`, `pminsw`, `pmaxsw` | minimum / maximum | ub sw | SSE2 |
-| `pminsb`, `pmaxsb`, `pminuw`, `pmaxuw`, `pminsd`, `pmaxsd`, `pminud`, `pmaxud` | minimum / maximum, other types | | SSE4.1 |
+| `pminub`, `pmaxub`, `pminsw`, `pmaxsw` | minimum / maximum | ub sw | SSE2 · [[PMAXSD]] |
+| `pminsb`, `pmaxsb`, `pminuw`, `pmaxuw`, `pminsd`, `pmaxsd`, `pminud`, `pmaxud` | minimum / maximum, other types | | SSE4.1 · [[PMAXSD]] |
 | `phminposuw` | minimum unsigned word and its index | w | SSE4.1 |
 | `mpsadbw` | multiple sums of absolute differences | b | SSE4.1 |
 

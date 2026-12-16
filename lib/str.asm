@@ -109,20 +109,57 @@ nk_str_cat:
 ; -----------------------------------------------------------------------------
 ; nk_str_chr(s, c) -> rax = pointer to the first byte c in s, or 0
 ;   (c = 0 finds the terminating NUL)
+;   SSE2, 16 bytes per step, page-safe like nk_strlen (lib/io.asm): only
+;   aligned 16-byte blocks are read, so nothing past the page that holds the
+;   NUL is touched. Each block is compared twice, with c and with 0; the
+;   first hit of either decides. xmm0-xmm3 are saved in the red zone.
 ; -----------------------------------------------------------------------------
 nk_str_chr:
+    movdqu [rsp - 16], xmm0
+    movdqu [rsp - 32], xmm1
+    movdqu [rsp - 48], xmm2
+    movdqu [rsp - 64], xmm3
+    movzx esi, sil
+    imul esi, esi, 0x01010101           ; c in all four bytes
+    movd xmm2, esi
+    pshufd xmm2, xmm2, 0                ; c in all 16 bytes
+    pxor xmm0, xmm0                     ; 16 zero bytes
     mov rax, rdi
-.loop:
-    mov cl, [rax]
-    cmp cl, sil
-    je .found
-    test cl, cl
-    jz .none
-    inc rax
-    jmp .loop
-.none:
+    and rax, -16                        ; the aligned block holding s[0]
+    mov ecx, edi
+    and ecx, 15                         ; bytes of that block before s
+    movdqa xmm1, [rax]
+    movdqa xmm3, xmm1
+    pcmpeqb xmm1, xmm0                  ; 0xFF at a NUL
+    pcmpeqb xmm3, xmm2                  ; 0xFF at a c
+    por xmm1, xmm3
+    pmovmskb edx, xmm1
+    shr edx, cl                         ; forget the bytes before s
+    test edx, edx
+    jz .scan
+    bsf edx, edx
+    add rdx, rdi                        ; address of the first NUL or c
+    jmp .hit
+.scan:
+    add rax, 16
+    movdqa xmm1, [rax]
+    movdqa xmm3, xmm1
+    pcmpeqb xmm1, xmm0
+    pcmpeqb xmm3, xmm2
+    por xmm1, xmm3
+    pmovmskb edx, xmm1
+    test edx, edx
+    jz .scan
+    bsf edx, edx
+    add rdx, rax
+.hit:
     xor eax, eax
-.found:
+    cmp [rdx], sil                      ; c (also when c = 0) or the NUL?
+    cmove rax, rdx
+    movdqu xmm0, [rsp - 16]
+    movdqu xmm1, [rsp - 32]
+    movdqu xmm2, [rsp - 48]
+    movdqu xmm3, [rsp - 64]
     ret
 
 ; -----------------------------------------------------------------------------
@@ -376,12 +413,74 @@ nk_mem_set:
     mov rax, r8
     ret
 
-; nk_mem_eq(a, b, n) -> rax = 1 if the n bytes are equal
+; nk_mem_eq(a, b, n) -> rax = 1 if the n bytes are equal (also for n = 0)
+;   SSE2: 16 bytes of each block per step with unaligned loads; the last
+;   step re-reads the final 16 bytes (overlapping), so no byte outside
+;   a[0..n) and b[0..n) is ever read. Under 16 bytes: two overlapping
+;   qwords, two dwords, or single bytes. xmm0, xmm1 saved in the red zone.
+; -----------------------------------------------------------------------------
 nk_mem_eq:
-    mov rcx, rdx
     xor eax, eax
-    repe cmpsb
+    cmp rdx, 16
+    jb .small
+    movdqu [rsp - 16], xmm0
+    movdqu [rsp - 32], xmm1
+    lea r8, [rdi + rdx - 16]            ; the last 16 bytes of a
+    lea r9, [rsi + rdx - 16]            ; and of b
+.loop:
+    movdqu xmm0, [rdi]
+    movdqu xmm1, [rsi]
+    pcmpeqb xmm0, xmm1                  ; 0xFF where the bytes agree
+    pmovmskb ecx, xmm0
+    cmp ecx, 0xFFFF
+    jne .vdone                          ; a difference
+    add rdi, 16
+    add rsi, 16
+    cmp rdi, r8
+    jb .loop                            ; more than 16 bytes left
+    movdqu xmm0, [r8]                   ; the last 16 (may overlap)
+    movdqu xmm1, [r9]
+    pcmpeqb xmm0, xmm1
+    pmovmskb ecx, xmm0
+    cmp ecx, 0xFFFF
+.vdone:
     sete al
+    movdqu xmm0, [rsp - 16]
+    movdqu xmm1, [rsp - 32]
+    ret
+.small:                                 ; 0..15 bytes
+    cmp edx, 8
+    jb .lt8
+    mov rcx, [rdi]                      ; 8..15: first and last 8 bytes
+    xor rcx, [rsi]
+    mov r8, [rdi + rdx - 8]
+    xor r8, [rsi + rdx - 8]
+    or rcx, r8
+    sete al
+    ret
+.lt8:
+    cmp edx, 4
+    jb .lt4
+    mov ecx, [rdi]                      ; 4..7: first and last 4 bytes
+    xor ecx, [rsi]
+    mov r8d, [rdi + rdx - 4]
+    xor r8d, [rsi + rdx - 4]
+    or ecx, r8d
+    sete al
+    ret
+.lt4:                                   ; 0..3: byte by byte
+    test edx, edx
+    jz .equal
+    mov cl, [rdi]
+    cmp cl, [rsi]
+    jne .ret
+    inc rdi
+    inc rsi
+    dec edx
+    jmp .lt4
+.equal:
+    mov eax, 1
+.ret:
     ret
 
 ; -----------------------------------------------------------------------------

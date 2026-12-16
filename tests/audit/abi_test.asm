@@ -13,6 +13,7 @@
 %include "term_ansi.inc"
 %include "game.inc"
 %include "debug.inc"
+%include "simd.inc"
 
 %define S_RBX 0x1111111111111111
 %define S_RBP 0x2222222222222222
@@ -170,6 +171,16 @@ main:
     abi nk_mem_copy, buf2, buf, 100
     abi nk_mem_set, buf2, 'x', 100
     abi nk_mem_eq, buf, buf2, 10
+    abi nk_mem_eq, buf, buf2, 3
+    abi nk_mem_eq, buf, buf2, 5
+    abi nk_mem_eq, buf, buf2, 100
+    abi nk_str_chr, text1, 0
+    ; ---- simd
+    abi nk_cpu_has, CPU_AVX2
+    abi nk_cpu_has, CPU_AVX512F
+    abi nk_cpu_has, CPU_SSE2
+    abi nk_cpu_name, CPU_AVX2
+    abi nk_cpu_require, CPU_SSE2
     abi nk_utf8_decode, utf8txt
     abi nk_char_width, 0x65E5
     abi nk_char_width, 0x301

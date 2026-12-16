@@ -34,7 +34,7 @@ Most 256-bit instructions behave as two independent 128-bit instructions, one on
 | `vextractf128` / `vextracti128` | `xmm/m128, ymm, imm8` | read the low (0) or high (1) half | AVX / AVX2 |
 | `vbroadcastss` / `vbroadcastsd` | `ymm, m32/m64` (AVX); `ymm, xmm` (AVX2) | one float/double to all lanes | AVX |
 | `vbroadcastf128` / `vbroadcasti128` | `ymm, m128` | 128 bits to both halves | AVX / AVX2 |
-| `vpbroadcastb/w/d/q` | `xmm/ymm, xmm/m` | one integer element to all lanes | AVX2 |
+| `vpbroadcastb/w/d/q` | `xmm/ymm, xmm/m` | one integer element to all lanes ([[VPBROADCASTB]]) | AVX2 |
 | `vpermq` / `vpermpd` | `ymm, ymm/m256, imm8` | any of 4 qwords to each position (2-bit fields as `pshufd`) | AVX2 |
 | `vpermd` / `vpermps` | `ymm, ymm(index), ymm/m256` | any of 8 dwords to each position; indexes in the **first source** | AVX2 |
 

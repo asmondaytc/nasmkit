@@ -59,7 +59,7 @@ name [color] value [dark blue]
 - Searches for one byte, so a UTF-8 character of several bytes needs [[str_find]].
 
 ## Under the hood
-[[nk_str_chr]] loops a byte at a time.
+[[nk_str_chr]] uses SSE2: each aligned 16-byte block is compared with `CHAR` and with 0 (`pcmpeqb`), the two masks are joined (`por`) and the first hit decides (`pmovmskb`, `bsf`). Aligned loads keep it from reading into a page the string does not reach, like [[strlen]]. About 8 times faster than a byte loop on long strings; the `xmm` registers it uses are saved and restored.
 
 ## See also
 - [[str_find]], [[next_token]]

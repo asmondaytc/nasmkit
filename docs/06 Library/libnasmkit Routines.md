@@ -92,6 +92,9 @@ aliases:
   - nk_sleep_ms
   - nk_time_format
   - nk_time_split
+  - nk_cpu_has
+  - nk_cpu_require
+  - nk_cpu_name
   - nk_text_draw
   - nk_text_width
   - nk_font5x7
@@ -114,7 +117,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 - **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
 - **Preserved:** rbx, rbp, r12–r15 (and rsp).
 - **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
-- **No stack-alignment requirement:** they make no libc calls and use no aligned SSE loads (the double formatting uses scalar SSE2 only), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
+- **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
 - **Not reentrant:** the number printers and `nk_term_*` share static buffers (`nk_vfprint`/`nk_vsprint` and the `str` routines keep everything on the stack and are reentrant). Do not call them from several threads at once or from a signal handler.
 
@@ -176,6 +179,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_rand`, `nk_rand_range`, `nk_rand_double` | `lib/random.asm` | [[rand]], [[rand_range]], [[rand_double]] | random numbers |
 | `nk_time_now`, `nk_time_mono`, `nk_sleep_ms` | `lib/time.asm` | [[time_now]], [[time_mono]], [[sleep_ms]] | clocks, sleeping |
 | `nk_time_format`, `nk_time_split` | `lib/time.asm` | [[time_format]], [[time_split]] | dates (UTC) |
+| `nk_cpu_has`, `nk_cpu_require`, `nk_cpu_name` | `lib/simd.asm` | [[cpu_has]], [[cpu_require]], [[cpu_name]] | which instruction-set extensions can be used |
 | `nk_text_draw`, `nk_text_width` | `lib/game.asm` | [[text_draw]], [[text_center]], [[text_width]] | pixel-font text with an SDL renderer |
 | `nk_font5x7` | `lib/font5x7.asm` | none (data) | the font: 7 bytes per ASCII character 32–126 |
 | `nk_sound_init`, `nk_sound_busy` | `lib/game.asm` | [[sound_init]], [[sound_busy]] | open the audio device; queued milliseconds |
@@ -193,7 +197,9 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 Because the value is in `rax` and the result pointer comes back in `rdi`, it cannot be called from C. It is handy for building strings in assembly: write a prefix, call `nk_utoa`, append more at the returned `rdi`. Example below.
 
 ### nk_strlen
-`size_t nk_strlen(const char *s)`. `rax` = number of bytes before the first 0 byte. Modifies only `rax`.
+`size_t nk_strlen(const char *s)`. `rax` = number of bytes before the first 0 byte. Modifies only `rax` (and the flags): library routines such as `nk_str_cat` rely on `rcx` and `rdx` surviving it.
+
+SSE2, 16 bytes per step: `pcmpeqb` against zero, `pmovmskb`, `bsf`. Every load is an **aligned** 16-byte block. A page is 4096 bytes, a multiple of 16, so an aligned block never spans two pages: if it holds even one byte of the string, all of it is on a mapped page. The first block starts up to 15 bytes before `s`; their mask bits are shifted out (`shr edx, cl`). `xmm0`, `xmm1`, `rcx`, `rdx` are saved below `rsp` (the red zone) and restored. Tested in `tests/checks/simd.sh` against Python, including strings whose 0 is the last byte before a `PROT_NONE` page.
 
 ### nk_fput_udec
 `long nk_fput_udec(int fd, unsigned long value)`. Writes `value` in decimal to `fd` with one `write` call. `rax` = the `write` result (bytes written or -errno).
@@ -329,7 +335,7 @@ All routines take NUL-terminated strings unless a length is given, make no syste
 `unsigned long nk_str_cat(char *dst, const char *src, unsigned long size)` → the length the full result would have. Appends within `size` bytes in all and terminates (BSD `strlcat`). If `dst` has no 0 in its first `size` bytes, nothing is written and the result is `size + strlen(src)`.
 
 ### nk_str_chr
-`char *nk_str_chr(const char *s, int c)` → address of the first byte `c`, or 0; `c` = 0 finds the terminator.
+`char *nk_str_chr(const char *s, int c)` → address of the first byte `c`, or 0; `c` = 0 finds the terminator. SSE2 and page-safe like [[#nk_strlen]]: each aligned block is compared with `c` and with 0, the masks are OR-ed, and the byte at the first hit decides (`c` or the end). Saves and restores `xmm0`–`xmm3`.
 
 ### nk_str_find
 `char *nk_str_find(const char *haystack, const char *needle)` → address of the first match, or 0; an empty needle matches at the start.
@@ -359,7 +365,7 @@ All routines take NUL-terminated strings unless a length is given, make no syste
 `void *nk_mem_set(void *dst, int byte, unsigned long n)` → `dst`. `rep stosb`.
 
 ### nk_mem_eq
-`long nk_mem_eq(const void *a, const void *b, unsigned long n)` → 1 if the `n` bytes are equal (also for `n` = 0), else 0.
+`long nk_mem_eq(const void *a, const void *b, unsigned long n)` → 1 if the `n` bytes are equal (also for `n` = 0), else 0. SSE2 with unaligned loads, 16 bytes per step; the last step re-reads the final 16 bytes (overlapping), and blocks under 16 bytes are compared as two overlapping qwords or dwords, or byte by byte: it never reads outside `a[0..n)` and `b[0..n)`. Saves and restores `xmm0`, `xmm1`.
 
 ## lib/heap.asm
 The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) in that note. Not thread-safe.
@@ -492,6 +498,18 @@ One generator (xoshiro256\*\*, 256-bit state) per program; not thread-safe, not 
 
 ### nk_time_split
 `void nk_time_split(unsigned long seconds, Tm *tm)`. Fills the eight qword fields of a `Tm` (see [[time.inc]]). Wrapped by [[time_split]].
+
+## lib/simd.asm
+CPU feature detection for [[simd.inc]]. The first call runs `cpuid` (leaves 0, 1, 7.0, 0x80000000, 0x80000001) and, if OSXSAVE and AVX are set, `xgetbv`, and stores seven feature words and two flags ("the OS saves `ymm`", "… `zmm`"); later calls only read them. A feature number is `word * 32 + bit`, plus `0x100` when the `ymm` state is needed and `0x300` for the `zmm` state (the `CPU_` constants). No `xmm` register is touched.
+
+### nk_cpu_has
+`long nk_cpu_has(long feature)` → 1 if the CPU has the feature and, for AVX-class features, the OS saves the registers; else 0 (also for an unknown number). Wrapped by [[cpu_has]].
+
+### nk_cpu_require
+`void nk_cpu_require(long feature)`. Returns if `nk_cpu_has(feature)`; otherwise calls the exit hook (leaves a full-screen terminal mode), writes `error: this program needs a CPU with NAME` to stderr and exits with status 1. Wrapped by [[cpu_require]].
+
+### nk_cpu_name
+`const char *nk_cpu_name(long feature)` → the feature's name (`"AVX2"`, `"SSE4.2"`, …), or `"?"`. Wrapped by [[cpu_name]].
 
 ## lib/game.asm
 Text and sound for [[game.inc]]. Unlike the rest of the library these routines **call SDL2** (and through it libc), so they belong in programs linked with SDL and need a 16-byte aligned stack: use the macros, which go through [[ccall]]. All sound routines return at once when no audio device is open.
@@ -646,6 +664,7 @@ $(LIB): $(LIBOBJ)
 | a run-time [[term_ansi.inc]] macro, or [[term_hide_cursor]] / [[term_show_cursor]] / [[term_alt_screen]] / [[term_main_screen]] (they set a flag in `term.o`) | `term.o`, plus `io.o` (`term.o` uses `nk_utoa` and `nk_exit_hook`) |
 | any [[fmt.inc]] macro | `fmt.o` (about 2.4 KB of code, no other object) |
 | any [[str.inc]] macro | `str.o`, plus `io.o` (`str.o` uses `nk_strlen`) |
+| any [[simd.inc]] macro | `simd.o` (about 1 KB of code, names and table), plus `io.o` for [[cpu_require]]'s message |
 | any [[heap.inc]] macro | `heap.o` (about 740 bytes of code), plus `io.o` and `str.o` (`nk_fput_hex` for its error message, `nk_mem_set`/`nk_mem_copy`) |
 | any [[vec.inc]] macro | `vec.o` (about 340 bytes), plus `heap.o`, `io.o`, `str.o` |
 | any [[map.inc]] macro | `map.o` (about 880 bytes), plus `heap.o`, `vec.o` (for `nk_oom`), `io.o`, `str.o` |
@@ -654,7 +673,7 @@ $(LIB): $(LIBOBJ)
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]
