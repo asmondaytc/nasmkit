@@ -14,6 +14,7 @@
 %include "game.inc"
 %include "debug.inc"
 %include "simd.inc"
+%include "opts.inc"
 
 %define S_RBX 0x1111111111111111
 %define S_RBP 0x2222222222222222
@@ -21,6 +22,13 @@
 %define S_R13 0x4444444444444444
 %define S_R14 0x5555555555555555
 %define S_R15 0x6666666666666666
+
+opts_begin abi_opts, "abi_test [options] [FILE...]", "A table for the ABI check."
+  opts_version "abi_test 1"
+  opt_flag   'a', "all",  opt_a, "a flag"
+  opt_number 'n', "num",  opt_n, "N", "a number"
+  opt_list   'g', "glob", opt_ng, opt_gs, 2, "GLOB", "a list"
+opts_end
 
 section .data
 fake_stack: dq 1, prog_name, 0, env1, 0       ; argc, argv[0], NULL, envp, NULL
@@ -37,6 +45,10 @@ argv4:      dq 42, text1, 255, 0x400921FB54442D18   ; 3.14159...
 spaced:     db "  trim me  ", 0
 
 section .bss
+opt_a:      resq 1
+opt_n:      resq 1
+opt_ng:     resq 1
+opt_gs:     resq 2
 saved_rsp:  resq 1
 failures:   resq 1
 checked:    resq 1
@@ -270,6 +282,10 @@ main:
     abi nk_sound_free, 0
     ; ---- debug
     abi nk_crash_report_install
+    ; ---- opts (no arguments here: argc is 1)
+    abi nk_opts_parse, abi_opts
+    abi nk_opts_operand, 0
+    abi nk_opts_help, abi_opts
 
     eprint "ABI: %d routine calls checked, %d failure(s)\n", qword [checked], qword [failures]
     mov rax, [failures]

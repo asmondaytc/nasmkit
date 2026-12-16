@@ -17,13 +17,24 @@
 %include "dir.inc"
 %include "fmt.inc"
 %include "args.inc"
+%include "opts.inc"
 
 %define OUTSZ 65536
+
+opts_begin ff_opts, "ff [DIR...] [-name GLOB] [-type f|d|l|p|s|c|b] [-size [+|-]N[c|k|M|G]] [-maxdepth N]", `Find files: walk the directory trees (default: the current one) and print\nthe paths that pass every test given, in directory order.`
+  opts_mode OPTS_OPERANDS_FIRST + OPTS_LONG_ONLY    ; like find: -name, DIRs first
+  opts_status 1                                     ; find's status for mistakes
+  opt_string 0, "name",     name_glob, "GLOB", `the last part of the path matches GLOB\n(* ? [abc] [!a] \\x)`
+  opt_choice 0, "type",     want_type, "f|d|l|p|s|c|b", `f file, d directory, l symbolic link, p fifo,\ns socket, c / b character / block device`
+  opt_call   0, "size",     set_size,  "[+|-]N", `bigger than N bytes (+N), smaller (-N), or N;\nsuffixes: c bytes (the default), k KiB, M MiB, G GiB`
+  opt_number 0, "maxdepth", maxdepth,  "N", "at most N levels below DIR (0: DIR only)"
+opts_end
 
 section .data
 newline:   db 10
 maxdepth:  dq -1                ; -1: no limit
-want_type: dq -1                ; -1: any type
+want_type: dq -1                ; -1: any type (else first an index into
+types:     db DT_REG, DT_DIR, DT_LNK, DT_FIFO, DT_SOCK, DT_CHR, DT_BLK  ; these)
 size_op:   dq 0                 ; 0: no -size test, else '+', '-' or '='
 
 section .bss
@@ -34,6 +45,7 @@ outlen:    resq 1
 outbuf:    resb OUTSZ
 namebuf:   resb PATH_MAX
 statbuf:   resb STAT_SIZE
+reason:    resb 128
 
 section .text
 global _start
@@ -163,64 +175,7 @@ endproc
 
 ; ------------------------------------------------------------- arguments ---
 
-proc usage
-    eprint "usage: ff [DIR...] [-name GLOB] [-type f|d|l|p|s|c|b] [-size [+|-]N[c|k|M|G]] [-maxdepth N]\n"
-    quit 1
-endproc
-
-; option_value(i, option) -> rax = argument i, or stop with a message
-proc option_value, i, option
-    arg qword [i]
-    .if rax == 0
-        eprint "ff: missing argument to %s\n", qword [option]
-        quit 1
-    .endif
-endproc
-
-; number(text, option) -> rax = the decimal number at text, rdx = the first
-; byte after it; stops with a message if there are no digits
-proc number, text, option
-    parse_udec qword [text]
-    .if rdx == [text]
-        eprint "ff: %s: not a number: %s\n", qword [option], qword [text]
-        quit 1
-    .endif
-endproc
-
-proc set_type, text
-    mov rsi, [text]
-    .if byte [rsi + 1] != 0
-        jmp .bad
-    .endif
-    movzx eax, byte [rsi]
-    mov ecx, DT_REG
-    cmp al, 'f'
-    je .ok
-    mov ecx, DT_DIR
-    cmp al, 'd'
-    je .ok
-    mov ecx, DT_LNK
-    cmp al, 'l'
-    je .ok
-    mov ecx, DT_FIFO
-    cmp al, 'p'
-    je .ok
-    mov ecx, DT_SOCK
-    cmp al, 's'
-    je .ok
-    mov ecx, DT_CHR
-    cmp al, 'c'
-    je .ok
-    mov ecx, DT_BLK
-    cmp al, 'b'
-    je .ok
-.bad:
-    eprint "ff: -type: unknown type: %s (f d l p s c b)\n", qword [text]
-    quit 1
-.ok:
-    mov [want_type], rcx
-endproc
-
+; set_size(text) -> rax = 0, or the reason it is not a size (for opts.inc)
 proc set_size, text
     uses rbx
     mov rbx, [text]
@@ -230,7 +185,10 @@ proc set_size, text
         mov [size_op], rax
         inc rbx
     .endif
-    invoke number, rbx, "-size"
+    parse_udec rbx
+    .if rdx == rbx
+        jmp .bad
+    .endif
     mov [size_n], rax
     movzx ecx, byte [rdx]
     .if ecx != 0
@@ -247,93 +205,27 @@ proc set_size, text
             jmp .bad
         .endif
     .endif
-    return
+    return 0
 .bad:
-    eprint "ff: -size: bad size: %s (like +10k, -500, 4096c)\n", qword [text]
-    quit 1
-endproc
-
-; options(i) - read the options from argument i on
-proc options, i
-    uses rbx, r12
-    mov r12, [i]
-    .while 1
-        arg r12
-        .break rax == 0
-        mov rbx, rax
-        inc r12
-        str_eq rbx, "-name"
-        .if rax
-            invoke option_value, r12, rbx
-            mov [name_glob], rax
-            inc r12
-            .continue
-        .endif
-        str_eq rbx, "-type"
-        .if rax
-            invoke option_value, r12, rbx
-            invoke set_type, rax
-            inc r12
-            .continue
-        .endif
-        str_eq rbx, "-size"
-        .if rax
-            invoke option_value, r12, rbx
-            invoke set_size, rax
-            inc r12
-            .continue
-        .endif
-        str_eq rbx, "-maxdepth"
-        .if rax
-            invoke option_value, r12, rbx
-            invoke number, rax, rbx
-            .if byte [rdx] != 0
-                eprint "ff: -maxdepth: not a number: %s\n", rax
-                quit 1
-            .endif
-            mov [maxdepth], rax
-            inc r12
-            .continue
-        .endif
-        .if byte [rbx] == '-'
-            eprint "ff: unknown option: %s\n", rbx
-        .else
-            eprint "ff: put DIR before the options: %s\n", rbx
-        .endif
-        invoke usage
-    .endw
+    sprint reason, 128, "'%s' is not a size (like +10k, -500, 4096c)", qword [text]
+    return reason
 endproc
 
 proc main
-    uses rbx, r12
-    ; the directories come first: everything up to the first "-..."
-    mov r12, 1
-    .while 1
-        arg r12
-        .break rax == 0
-        .break byte [rax] == '-'
-        inc r12
-    .endw
-    arg 1
-    .if rax
-        str_eq rax, "-h"
-        mov rbx, rax
-        arg 1
-        str_eq rax, "--help"
-        or rax, rbx
-        .if rax
-            invoke usage
-        .endif
+    uses rbx
+    opts_parse ff_opts                  ; rax = how many DIRs, rdx = them
+    mov rbx, rdx
+    mov rax, [want_type]
+    .if rax != -1
+        movzx eax, byte [types + rax]
+        mov [want_type], rax
     .endif
-    invoke options, r12
-    .if r12 == 1
+    .if qword [rbx] == 0
         dir_walk ".", visit, 0
     .else
-        mov rbx, 1
-        .while rbx u< r12
-            arg rbx
-            dir_walk rax, visit, 0
-            inc rbx
+        .while qword [rbx] != 0
+            dir_walk qword [rbx], visit, 0
+            add rbx, 8
         .endw
     .endif
     invoke flush

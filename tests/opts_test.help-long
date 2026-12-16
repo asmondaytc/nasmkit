@@ -1,0 +1,24 @@
+usage: optt [options] FILE...
+Test every kind of option.
+
+Options:
+  -a, -all                  all of them
+  -none                     none of them (sets all to 7)
+  -b                        a short-only flag
+  -v, -verbose              more output (repeatable)
+  -verbatim                 long only: --verb is ambiguous
+  -j, -jobs N               N threads (1 to 64)
+  -n, -number N             any number
+  -s, -size SIZE            a size: 10, 10c, 4k, 2M, 1G, 1T
+  -o, -output FILE          write to FILE
+  -g, -glob GLOB            only names matching GLOB
+                            (up to 3 times)
+  -k, -keep oldest|newest|shortest|first
+                            which copy to keep
+  -x, -hex HEX              a hex number, checked by a function
+  -z                        call a function (no value)
+  -a-very-long-option-name  too wide: the help goes on the next line
+  -h, -help                 show this help and exit
+  -version                  show the version and exit
+
+Exit status: 0 ok, 2 a usage mistake.
