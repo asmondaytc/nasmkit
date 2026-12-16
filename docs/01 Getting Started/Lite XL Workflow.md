@@ -27,10 +27,10 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Ctrl+Shift+F5 | `nasmkit:toggle-run-on-save` | run the program into the panel after each successful build on save (like `nk watch`) |
 | Ctrl+Alt+M | `nasmkit:toggle-machine-code` | a column right of the code with each line's offset and bytes, a macro line's total size; the status bar gives the size of the proc at the caret ([[Lite XL - Machine Code and Macros]]) |
 | Ctrl+Alt+E | `nasmkit:expand-macro` | a panel with every instruction the caret's line becomes (nested macros flattened), with offsets and bytes |
-| Ctrl+F9 | `nasmkit:debug-start` | build and debug in the editor: run to the F8 breakpoints, current line marked, registers panel ([[Lite XL - Debugging in the Editor]]) |
+| Ctrl+Shift+F9 | `nasmkit:debug-start` / `-pause` | build and debug in the editor (run to the F8 breakpoints, current line marked, registers and call stack panel); while the program runs: pause it ([[Lite XL - Debugging in the Editor]]) |
 | F10 / Shift+F10 | `nasmkit:debug-step-over` / `-step-into` | during a session: one source line (a macro line is one step) / into a call or invoke |
-| Ctrl+F10 / Shift+F5 | `nasmkit:debug-run-to-caret` / `-continue` | during a session: run to the caret line / to the next breakpoint or the end |
-| Ctrl+F2 | `nasmkit:debug-stop` | kill the debugged program and gdb |
+| F5 / Shift+F5 / Ctrl+Shift+F10 | `nasmkit:debug-continue` / `-stop` / `-run-to-caret` | during a session: run on / kill the program and gdb / run to the caret line (outside a session F5 and Shift+F5 run the program) |
+| (palette) | `nasmkit:debug-memory`, `-breakpoint-condition`, `-step-out` | memory at an address; a condition for the caret line's breakpoint; run to the caller |
 | Ctrl+Alt+A | `nasmkit:format` | line up the selection or the whole file with [[nkfmt]] (one undo step) ([[Lite XL - Formatting and Snippets]]) |
 | Tab | `nasmkit:expand-snippet` | after `proc`, `.if`, `testcase`, any macro name ...: expand it; Tab/Shift+Tab walk its blanks, Esc leaves |
 | Ctrl+Alt+S | `nasmkit:insert-snippet` | list every snippet (built-in, macros, your `nasmkit_snippets.lua`) and insert one |
