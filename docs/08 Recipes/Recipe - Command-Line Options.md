@@ -178,7 +178,7 @@ types: db DT_REG, DT_DIR, DT_LNK, DT_FIFO, DT_SOCK, DT_CHR, DT_BLK
 **Help without arguments.** If `rax` is 0 after [[opts_parse]], call [[opts_help]] and [[quit]].
 
 ## From hand-written parsing
-A loop over [[arg]] with [[str_eq]] for each option, [[parse_udec]] for the numbers and a usage label becomes the table. Typical savings: [[Application - seek]] went from 780 to 688 lines, [[Application - ff]] from 346 to 238, and both gained long options, options anywhere, precise messages and a complete `-h`. Keep the program's names and exit statuses: users' scripts depend on them.
+A loop over [[arg]] with [[str_eq]] for each option, [[parse_udec]] for the numbers and a usage label becomes the table. Typical savings: [[Application - seek]] went from 780 to 688 lines, [[Application - ff]] from 346 to 238, the `main.asm` of [[Application - dupes]] from 469 to 266, and all three gained long options, options anywhere, precise messages and a complete `-h`. Keep the program's names and exit statuses: users' scripts depend on them.
 
 ## See also
 - [[opts.inc]], [[opts_parse]]

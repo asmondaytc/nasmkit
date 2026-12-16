@@ -6,111 +6,50 @@
 ; summary. With -D or -L it also removes the extra copies (deleting them, or
 ; replacing them with hard links), after showing the plan and asking.
 %include "dupes.inc"
+%include "opts.inc"
 %include "debug.inc"
 
+; The options: a table read by opts_parse (opts.inc). Most set the
+; variables of scan.asm, match.asm and act.asm directly; -k and --hash are
+; choices whose index is RULE_* and opt_sha. -D, -i and -L set one flag each
+; and _start turns them into opt_mode (only one of them may be given).
+opts_begin dupes_opts, "dupes [options] [DIR|FILE ...]", `Find files with identical contents below each DIR (default: the current\nfolder) and report them, most space wasted first.`
+  opts_epilog `Without -D, -i or -L nothing is changed on disk. With them the plan is\nalways shown first, then you are asked (unless --yes). Just before a copy\nis removed it is checked again: it must still be the same file, unchanged\nsince the scan, with the same bytes as the copy kept. Anything else is\nleft alone.\nFiles are compared by size, then by a hash of their start, then of all of\ntheir contents, and finally byte by byte. Hard links count as one file.\nSymbolic links are not followed.\nExit status: 0, 1 if a file or folder could not be read, 2 a bad option.`
+  opt_size   'm', "min-size",  opt_min, "SIZE", "only files of at least SIZE bytes (10k, 2M, 1G); default 1"
+  opt_flag   'z', "empty",     opt_min, "include empty files (all empty files are identical)", 0
+  opt_string 'n', "name",      opt_name, "GLOB", "only files whose name matches GLOB ('*.jpg', 'IMG_????.*')"
+  opt_number 'd', "depth",     opt_depth, "DEPTH", `go at most DEPTH folders down (0: only the files named\nor those in the folders named)`
+  opt_flag   's', "skip-hidden", opt_hidden, "skip hidden files and folders (names starting with '.')"
+  opt_flag   'p', "porcelain", opt_porcelain, `machine-readable: one line per file, "GROUP SIZE PATH"`
+  opt_flag   'q', "quiet",     opt_quiet, "only the summary"
+  opt_flag   'v', "verbose",   opt_verbose, "also statistics on stderr (files, hard links, bytes read)"
+  opt_number 'j', "jobs",      opt_jobs, "N", `hash and compare with N threads (default: one per CPU;\n-j 1 for a spinning hard disk, where parallel reads seek)`
+  opt_choice 0,   "hash",      opt_sha, "xxh64|sha256", "xxh64 (default, fast) or sha256 (for comparison; same results)"
+  opt_flag   'D', "delete",    want_delete, "delete the extra copies, keeping one file of each group"
+  opt_flag   'i', "interactive", want_choose, "choose on a full screen which copies to delete or link"
+  opt_flag   'L', "link",      want_link, `replace the extra copies with hard links to the one kept\n(frees the space, every name stays; same file system only)`
+  opt_choice 'k', "keep",      opt_rule, "oldest|newest|shortest|first", "which copy to keep (default oldest)"
+  opt_list   'K', "prefer",    nprefer, opt_prefer, MAX_PREFER, "DIR", "prefer keeping copies inside DIR (up to 16 times)"
+  opt_flag   0,   "dry-run",   opt_dry, "show the plan and stop"
+  opt_flag   0,   "yes",       opt_yes, "do not ask (for scripts)"
+opts_end
+
 section .bss
-roots:   resb Vec_size                  ; folders and files to search
 opt_porcelain: resq 1
 opt_quiet:     resq 1
 opt_verbose:   resq 1
 opt_dry:       resq 1
 opt_yes:       resq 1
+want_delete:   resq 1                   ; -D, -i, -L: made into opt_mode
+want_choose:   resq 1
+want_link:     resq 1
+nroots:        resq 1                   ; the folders and files to search
+roots:         resq 1                   ; (the operands: an array of pointers)
 sizebuf: resb 32
 sizebuf2: resb 32
 
-section .rodata
-usage_text:
-    db `usage: dupes [options] [DIR|FILE ...]   (default: the current folder)\n`
-    db `  -m SIZE    only files of at least SIZE bytes (suffix k, M, G: 64k); default 1\n`
-    db `  -z         include empty files (all empty files are identical)\n`
-    db `  -n GLOB    only files whose name matches GLOB ('*.jpg', 'IMG_????.*')\n`
-    db `  -d DEPTH   go at most DEPTH folders down (0: only the files named or the top folder)\n`
-    db `  -s         skip hidden files and folders (names starting with '.')\n`
-    db `  -p         machine-readable: one line per file, "GROUP SIZE PATH"\n`
-    db `  -q         only the summary\n`
-    db `  -v         also statistics on stderr (files, hard links, bytes read)\n`
-    db `  -j N       hash and compare with N threads (default: one per CPU;\n`
-    db `             -j 1 for a spinning hard disk, where parallel reads seek)\n`
-    db `  --hash H   xxh64 (default, fast) or sha256 (for comparison; same results)\n`
-    db `\n`
-    db `Removing copies (the plan is always shown first, then you are asked):\n`
-    db `  -D         delete the extra copies, keeping one file of each group\n`
-    db `  -i         choose on a full screen which copies to delete or link\n`
-    db `  -L         replace the extra copies with hard links to the one kept\n`
-    db `             (frees the space, every name stays; same file system only)\n`
-    db `  -k RULE    which copy to keep: oldest (default), newest, shortest, first\n`
-    db `  -K DIR     prefer keeping copies inside DIR (may be given 16 times)\n`
-    db `  --dry-run  show the plan and stop\n`
-    db `  --yes      do not ask (for scripts)\n`
-    db `Just before a copy is removed it is checked again: it must still be the\n`
-    db `same file, unchanged since the scan, with the same bytes as the copy\n`
-    db `kept. Anything else is left alone.\n`
-    db `Files are compared by size, then by a hash of their start, then of all of\n`
-    db `their contents, and finally byte by byte. Hard links count as one file.\n`
-    db `Symbolic links are not followed. Nothing is changed on disk.\n`
-    db `\n`
-    db 0
-
 section .text
 global _start
-
-usage_error:
-    eprint "%s", usage_text
-    sys_exit 2
-
-; parse_size(str) -> rax = bytes, or -1 if it is not a size
-proc parse_size, str
-    uses rbx
-    mov rax, [str]
-    .if byte [rax] u< '0'
-        return -1
-    .endif
-    .if byte [rax] u> '9'
-        return -1
-    .endif
-    parse_udec qword [str]
-    mov rbx, rax
-    movzx ecx, byte [rdx]
-    .if rcx == 0
-        mov rax, rbx
-        return
-    .endif
-    .if byte [rdx + 1] != 0
-        return -1
-    .endif
-    or ecx, 0x20                        ; lower case
-    .if rcx == 'k'
-        shl rbx, 10
-    .elseif rcx == 'm'
-        shl rbx, 20
-    .elseif rcx == 'g'
-        shl rbx, 30
-    .else
-        return -1
-    .endif
-    mov rax, rbx
-endproc
-
-; parse_rule(str) -> rax = RULE_*, or -1
-proc parse_rule, str
-    str_eq qword [str], "oldest"
-    .if rax != 0
-        return RULE_OLDEST
-    .endif
-    str_eq qword [str], "newest"
-    .if rax != 0
-        return RULE_NEWEST
-    .endif
-    str_eq qword [str], "shortest"
-    .if rax != 0
-        return RULE_SHORTEST
-    .endif
-    str_eq qword [str], "first"
-    .if rax != 0
-        return RULE_FIRST
-    .endif
-    return -1
-endproc
 
 ; human(n, buf) -> buf = "123 B", "4.5 KiB", "1.2 MiB" ...
 proc human, n, buf
@@ -220,198 +159,55 @@ proc report
     print "%d groups of identical files: %d extra copies, %s wasted (%d files compared).\n", qword [groups + Vec.len], r14, sizebuf, rax
 endproc
 
+
 _start:
     args_init
     crash_report
-    mov qword [opt_min], 1
-    mov qword [opt_depth], -1
-    vec_init roots, 8
     vec_init files, File_size
-    mov rbx, 1                          ; argument index
-    xor r12d, r12d                      ; 1 after "--"
-    .while rbx < qword [nk_argc]
-        arg rbx
-        mov r13, rax
-        .if r12 == 0
-            .if byte [r13] == '-'
-                .if byte [r13 + 1] != 0
-                    str_eq r13, "--"
-                    .if rax != 0
-                        mov r12, 1
-                        inc rbx
-                        .continue
-                    .endif
-                    ; options with a value
-                    .if byte [r13 + 2] == 0
-                        movzx r14d, byte [r13 + 1]
-                        .if r14 == 'm'
-                            inc rbx
-                            arg rbx
-                            .if rax == 0
-                                jmp usage_error
-                            .endif
-                            invoke parse_size, rax
-                            .if rax < 0
-                                jmp usage_error
-                            .endif
-                            mov [opt_min], rax
-                        .elseif r14 == 'n'
-                            inc rbx
-                            arg rbx
-                            .if rax == 0
-                                jmp usage_error
-                            .endif
-                            mov [opt_name], rax
-                        .elseif r14 == 'd'
-                            inc rbx
-                            arg rbx
-                            .if rax == 0
-                                jmp usage_error
-                            .endif
-                            invoke parse_size, rax
-                            .if rax < 0
-                                jmp usage_error
-                            .endif
-                            mov [opt_depth], rax
-                        .elseif r14 == 'k'
-                            inc rbx
-                            arg rbx
-                            .if rax == 0
-                                jmp usage_error
-                            .endif
-                            invoke parse_rule, rax
-                            .if rax < 0
-                                jmp usage_error
-                            .endif
-                            mov [opt_rule], rax
-                        .elseif r14 == 'K'
-                            inc rbx
-                            arg rbx
-                            .if rax == 0
-                                jmp usage_error
-                            .endif
-                            mov rcx, [nprefer]
-                            .if rcx >= MAX_PREFER
-                                jmp usage_error
-                            .endif
-                            mov [opt_prefer + rcx*8], rax
-                            inc qword [nprefer]
-                        .elseif r14 == 'i'
-                            .if qword [opt_mode] != MODE_REPORT
-                                jmp usage_error
-                            .endif
-                            mov qword [opt_mode], MODE_CHOOSE
-                        .elseif r14 == 'D'
-                            .if qword [opt_mode] != MODE_REPORT
-                                jmp usage_error
-                            .endif
-                            mov qword [opt_mode], MODE_DELETE
-                        .elseif r14 == 'L'
-                            .if qword [opt_mode] != MODE_REPORT
-                                jmp usage_error
-                            .endif
-                            mov qword [opt_mode], MODE_LINK
-                        .elseif r14 == 'j'
-                            inc rbx
-                            arg rbx
-                            .if rax == 0
-                                jmp usage_error
-                            .endif
-                            invoke parse_size, rax
-                            .if rax < 0
-                                jmp usage_error
-                            .endif
-                            mov [opt_jobs], rax
-                        .elseif r14 == 'z'
-                            mov qword [opt_min], 0
-                        .elseif r14 == 's'
-                            mov qword [opt_hidden], 1
-                        .elseif r14 == 'p'
-                            mov qword [opt_porcelain], 1
-                        .elseif r14 == 'q'
-                            mov qword [opt_quiet], 1
-                        .elseif r14 == 'v'
-                            mov qword [opt_verbose], 1
-                        .elseif r14 == 'h'
-                            print "%s", usage_text
-                            sys_exit 0
-                        .else
-                            jmp usage_error
-                        .endif
-                        inc rbx
-                        .continue
-                    .endif
-                    str_eq r13, "--dry-run"
-                    .if rax != 0
-                        mov qword [opt_dry], 1
-                        inc rbx
-                        .continue
-                    .endif
-                    str_eq r13, "--hash"
-                    .if rax != 0
-                        inc rbx
-                        arg rbx
-                        .if rax == 0
-                            jmp usage_error
-                        .endif
-                        mov r14, rax
-                        str_eq r14, "sha256"
-                        .if rax != 0
-                            mov qword [opt_sha], 1
-                        .else
-                            str_eq r14, "xxh64"
-                            .if rax == 0
-                                jmp usage_error
-                            .endif
-                        .endif
-                        inc rbx
-                        .continue
-                    .endif
-                    str_eq r13, "--yes"
-                    .if rax != 0
-                        mov qword [opt_yes], 1
-                        inc rbx
-                        .continue
-                    .endif
-                    str_eq r13, "--help"
-                    .if rax != 0
-                        print "%s", usage_text
-                        sys_exit 0
-                    .endif
-                    jmp usage_error
-                .endif
-            .endif
-        .endif
-        vec_push roots, r13
-        inc rbx
-    .endw
+    opts_parse dupes_opts               ; rax = how many DIRs, rdx = them
+    mov [nroots], rax
+    mov [roots], rdx
+    ; what the table cannot say: which options go together
+    mov rax, [want_delete]
+    add rax, [want_choose]
+    add rax, [want_link]
+    .if rax > 1
+        opts_fail "-D, -i and -L do not mix"
+    .endif
+    .if qword [want_delete] != 0
+        mov qword [opt_mode], MODE_DELETE
+    .elseif qword [want_choose] != 0
+        mov qword [opt_mode], MODE_CHOOSE
+    .elseif qword [want_link] != 0
+        mov qword [opt_mode], MODE_LINK
+    .endif
     .if qword [opt_porcelain] != 0
         .if qword [opt_quiet] != 0
-            jmp usage_error             ; -p and -q do not mix
+            opts_fail "-p and -q do not mix"
         .endif
     .endif
     .if qword [opt_mode] != MODE_REPORT
         mov rax, [opt_porcelain]
         or rax, [opt_quiet]
         .if rax != 0
-            jmp usage_error             ; the plan is always shown in full
+            opts_fail "-p and -q do not go with -D, -i or -L (the plan is always shown in full)"
         .endif
     .else
         mov rax, [opt_dry]
         or rax, [opt_yes]
         or rax, [nprefer]
         .if rax != 0
-            jmp usage_error             ; only meaningful with -D or -L
+            opts_fail "--dry-run, --yes and -K need -D, -i or -L"
         .endif
     .endif
-    .if qword [roots + Vec.len] == 0
-        lea rax, [dot]
-        vec_push roots, rax
+    .if qword [nroots] == 0
+        mov qword [roots], here         ; the current folder
+        mov qword [nroots], 1
     .endif
     xor ebx, ebx
-    .while rbx < qword [roots + Vec.len]
-        vec_at roots, rbx
-        invoke scan_root, qword [rax]
+    .while rbx < qword [nroots]
+        mov rax, [roots]
+        invoke scan_root, qword [rax + rbx*8]
         inc rbx
     .endw
     invoke match_files
@@ -466,4 +262,5 @@ _start:
     sys_exit 0
 
 section .rodata
-dot: db ".", 0
+dot:  db ".", 0
+here: dq dot

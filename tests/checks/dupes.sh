@@ -43,7 +43,11 @@ if [[ $(id -u) -ne 0 ]]; then
   [[ $rc -eq 1 && $n -eq 40 && $m -eq 40 && "$a" == "$b" && "$a" == "40 identical files"*"39 extra copies"* ]] \
     && ok "dupes: folders read by all threads (40 unreadable: 40 whole error lines; same report as -j 1)" || bad "dupes parallel walk" "rc=$rc n=$n m=$m $(head -3 <<< "$got")"
 fi
-got=$("$D" -k 2>&1); rc=$?; [[ $rc -eq 2 && "$got" == "usage: dupes"* ]] && ok "dupes: a bad option gives the usage, exit 2" || bad "dupes usage" "rc=$rc"
+got=$("$D" -k 2>&1); rc=$?; [[ $rc -eq 2 && "$got" == "dupes: option -k needs a value"$'\n'"usage: dupes"* ]] && ok "dupes: a bad option gives the reason and the usage, exit 2" || bad "dupes usage" "rc=$rc $got"
+got=$("$D" -D -L . 2>&1); rc=$?; [[ $rc -eq 2 && "$got" == "dupes: -D, -i and -L do not mix"* ]] && ok "dupes: -D with -L is refused" || bad "dupes -D -L" "rc=$rc $got"
+got=$("$D" --yes . 2>&1); rc=$?; [[ $rc -eq 2 && "$got" == *"need -D, -i or -L"* ]] && ok "dupes: --yes without -D/-L/-i is refused" || bad "dupes --yes alone" "rc=$rc $got"
+got=$("$D" -h); rc=$?; [[ $rc -eq 0 && "$got" == *"-K, --prefer=DIR"* && "$got" == *"--dry-run"* ]] && ok "dupes -h: the help, exit 0" || bad "dupes -h" "rc=$rc"
+got=$("$D" --empty --quiet --min-size=0 --depth=9 --jobs 2 --hash=sha256 "$T"); [[ "$got" == "3 groups"* ]] && ok "dupes: long option names (--empty --quiet --min-size= --depth= --jobs --hash=)" || bad "dupes long options" "$got"
 got=$("$D" -m 12q "$T" 2>&1); rc=$?; [[ $rc -eq 2 ]] && ok "dupes: a bad size is refused" || bad "dupes -m" "rc=$rc"
 # removing copies
 out=$( { for s in $(seq 1 20); do echo "$s delete"; echo "$s link"; done; } | TMPDIR="$TMP/dupes" xargs -P "$(nproc)" -L 1 sh -c 'python3 -I tests/dupes/model.py "$0" $1 $2' "$D" 2>&1)
