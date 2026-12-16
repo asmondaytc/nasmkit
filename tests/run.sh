@@ -219,7 +219,7 @@ else
 fi
 
 echo "== applications"
-for app in todo notes snake; do
+for app in todo notes snake breakout; do
   out=$(tools/nkbuild "apps/$app" 2>&1) && ok "apps/$app builds" || bad "apps/$app builds" "$(echo "$out" | tail -5)"
 done
 T2="$TMP/todo.txt"
@@ -261,6 +261,17 @@ w,h=struct.unpack('<ii',d[18:26]); sys.exit(0 if d[:2]==b'BM' and (w,abs(h))==(7
   && ok "snake draws a frame without a window (768x576 BMP)" || bad "snake --shot" "$out"
 SDL_VIDEODRIVER=dummy HOME="$TMP" timeout 1 apps/snake/build/snake >/dev/null 2>&1; rc=$?
 [[ $rc -eq 124 ]] && ok "snake game loop runs (dummy video)" || bad "snake game loop" "rc=$rc"
+
+fails=0
+for seed in 1 2 3; do apps/breakout/build/breakout --check $seed 100000 >/dev/null 2>&1 || fails=$((fails+1)); done
+[[ $fails -eq 0 ]] && ok "breakout physics checked every step (3 x 100000 steps)" || bad "breakout physics" "$fails seeds failed"
+[[ "$(apps/breakout/build/breakout --idle 1 100000)" == *"lives 0"* ]] && ok "breakout: lives run out, game over" || bad "breakout idle"
+apps/breakout/build/breakout --shot "$TMP/bo.bmp" 4 2500 >/dev/null 2>&1
+python3 -I -c "
+import struct,sys
+d=open(sys.argv[1],'rb').read(); w,h=struct.unpack('<ii',d[18:26]); sys.exit(0 if d[:2]==b'BM' and (w,abs(h))==(800,600) else 1)" "$TMP/bo.bmp" 2>/dev/null \
+  && ok "breakout draws a frame without a window" || bad "breakout --shot"
+SDL_VIDEODRIVER=dummy timeout 1 apps/breakout/build/breakout >/dev/null 2>&1; [[ $? -eq 124 ]] && ok "breakout game loop runs (dummy video)" || bad "breakout game loop"
 
 echo "== Lite XL plugin"
 LXAPP=$(ls "$HOME"/bin/LiteXL*.AppImage 2>/dev/null | head -1)
