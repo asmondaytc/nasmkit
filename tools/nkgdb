@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  nkgdb - gdb set up for nasmkit programs                           (nasmkit)
+# =============================================================================
+#  nkgdb [OPTIONS] PROGRAM|FILE.asm|PROJECT-DIR [PROGRAM ARGUMENTS...]
+#
+#  FILE.asm and PROJECT-DIR are built with nkbuild first; then gdb starts
+#  with Intel syntax, no paging, no debuginfod questions, and the nk-*
+#  commands of tools/nkgdb.py (nk-help lists them).
+#
+#  options (before the program):
+#    -b LOC      breakpoint: FILE:LINE, a label, or just LINE (= a line of
+#                FILE.asm when that is what you gave); repeatable. With at
+#                least one -b the program is started and runs to the first.
+#    -r          start the program at once (run)
+#    -t          TUI: source window above the command line (gdb -tui)
+#    -T          TUI with the register window (layout regs)
+#    -a          after every stop show the line's instructions and the
+#                registers (nk-auto on): a text-only "TUI" that never scribbles
+#    -ex CMD     a gdb command, run after the start-up (and after run);
+#                repeatable, in order
+#    -x FILE     a gdb command file, same place as -ex
+#    --batch     run the commands and exit (gdb -batch: for scripts, tests)
+#    -h, --help  this text
+#
+#  Examples:
+#    nkgdb hello.asm                     build, then gdb (type run, or b 12)
+#    nkgdb -b 14 -a hello.asm            stop at hello.asm:14, show context
+#    nkgdb build/prog in.txt             program with an argument
+#    nkgdb --batch -r -ex nk-why build/prog     why does it crash?
+# =============================================================================
+set -euo pipefail
+
+SELF="$(readlink -f "$0")"
+TOOLS="$(dirname "$SELF")"
+
+usage() { sed -n '4,30p' "$SELF" | sed 's/^#  \{0,1\}//'; }
+
+bps=(); after=(); run=0; tui=0; auto=0; batch=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -b)      [[ $# -ge 2 ]] || { echo "nkgdb: -b needs a location" >&2; exit 2; }
+                 bps+=("$2"); shift 2 ;;
+        -r)      run=1; shift ;;
+        -t)      tui=1; shift ;;
+        -T)      tui=2; shift ;;
+        -a)      auto=1; shift ;;
+        -ex)     [[ $# -ge 2 ]] || { echo "nkgdb: -ex needs a command" >&2; exit 2; }
+                 after+=(-ex "$2"); shift 2 ;;
+        -x)      [[ $# -ge 2 ]] || { echo "nkgdb: -x needs a file" >&2; exit 2; }
+                 after+=(-x "$2"); shift 2 ;;
+        --batch) batch=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        --)      shift; break ;;
+        -*)      echo "nkgdb: unknown option $1 (nkgdb -h)" >&2; exit 2 ;;
+        *)       break ;;
+    esac
+done
+if [[ $# -lt 1 ]]; then
+    echo "usage: nkgdb [-b LOC]... [-r] [-t|-T] [-a] [-ex CMD]... [--batch] PROGRAM|FILE.asm|DIR [ARGS...]" >&2
+    exit 2
+fi
+target="$1"; shift
+command -v gdb >/dev/null || { echo "nkgdb: gdb is not installed (Debian: apt install gdb)" >&2; exit 2; }
+
+srcfile=""
+if [[ -d "$target" || "$target" == *.asm ]]; then
+    [[ -e "$target" ]] || { echo "nkgdb: no such file: $target" >&2; exit 2; }
+    [[ "$target" == *.asm ]] && srcfile="$(basename "$target")"
+    # build output goes to stderr, so a script reading gdb's output is not
+    # disturbed; a failed build stops here
+    "$TOOLS/nkbuild" "$target" >&2 || { echo "nkgdb: the build failed" >&2; exit 1; }
+    bin="$("$TOOLS/nkbuild" --out-path "$target")"
+else
+    bin="$target"
+fi
+[[ -f "$bin" && -x "$bin" ]] || { echo "nkgdb: $bin: not an executable program" >&2; exit 2; }
+
+# ---- gdb's start-up ---------------------------------------------------------
+init=(-q -nx -iex "set debuginfod enabled off" -iex "set pagination off"
+      -iex "set confirm off" -iex "set disassembly-flavor intel")
+# -nx skips ~/.gdbinit: read it ourselves so the user's settings still apply
+# (after ours, so they win)
+# (NKGDB_NO_GDBINIT=1 skips it: the tests do, to be independent of it)
+[[ -f "$HOME/.gdbinit" && -z "${NKGDB_NO_GDBINIT:-}" ]] && init+=(-iex "source $HOME/.gdbinit")
+if gdb -nx -batch -ex 'python print(1)' >/dev/null 2>&1; then
+    init+=(-ex "source $TOOLS/nkgdb.py")
+    (( auto )) && init+=(-ex "nk-auto on")
+else
+    echo "nkgdb: this gdb has no Python: only the simple nk-* commands of nkgdb.gdb" >&2
+    init+=(-ex "source $TOOLS/nkgdb.gdb")
+    (( auto )) && init+=(-ex "define hook-stop" -ex "x/6i \$pc" -ex "info registers" -ex "end")
+fi
+(( batch )) && init=(-batch "${init[@]}")
+if (( tui )); then
+    init+=(-tui)
+    (( tui == 2 )) && init+=(-ex "layout regs") || init+=(-ex "layout src")
+fi
+for b in "${bps[@]}"; do
+    # a bare line number means a line of the .asm file given on the command
+    # line (gdb would pick "the current file", often a library file)
+    [[ "$b" =~ ^[0-9]+$ && -n "$srcfile" ]] && b="$srcfile:$b"
+    init+=(-ex "break $b")
+    run=1
+done
+(( run )) && init+=(-ex run)
+
+exec gdb "${init[@]}" "${after[@]}" --args "$bin" "$@"

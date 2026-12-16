@@ -12,7 +12,7 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | F7 | `nasmkit:build` | save, then build the current file with nkbuild ([[Building with nkbuild]]) |
 | F5 | `nasmkit:run` | build, then run the program in a terminal |
 | F9 | `nasmkit:debug-edb` | build, then open the program in edb |
-| Shift+F9 | `nasmkit:debug-gdb` | build, then run `gdb -q -tui` on it in a terminal |
+| Shift+F9 | `nasmkit:debug-gdb` | build, then run [[nkgdb]] (gdb with the nasmkit commands) on it in a terminal |
 | Ctrl+F7 | `nasmkit:show-log` | open the full output of the last build |
 | Ctrl+Alt+N | `nasmkit:new-program` | new program or project from a template (see [[Starting a Program with nknew]]) |
 | F1 | `nasmkit:help` | open the docs note for the macro or instruction under the cursor |
@@ -122,9 +122,9 @@ The program gets no command-line arguments. To pass arguments or redirect input,
 ## Debugging (F9, Shift+F9)
 
 - **F9** runs `edb --run /path/to/build/prog` in the source directory. edb opens with the program loaded and stopped at its first stop point (by default the program's entry point; edb's preferences can change this).
-- **Shift+F9** opens a terminal running `gdb -q -tui /path/to/build/prog`. With no breakpoints set, type `break _start` or `break main`, then `run`. With breakpoints set by F8 (below), gdb starts with all of them set and runs to the first; the command it runs looks like this:
+- **Shift+F9** opens a terminal running [[nkgdb]] `-t /path/to/build/prog`: gdb in TUI mode (source window) with Intel syntax and the `nk-*` commands (`nk-regs`, `nk-macro`, `nk-why` ...; `nk-help` lists them). With no breakpoints set, type `break _start` or `break main`, then `run`. With breakpoints set by F8 (below), gdb starts with all of them set and runs to the first; the command it runs looks like this:
   ```text
-  gdb -q -tui -ex 'break /home/you/asm/app/src/ui.asm:42' -ex 'break /home/you/asm/app/src/list.asm:17' -ex run '/home/you/asm/app/build/app'
+  /path/to/nasmkit/tools/nkgdb -t -b '/home/you/asm/app/src/ui.asm:42' -b '/home/you/asm/app/src/list.asm:17' '/home/you/asm/app/build/app'
   ```
 - **edb** has no command-line option for breakpoints, so F9 turns the F8 breakpoints into code addresses with [[Debugging with edb and gdb#Breakpoints on source lines: nkaddr|nkaddr]], lists them in the log (`nasmkit: edb breakpoint 0x401234  ui.asm:42  ui_run+20`) and copies them to the clipboard: in edb press Ctrl+G, paste, F2.
 

@@ -8,7 +8,9 @@ Every program built with [[Building with nkbuild|nkbuild]] has DWARF debug info,
 - **gdb** runs in a terminal. With `-tui` it shows source, disassembly and registers in panes. All the sessions below are real `gdb -batch` runs.
 - **edb** is a graphical debugger with disassembly, registers, stack and memory always on screen. It works at the instruction level.
 
-From Lite XL: Shift+F9 opens `gdb -tui` (stopped at the breakpoints you set with F8), F9 opens edb ([[Lite XL Workflow#Debugging (F9, Shift+F9)]]).
+From Lite XL: Shift+F9 opens gdb through [[nkgdb]] in TUI mode (stopped at the breakpoints you set with F8), F9 opens edb ([[Lite XL Workflow#Debugging (F9, Shift+F9)]]).
+
+`tools/nkgdb` is gdb already set up for nasmkit, with extra commands that know about macros, the heap, Vecs and Maps, and that explain crashes: see [[#nkgdb: gdb with nasmkit commands]]. Everything below works the same in plain gdb and in nkgdb.
 
 ## First: crash reports
 
@@ -57,6 +59,8 @@ gdb shows AT&T syntax by default (`mov $0x6,%rbx`). Make it show Intel syntax, a
 ```text
 set disassembly-flavor intel
 ```
+
+([[nkgdb]] sets this itself.)
 
 ## gdb: the essentials
 
@@ -386,6 +390,66 @@ At `main`, `rdi` is `argc` and `rsi` is `argv`. `next` steps over `ccall` lines,
 
 Callbacks you hand to C (GTK signal handlers, `qsort` comparators) are ordinary labels: `break on_click` stops when C calls them.
 
+## nkgdb: gdb with nasmkit commands
+
+`nkgdb` takes a program, an `.asm` file or a project directory (the last two are built with nkbuild first), and starts gdb with Intel syntax and the `nk-*` commands. `-b` sets breakpoints and runs to the first; a bare line number means a line of the `.asm` file you named, so the [[#Always name the file in a line breakpoint|file trap]] is gone:
+
+```sh
+nkgdb first.asm                 # build, then gdb (type: break first.asm:11, run)
+nkgdb -b 11 first.asm           # stop at line 11 of first.asm
+nkgdb -a -b 11 first.asm        # ... and after every stop show the line's
+                                # instructions and the registers
+nkgdb -r build/crash            # run at once (to see a crash)
+nkgdb -t -b 11 first.asm        # in the TUI (what Lite XL's Shift+F9 runs)
+nkgdb build/wc notes.txt        # with program arguments
+```
+
+The commands, all described in [[nkgdb]]:
+
+| Command | What it does |
+|---|---|
+| `nk-regs` | registers and decoded flags, `*` on the ones changed since the last stop |
+| `nk-macro` | the instructions the current line (a macro call) expanded to |
+| `nk-next` | step over the current line, however many instructions the macro has |
+| `nk-why` | after a crash: the bad address, the register it came from, the likely cause |
+| `nk-str ADDR [LEN]`, `nk-mem ADDR [N]` | a string with escapes; a hex + ASCII dump |
+| `nk-stack [N]` | the stack, with return addresses, frames, strings and heap blocks named |
+| `nk-heap PTR`, `nk-heap-stats` | a heap block (live or freed, written after free?); the allocator's state |
+| `nk-vec ADDR`, `nk-map ADDR` | a Vec's items; a Map's keys and values |
+
+A crash, explained (the program is in [[nkgdb#The commands]]):
+
+```text
+$ nkgdb -r people.asm
+...
+Program received signal SIGSEGV, Segmentation fault.
+0x0000000000401079 in show () at /home/you/asm/people.asm:31
+31	    print_udec qword [rbx]
+(gdb) nk-why
+signal:      SIGSEGV, invalid memory access
+where:       people.asm:31 in show+64   print_udec qword [rbx]
+instruction: push   QWORD PTR [rbx]
+memory:      reads [rbx] = 0x0 (8 bytes)
+               rbx      = 0x0 (0)
+cause:       address 0x0 is in the first page: a NULL pointer
+             rbx = 0: the pointer was never set, or set from a failed call (0 = out of memory?)
+```
+
+The crash is inside the expansion of `print_udec`: `nk-macro` shows which of its instructions faulted:
+
+```text
+(gdb) nk-macro
+people.asm:31:  print_udec qword [rbx]
+   0x401077 <show+62>        push   0x1
+=> 0x401079 <show+64>        push   QWORD PTR [rbx]
+   0x40107b <show+66>        pop    rsi
+   0x40107c <show+67>        pop    rdi
+   0x40107d <show+68>        call   0x40193d <nk_fput_udec>
+   5 instruction(s), 11 byte(s), 1 call(s)
+```
+
+Combined with `NK_HEAP_DEBUG=1` ([[#Memory bugs: NK_HEAP_DEBUG=1]]), `nk-why` names a use after free or a write past the end of a block, and `nk-heap` tells a live block from a freed one.
+
 ## edb
 
 edb (`edb-debugger`) shows everything at once: the disassembly (CPU view), the registers (changed ones in red), the stack and a memory dump. It is good for watching what each instruction does. It works with machine code: it shows symbols (`_start`, `main`, your labels) but not your source lines.
@@ -433,6 +497,7 @@ In edb press Ctrl+G, paste the address, then F2. From Lite XL this is automatic:
 The edb part of this note is based on `edb --help` and edb's usual behaviour; the GUI itself was not exercised when this note was written.
 
 ## See also
+- [[nkgdb]]
 - [[crash_report]]
 - [[Debug Info and .nolist Macros]]
 - [[Clobbered Registers]]
