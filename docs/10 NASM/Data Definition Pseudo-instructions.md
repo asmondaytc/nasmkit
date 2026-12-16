@@ -135,6 +135,7 @@ BUFSZ    equ 4096
 
 ## A complete example
 
+<!-- doccheck: skip needs greeting.txt next to it -->
 ```nasm
 ; data.asm - db, dw, times, dup, incbin and resb together
 %include "io.inc"

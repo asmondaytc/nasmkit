@@ -40,10 +40,10 @@ _start:
 ~/development/nasmkit/tools/nkbuild first.asm
 ```
 
-(`nkbuild first.asm` if `tools/` is on your `PATH`.) `nkbuild` prints each command it runs, then the path of the result:
+(Just `nkbuild first.asm` if you ran `make install`, which puts `nkbuild` in `~/.local/bin`, or if `tools/` is on your `PATH`.) `nkbuild` prints each command it runs, then the path of the result:
 
 ```text
-+ nasm -f elf64 -g -F dwarf -I /home/you/development/nasmkit/include/ -I /home/you/asm/ -MD /home/you/asm/build/first.d -MT /home/you/asm/build/first.o -o /home/you/asm/build/first.o /home/you/asm/first.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I /home/you/development/nasmkit/include/ -I /home/you/asm/ -MD /home/you/asm/build/first.d -MT /home/you/asm/build/first.o -o /home/you/asm/build/first.o /home/you/asm/first.asm
 + ld -o /home/you/asm/build/first /home/you/asm/build/first.o /home/you/development/nasmkit/build/libnasmkit.a
 built: /home/you/asm/build/first
 ```

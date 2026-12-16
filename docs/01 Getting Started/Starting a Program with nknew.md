@@ -49,7 +49,7 @@ Rules:
 | wrong number of arguments | `usage: nknew TEMPLATE FILE.asm`, then the list | 1 |
 | file exists | `nknew: sub/demo.asm already exists` | 1 |
 | unknown template | `nknew: no template 'foo' (try --list)` | 2 |
-| `project` into an existing directory | `nknew: exists already exists` | 1 |
+| `project` into an existing directory | `nknew: DIR already exists` (DIR is the directory you named) | 1 |
 | `project` with a name other than letters, digits, `_`, `-` | `nknew: project name 'bad name': use letters, digits, _ and -` | 2 |
 
 The description in `--list` is the first line of the template file, after `; {{NAME}}.asm - `.

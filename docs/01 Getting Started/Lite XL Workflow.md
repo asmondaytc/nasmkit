@@ -75,7 +75,7 @@ The program gets no command-line arguments. To pass arguments or redirect input,
   ```text
   gdb -q -tui -ex 'break /home/you/asm/app/src/ui.asm:42' -ex 'break /home/you/asm/app/src/list.asm:17' -ex run '/home/you/asm/app/build/app'
   ```
-- **edb** has no command-line option for breakpoints; set them inside edb.
+- **edb** has no command-line option for breakpoints, so F9 turns the F8 breakpoints into code addresses with [[Debugging with edb and gdb#Breakpoints on source lines: nkaddr|nkaddr]], lists them in the log (`nasmkit: edb breakpoint 0x401234  ui.asm:42  ui_run+20`) and copies them to the clipboard: in edb press Ctrl+G, paste, F2.
 
 ### Breakpoints (F8)
 

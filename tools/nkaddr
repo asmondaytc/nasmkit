@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# nkaddr - the code address of source lines, for debuggers that take
+# addresses (edb has no "break file:line"; paste the address into Goto).
+#
+#   nkaddr PROGRAM FILE:LINE...     one line each: "0x401005  file.asm:12  _start+5"
+#
+# Uses the program's DWARF line table (nkbuild always adds it) through gdb.
+# Exit status: 0 all found, 1 some line has no code, 2 usage error.
+set -u
+if [[ $# -lt 2 ]]; then
+  echo "usage: nkaddr PROGRAM FILE:LINE..." >&2; exit 2
+fi
+bin=$1; shift
+[[ -x "$bin" ]] || { echo "nkaddr: $bin: not an executable" >&2; exit 2; }
+command -v gdb >/dev/null || { echo "nkaddr: needs gdb (for the line table)" >&2; exit 2; }
+args=()
+for loc in "$@"; do args+=(-ex "info line $loc"); done
+status=0
+while IFS= read -r line; do
+  # Line 12 of "file.asm" starts at address 0x401005 <_start+5> and ends at ...
+  if [[ "$line" =~ ^Line\ ([0-9]+)\ of\ \"([^\"]+)\"\ +(starts\ at|is\ at)\ address\ (0x[0-9a-f]+)\ \<([^>]*)\> ]]; then
+    note=""
+    [[ "$line" == *"contains no code"* ]] && note="  (no code on this line: the next instruction)"
+    printf '%s  %s:%s  %s%s\n' "${BASH_REMATCH[4]}" "${BASH_REMATCH[2]##*/}" "${BASH_REMATCH[1]}" "${BASH_REMATCH[5]}" "$note"
+  elif [[ "$line" =~ ^Line\ ([0-9]+)\ of\ \"([^\"]+)\".*(but\ contains\ no\ code|is\ out\ of\ range) ]]; then
+    echo "nkaddr: ${BASH_REMATCH[2]##*/}:${BASH_REMATCH[1]} has no code (put the breakpoint on an instruction)" >&2
+    status=1
+  elif [[ "$line" =~ ^Line\ number\ ([0-9]+)\ is\ out\ of\ range\ for\ \"([^\"]+)\" ]]; then
+    echo "nkaddr: ${BASH_REMATCH[2]##*/}:${BASH_REMATCH[1]} is past the end of the code" >&2
+    status=1
+  elif [[ "$line" == No\ * ]]; then
+    echo "nkaddr: $line" >&2; status=1
+  fi
+done < <(gdb -q -batch -nx "${args[@]}" "$bin" 2>&1)
+exit $status

@@ -11,7 +11,7 @@ From a checkout (needs NASM, binutils, gcc, make, python3, pkg-config;
 `tools/nkcheck` lists what is missing and the Debian package for it):
 
 ```sh
-make install                 # kit -> ~/.local/share/nasmkit, nkbuild/nknew -> ~/.local/bin
+make install                 # kit -> ~/.local/share/nasmkit, nkbuild/nknew/nkaddr -> ~/.local/bin
 make install PREFIX=/opt/nk  # elsewhere
 make install-editor          # link the Lite XL plugin into ~/.config/lite-xl/plugins
 make uninstall               # remove it again
@@ -73,9 +73,10 @@ apps/notes/         a GTK text editor (2 source files)
 apps/snake/         a Snake game with SDL2 (3 source files)
 apps/breakout/      Breakout with double-precision ball physics (3 source files)
 templates/          starting points for new programs (see nknew)
-tests/              make test
+tests/              make test (fast, ~40 s) and make audit (fuzzing, docs programs)
 tools/nkbuild       build one .asm file
 tools/nknew         new program from a template
+tools/nkaddr        source line -> code address (breakpoints in edb)
 tools/doccheck      check the docs vault against the code
 tools/docindex      regenerate docs/09 Reference/Macro Index.md
 docs/               the manual: an Obsidian vault
@@ -89,6 +90,7 @@ make                          # library + every example
 tools/nkbuild prog.asm        # build any program -> ./build/prog next to it
 make run-hello                # build and run examples/hello.asm
 make test                     # build everything and check every layer
+make audit                    # slower: random inputs against Python models, every docs program
 tools/nknew --list            # templates: plain structured terminal libc ncurses gtk sdl2 project
 tools/nknew gtk ~/asm/paint   # creates ~/asm/paint.asm from the gtk template
 ```

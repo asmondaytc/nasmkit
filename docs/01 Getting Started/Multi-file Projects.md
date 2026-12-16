@@ -35,8 +35,8 @@ In Lite XL, **Ctrl+Alt+N**, choose `project`, and give the directory: it is crea
 
 ```text
 $ nkbuild .
-+ nasm -f elf64 -g -F dwarf -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/greet.d -MT /home/you/asm/myapp/build/obj/src/greet.o -o /home/you/asm/myapp/build/obj/src/greet.o /home/you/asm/myapp/src/greet.asm
-+ nasm -f elf64 -g -F dwarf -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/main.d -MT /home/you/asm/myapp/build/obj/src/main.o -o /home/you/asm/myapp/build/obj/src/main.o /home/you/asm/myapp/src/main.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/greet.d -MT /home/you/asm/myapp/build/obj/src/greet.o -o /home/you/asm/myapp/build/obj/src/greet.o /home/you/asm/myapp/src/greet.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/main.d -MT /home/you/asm/myapp/build/obj/src/main.o -o /home/you/asm/myapp/build/obj/src/main.o /home/you/asm/myapp/src/main.asm
 + ld -o /home/you/asm/myapp/build/myapp /home/you/asm/myapp/build/obj/src/greet.o /home/you/asm/myapp/build/obj/src/main.o ~/nasmkit/build/libnasmkit.a
 built: /home/you/asm/myapp/build/myapp
 $ ./build/myapp
@@ -144,7 +144,7 @@ clean:
 
 ```text
 $ nkbuild --single src/greet.asm
-+ nasm -f elf64 -g -F dwarf -I /home/you/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/src/build/greet.d -MT /home/you/asm/myapp/src/build/greet.o -o /home/you/asm/myapp/src/build/greet.o /home/you/asm/myapp/src/greet.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I /home/you/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/src/build/greet.d -MT /home/you/asm/myapp/src/build/greet.o -o /home/you/asm/myapp/src/build/greet.o /home/you/asm/myapp/src/greet.asm
 + ld -o /home/you/asm/myapp/src/build/greet /home/you/asm/myapp/src/build/greet.o /home/you/nasmkit/build/libnasmkit.a
 /usr/bin/x86_64-linux-gnu-ld.bfd: warning: cannot find entry symbol _start; defaulting to 0000000000401000
 built: /home/you/asm/myapp/src/build/greet
@@ -154,7 +154,7 @@ The output goes to `build/` next to the file, as for any single file. `greet.asm
 
 ## Complete applications
 
-Two full programs in the nasmkit repository are built exactly this way and are worth reading as models:
+Four full programs in the nasmkit repository are built exactly this way and are worth reading as models:
 - [[Application - todo]]: a full-screen terminal program in three files (`apps/todo`)
 - [[Application - notes]]: a GTK editor in two files (`apps/notes`)
 - [[Application - snake]]: an SDL2 game in three files (`apps/snake`), its rules in a file with no SDL so they can be tested alone

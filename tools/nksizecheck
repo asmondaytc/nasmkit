@@ -14,7 +14,7 @@ Usage: tools/nksizecheck FILE.asm...      (exit status is always 0)
 import re
 import sys
 
-REG = r"(?:[re]?[abcd]x|[abcd][lh]|[re]?(?:si|di|bp|sp)|(?:si|di|bp|sp)l|r(?:[89]|1[0-5])[dwb]?|[xyz]mm\d+)"
+REG = r"(?:[re]?[abcd]x|[abcd][lh]|[re]?(?:si|di|bp|sp)|(?:si|di|bp|sp)l|r(?:[89]|1[0-5])[dwb]?|[xyz]mm\d+)\b"
 SIZES = r"(?:byte|word|dword|qword|tword|oword|yword|zword)"
 OPS = "mov add sub and or xor cmp test adc sbb inc dec neg not mul imul div idiv pop xchg bt bts btr btc".split()
 SHIFTS = "shl shr sar sal rol ror rcl rcr".split()

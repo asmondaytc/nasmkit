@@ -27,6 +27,7 @@ The lessons build on each other. Early lessons work close to the machine on purp
 ## How each lesson is laid out
 
 - **Goal** and what you need from earlier lessons.
+- The `course/` folder is in the nasmkit checkout, and `make install` copies it to `~/.local/share/nasmkit/course`. Copy a lesson folder somewhere of your own before you change its files.
 - **Explanation** in short steps, each with a program you can run (`course/NN-name/*.asm`).
 - **Exercises** (3–5), easy to harder. Try them before reading the solutions.
 - **Solutions** at the end of the lesson, each a tested program in `course/NN-name/`.
@@ -36,7 +37,7 @@ The lessons build on each other. Early lessons work close to the machine on purp
 
 Open the lesson's folder in Lite XL, write your exercise as a new file next to the examples (`Ctrl+Alt+N`), press F7 to build and F5 to run. F1 on any macro or instruction opens its reference note. When something crashes, `crash_report` (lesson 6) points at the line.
 
-To check your own solution against the expected output, run it and compare: `./build/ex2 | diff - ex2.expected`.
+To check your own solution against the expected output, run it and compare: `./build/ex_arith | diff - ex_arith.expected` (in `course/03-arithmetic`).
 
 ## See also
 - [[Home]]: the reference part of the manual

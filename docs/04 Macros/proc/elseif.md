@@ -6,7 +6,7 @@ macro: ".elseif"
 ---
 # .elseif
 
-Test another condition when the [[if|.if]] (and every `.elseif` before it) was false. Any number of `.elseif` lines can follow one `.if`; the first true one runs, the rest are skipped.
+Test another condition when the [[if|.if]] (and every `.elseif` before it) was false. Any number of `.elseif` lines can follow one `.if`; the first true one runs, the rest are skipped. They must come before the [[else|.else]]: an `.elseif` after it could never run, so it stops assembly with `fatal: .elseif after .else: it could never run`.
 
 ## Syntax
 ```nasm

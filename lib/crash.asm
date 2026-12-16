@@ -241,6 +241,14 @@ crash_handler:
     lea rax, [r15 + 8 * 1024 * 1024]
     cmp rbx, rax
     ja .walked
+    ; rbp may hold any value (a program can use it as a general register):
+    ; read the frame only if its 16 bytes are mapped
+    mov rdi, rbx
+    call is_mapped
+    jnz .walked
+    lea rdi, [rbx + 15]
+    call is_mapped
+    jnz .walked
     mov rax, [rbx + 8]                  ; return address
     test rax, rax
     jz .walked
@@ -298,6 +306,19 @@ crash_handler:
 ; -----------------------------------------------------------------------------
 ; run_addr2line: addr2line -f -e /proc/self/exe ADDR... -> a2l_out
 ; -----------------------------------------------------------------------------
+; is_mapped(rdi = address) -> ZF set if the page holding it is mapped
+; (mincore fails with ENOMEM for an unmapped page); clobbers rax rcx rdx rsi rdi r11
+is_mapped:
+    and rdi, -4096
+    mov esi, 1
+    sub rsp, 8
+    mov rdx, rsp
+    mov eax, 27                         ; mincore
+    syscall
+    add rsp, 8
+    test rax, rax
+    ret
+
 run_addr2line:
     mov qword [a2l_len], 0
     ; argv

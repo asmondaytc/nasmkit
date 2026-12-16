@@ -6,7 +6,8 @@
 --
 --    F7          nasmkit:build          assemble + link the current .asm file
 --    F5          nasmkit:run            build, then run it in a terminal
---    F9          nasmkit:debug-edb      build, then open it in edb
+--    F9          nasmkit:debug-edb      build, then open it in edb (F8 breakpoints
+--                                       copied to the clipboard as addresses)
 --    Shift+F9    nasmkit:debug-gdb      build, then gdb -tui in a terminal
 --    Ctrl+F7     nasmkit:show-log       open the last build's full output
 --    Ctrl+Alt+N  nasmkit:new-program    new .asm file from a template
@@ -523,6 +524,39 @@ local function gdb_breakpoint_args()
   return table.concat(args, " "), n
 end
 
+-- { {addr = "0x401005", text = "0x401005  file.asm:12  _start+5"}, ... }
+local function edb_breakpoint_addresses(bin)
+  local locs = {}
+  for file, set in pairs(breakpoints) do
+    for line in pairs(set) do table.insert(locs, file .. ":" .. line) end
+  end
+  if #locs == 0 then return {} end
+  local cmd = { cfg().root .. "/tools/nkaddr", bin }
+  for _, l in ipairs(locs) do table.insert(cmd, l) end
+  local ok, p = pcall(process.start, cmd)
+  if not ok or not p then return {} end
+  p:wait(5000)
+  local out, res = p:read_stdout(65536) or "", {}
+  for line in out:gmatch("[^\n]+") do
+    local addr = line:match("^(0x%x+)")
+    if addr then table.insert(res, { addr = addr, text = line }) end
+  end
+  for line in (p:read_stderr(65536) or ""):gmatch("[^\n]+") do core.warn("%s", line) end
+  return res
+end
+
+local function copy_breakpoint_addresses(bin)
+  local addrs = edb_breakpoint_addresses(bin)
+  if #addrs == 0 then return end
+  local list = {}
+  for _, a in ipairs(addrs) do
+    core.log("nasmkit: edb breakpoint %s", a.text)
+    table.insert(list, a.addr)
+  end
+  system.set_clipboard(table.concat(list, "\n"))
+  core.log("nasmkit: %d breakpoint address(es) copied: in edb press Ctrl+G, paste one, then F2", #list)
+end
+
 local breakpoint_color = { common.color "#e0524a" }
 local draw_line_gutter = DocView.draw_line_gutter
 function DocView:draw_line_gutter(line, x, y, width)
@@ -573,7 +607,17 @@ command.add(nil, {
   end,
 
   ["nasmkit:debug-edb"] = function()
-    build(function(bin, dir) launch({ "edb", "--run", bin }, dir) end)
+    build(function(bin, dir)
+      -- edb takes no "break file:line": turn the F8 breakpoints into code
+      -- addresses (tools/nkaddr), log them and put them on the clipboard,
+      -- to paste into edb's Goto (Ctrl+G) and set with F2
+      copy_breakpoint_addresses(bin)
+      launch({ "edb", "--run", bin }, dir)
+    end)
+  end,
+
+  ["nasmkit:copy-breakpoint-addresses"] = function()
+    build(function(bin) copy_breakpoint_addresses(bin) end)
   end,
 
   ["nasmkit:debug-gdb"] = function()

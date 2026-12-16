@@ -131,6 +131,7 @@ term.o
 
 ### 3. Try it
 
+<!-- doccheck: skip uses the macros this recipe adds -->
 ```nasm
 ; streq_demo.asm - try the new macros
 %include "io.inc"

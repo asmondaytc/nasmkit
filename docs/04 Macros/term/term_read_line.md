@@ -15,7 +15,7 @@ term_read_line BUF, SIZE
 | Parameter | Meaning | Accepted forms |
 |---|---|---|
 | `BUF` | where the text goes | label, register |
-| `SIZE` | size of `BUF`; at most `SIZE - 1` characters are accepted | register, immediate |
+| `SIZE` | size of `BUF`; at most `SIZE - 1` characters are accepted. 0 or less: nothing is read or written and `rax` = -1 | register, immediate |
 
 ## Result
 - Enter: `rax` = number of characters typed (0 for an empty line); `BUF` holds them, NUL-terminated.

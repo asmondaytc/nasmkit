@@ -525,6 +525,8 @@
 %macro .elseif 1+.nolist
   %ifnctx nkif
     %fatal ".elseif without a matching .if"
+  %elifdef %$else_seen
+    %fatal ".elseif after .else: it could never run"
   %else
     jmp %$end
   %$next%[%$n]:
@@ -536,7 +538,10 @@
 %macro .else 0.nolist
   %ifnctx nkif
     %fatal ".else without a matching .if"
+  %elifdef %$else_seen
+    %fatal "two .else in one .if"
   %else
+    %define %$else_seen
     jmp %$end
   %$next%[%$n]:
     %assign %$n %$n + 1
@@ -752,17 +757,47 @@
   %if %%n == 1
     __nk_undef1 %1
   %else
-    %substr %%a %1 1, 1
-    %substr %%b %1 2, %%n - 1
-    %deftok %%ta %%a
-    %deftok %%tb %%b
-    %undef %[%%ta]%[%%tb]
+    ; rebuild the name from two pieces neither of which is itself a macro
+    ; (a piece that is would expand): try every place to split it
+    %assign %%done 0
+    %assign %%i 1
+    %rep %%n - 1
+      %substr %%a %1 1, %%i
+      %substr %%b %1 %%i + 1, %%n - %%i
+      %deftok %%ta %%a
+      %deftok %%tb %%b
+      %defstr %%ea %[%%ta]
+      %defstr %%eb %[%%tb]
+      %ifidn %%ea, %%a
+        %ifidn %%eb, %%b
+          %undef %[%%ta]%[%%tb]
+          %assign %%done 1
+          %exitrep
+        %endif
+      %endif
+      %assign %%i %%i + 1
+    %endrep
+    %if %%done == 0
+      %strcat %%m "proc: cannot release the name ", %1, " at endproc: rename it"
+      %fatal %%m
+    %endif
   %endif
 %endmacro
 
 %macro __nk_undef_all 0-*.nolist        ; "a", "b", ...
+  ; one-letter names first: they could otherwise be a piece of a longer one
   %rep %0
-    __nk_undef_name %1
+    %strlen %%n %1
+    %if %%n == 1
+      __nk_undef_name %1
+    %endif
+    %rotate 1
+  %endrep
+  %rep %0
+    %strlen %%n %1
+    %if %%n > 1
+      __nk_undef_name %1
+    %endif
     %rotate 1
   %endrep
 %endmacro

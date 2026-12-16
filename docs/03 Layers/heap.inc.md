@@ -10,7 +10,7 @@ Dynamic memory for programs that do not use the C library: get blocks of any siz
 %include "heap.inc"
 ```
 
-Includes [[syscalls.inc]]. The runtime is `lib/heap.asm` in `libnasmkit.a`, linked automatically. Works with `ld` (no libc) and with `gcc` programs.
+Includes [[syscalls.inc]] and [[str.inc]] (so [[mem_copy]], [[mem_set]] and the other block helpers are there to fill and copy what you allocate). The runtime is `lib/heap.asm` in `libnasmkit.a`, linked automatically. Works with `ld` (no libc) and with `gcc` programs.
 
 ## Macros
 

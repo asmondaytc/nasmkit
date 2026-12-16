@@ -80,6 +80,7 @@ Search this page (Ctrl+F) for a few words of your message. Assembler messages ha
 
 from
 
+<!-- doccheck: fails -->
 ```nasm
 _start:
     jmp .done

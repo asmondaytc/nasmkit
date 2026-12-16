@@ -422,6 +422,11 @@ nk_read_keycode:
 ;   keys are ignored. Holds at most size-1 characters.
 ; -----------------------------------------------------------------------------
 nk_term_read_line:
+    test rsi, rsi
+    jg .size_ok
+    mov rax, -1                         ; no room even for the NUL
+    ret
+.size_ok:
     push rbx
     push r12
     push r13

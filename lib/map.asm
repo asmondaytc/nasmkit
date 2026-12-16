@@ -218,8 +218,16 @@ nk_map_slotn:
     lea rcx, [rcx + rcx*2]
     cmp rax, rcx
     jbe .room
+    ; double only if the live keys need it; if the table is full of
+    ; deleted-key markers, rebuild it at the same size instead
     mov rsi, [rbx + Map.cap]
+    mov rax, [rbx + Map.count]
+    inc rax
+    shl rax, 1                          ; (count + 1) * 2 > cap: grow
+    cmp rax, rsi
+    jbe .samecap
     shl rsi, 1
+.samecap:
     cmp rsi, MIN_CAP
     jae .newcap
     mov esi, MIN_CAP

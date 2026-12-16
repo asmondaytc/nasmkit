@@ -153,7 +153,7 @@ If you write a shared library or need PIE:
 
 ## Debug information
 
-`-g -F dwarf` (or `-gdwarf`) adds `.debug_*` sections (ten of them for a small file) with line numbers and symbol information; gdb and edb read them. `stabs` is the older alternative. See [[Debugging with edb and gdb]] and [[Debug Info and .nolist Macros]].
+`-g -F dwarf` (or `-gdwarf`) adds `.debug_*` sections (ten of them for a small file) with line numbers and symbol information; gdb reads them (edb uses the symbols only). `stabs` is the older alternative. See [[Debugging with edb and gdb]] and [[Debug Info and .nolist Macros]].
 
 ## The stack note
 

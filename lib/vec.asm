@@ -60,7 +60,10 @@ grow:
     mov esi, 8
 .sized:
     mov [rbx + Vec.cap], rsi
+    cmp qword [rbx + Vec.esize], 0
+    je .done                            ; zero-size items take no memory
     imul rsi, [rbx + Vec.esize]
+    jo nk_oom                           ; capacity * size overflows
     mov rdi, [rbx + Vec.data]
     call nk_mem_realloc
     test rax, rax

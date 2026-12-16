@@ -120,7 +120,7 @@ Both print:
 
 | Plain | Structured |
 |---|---|
-| 8 labels (`.next`, `.not15`, `.printed`…) whose names carry the logic | none of your own: [[if|.if]] / [[while|.while]] make them |
+| 7 labels (`_start` plus 6 local ones: `.next`, `.not15`, `.printed`…) whose names carry the logic | none of your own: [[if|.if]] / [[while|.while]] make them |
 | the division test written out three times | one proc, `divides`, called with [[invoke]] |
 | `n` lives in `rbx` for the whole program | `n` is a named argument, `[n]`, inside `fizzbuzz` |
 | `jg .done`: you pick the right jump for "greater, signed" | `.while rbx <= 15`: the macro picks `jg` for the exit |

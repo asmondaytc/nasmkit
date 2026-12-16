@@ -21,6 +21,7 @@
 %define NASMKIT_HEAP_INC
 
 %include "syscalls.inc"
+%include "str.inc"              ; mem_copy, mem_set, mem_eq come along
 
 %ifndef NASMKIT_BUILDING_LIB
 extern nk_mem_alloc, nk_mem_alloc_zero, nk_mem_free, nk_mem_realloc, nk_mem_size

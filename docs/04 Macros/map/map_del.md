@@ -55,7 +55,7 @@ drop found: 0
 ```
 
 ## Notes
-- The slot becomes a **deleted marker** (a tombstone), so keys stored after it can still be found. Markers are cleared when the table next grows.
+- The slot becomes a **deleted marker** (a tombstone), so keys stored after it can still be found. Markers are cleared when the table is next rebuilt: when live keys and markers fill 3/4 of it, it doubles only if the live keys need the room, and otherwise is rebuilt at the same size. So adding and deleting keys forever keeps the table small.
 - Removing keys while walking with [[map_next]] is fine (it only marks slots); adding keys while walking is not.
 
 ## Under the hood

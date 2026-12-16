@@ -35,7 +35,7 @@ The game starts on a title screen. While playing, the score and the best score a
 
 ```text
 $ nkbuild apps/snake
-+ nasm -f elf64 -g -F dwarf -I ~/development/nasmkit/include/ -I .../apps/snake/include/ ... src/draw.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I ~/development/nasmkit/include/ -I .../apps/snake/include/ ... src/draw.asm
 + nasm -f elf64 -g -F dwarf ... src/game.asm
 + nasm -f elf64 -g -F dwarf ... src/main.asm
 + gcc -no-pie -g -o .../apps/snake/build/snake .../draw.o .../game.o .../main.o .../libnasmkit.a -lSDL2

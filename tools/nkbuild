@@ -152,7 +152,12 @@ stale() {
     [[ -f "$obj" && -f "$dep" ]] || return 0
     # dependency file: "obj: src inc1 inc2 \" (make syntax); paths relative
     # to the source's directory, which is where nasm ran
-    for f in $(sed -e 's/\\$//' "$dep" | tr -s ' \t' '\n' | grep -v ':$') "$SELF"; do
+    # make syntax escapes spaces in names as "\ ": split on the others only
+    local deps=()
+    # (the target before " : " is written unescaped: drop it first)
+    mapfile -t deps < <(sed -e '1s/^.* : //' -e 's/\\$//' "$dep" | sed -e 's/\\ /\x01/g' \
+                        | tr -s ' \t' '\n' | grep -v '^$' | tr '\001' ' ')
+    for f in "${deps[@]}" "$SELF"; do
         [[ "$f" == /* ]] || f="$2/$f"
         [[ -e "$f" && ! "$f" -nt "$obj" ]] || return 0
     done
@@ -171,7 +176,7 @@ for src in "${sources[@]}"; do
         python3 -I "$ROOT/tools/nksizecheck" "$src" || true
         # Assemble from the source's own directory: relative %include/incbin
         # paths then mean the same wherever nkbuild is started from.
-        (cd "$srcdir" && run nasm -f elf64 -g -F dwarf -I "$ROOT/include/" "${incdirs[@]}" \
+        (cd "$srcdir" && run nasm -f elf64 -g -F dwarf -w+error=number-overflow -I "$ROOT/include/" "${incdirs[@]}" \
             -I "$srcdir/" -MD "${obj%.o}.d" -MT "$obj" -o "$obj" "$src")
         rebuilt=1
     fi

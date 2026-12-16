@@ -103,26 +103,27 @@ ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bi
 
 | Command | What it does |
 |---|---|
-| `make install` | the kit to `~/.local/share/nasmkit`, `nkbuild` and `nknew` linked into `~/.local/bin` |
+| `make install` | the kit (include files, library, tools, templates, docs, the course programs, the editor plugin) to `~/.local/share/nasmkit`, `nkbuild`, `nknew` and `nkaddr` linked into `~/.local/bin` |
 | `make install PREFIX=/opt/nk` | the same under another prefix (`PREFIX/share/nasmkit`, `PREFIX/bin`); `/usr/local` needs `sudo` |
 | `make uninstall [PREFIX=...]` | removes both again |
-| `make install-editor` | links the Lite XL plugin from the checkout into `~/.config/lite-xl/plugins` (`LITEXL_PLUGINS=...` for another directory) |
-| `make dist` | `nasmkit-VERSION.tar.gz` of the last commit (`git archive`), to copy to another machine |
+| `make install-editor` | links the Lite XL plugin from the checkout into `~/.config/lite-xl/plugins` and the theme into the `colors` directory next to it (`LITEXL_PLUGINS=...` for another directory) |
+| `make install-editor EDITOR_KIT=~/.local/share/nasmkit` | the same, linked to the installed kit, so the checkout can be deleted |
+| `make dist` | `nasmkit-VERSION.tar.gz` to copy to another machine: the last commit in a git checkout, the current files otherwise |
 
 ```text
 $ make install
 ...
 installed nasmkit 0.1.0 in /home/you/.local/share/nasmkit
-commands: /home/you/.local/bin/nkbuild, /home/you/.local/bin/nknew  (is /home/you/.local/bin on your PATH?)
+commands: /home/you/.local/bin/nkbuild, /home/you/.local/bin/nknew, /home/you/.local/bin/nkaddr  (is /home/you/.local/bin on your PATH?)
 $ ls ~/.local/share/nasmkit
-build  docs  editor  include  README.md  templates  tools  VERSION
+build  course  docs  editor  include  README.md  templates  tools  VERSION
 $ make uninstall
 removed nasmkit from /home/you/.local
 ```
 
 The installed kit has the same layout as the checkout, minus the sources of the library: `build/libnasmkit.a` is copied ready-made, and the installed nkbuild uses it as it is ([[Building with nkbuild#The installed kit]]). `make install` first removes an older installed copy. Re-run it after updating the checkout.
 
-On another machine: `make dist`, copy the tarball, unpack it, `tools/nkcheck`, `make`, `make install`.
+On another machine: `make dist`, copy the tarball, unpack it, `tools/nkcheck`, `make`, `make install`. In a git checkout `make dist` packs the last commit; in an unpacked tarball it packs the files as they are (without `build/`).
 
 ### Where the tools and the editor look
 

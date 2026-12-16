@@ -625,7 +625,7 @@ The `Makefile` at the project root builds it; `nkbuild` runs `make -s -C <root> 
 
 ```make
 build/lib/%.o: lib/%.asm
-	$(NASM) -f elf64 -g -F dwarf -I include/ -MD $(@:.o=.d) -MT $@ -o $@ $<
+	$(NASM) -f elf64 -g -F dwarf -w+error=number-overflow -I include/ -MD $(@:.o=.d) -MT $@ -o $@ $<
 
 $(LIB): $(LIBOBJ)
 	ar rcs $@ $^

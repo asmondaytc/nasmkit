@@ -139,6 +139,8 @@ sink_flush:
     mov rsi, r12
     mov eax, SYS_write
     syscall
+    cmp rax, -EINTR
+    je .again                           ; interrupted by a signal: retry
     test rax, rax
     jle .error
     add r12, rax

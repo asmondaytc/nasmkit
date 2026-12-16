@@ -209,7 +209,10 @@ $ ./build/crash
   called from crash.asm:22 in _start
 registers:
   ...
+Segmentation fault
 ```
+
+After the report the shell prints `Segmentation fault` and the exit status is 139 (128 + signal 11): the report does not hide the crash, it explains it.
 
 Address `0x10` is 0 + 2×8: the code read element 2 of a list at address 0. The chain of callers works because every proc keeps a frame (`rbp` points to the previous one). The new-program templates call `crash_report` for you.
 

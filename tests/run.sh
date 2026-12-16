@@ -58,16 +58,17 @@ c=[int(x) for x in sys.argv[1:7]]
 sys.exit(0 if all(abs(x-100000)<2000 for x in c) else 1)" $(echo "$out" | sed -n 's/^dice: //p') && ok "rand_range is uniform (600000 dice)" || bad "rand_range uniform" "$out"
 mkdir -p "$TMP/tm"; python3 -I - "$TMP/tm" <<'PY'
 import random, datetime, sys
-S=sys.argv[1]; vals=[0,86399,86400,951782400,951868800,4107542399,4102444800,253402300799]+[random.randint(0,253402300799) for _ in range(200)]
+S=sys.argv[1]; lo=-62135596800   # 0001-01-01: the earliest date Python's datetime has
+vals=[0,86399,86400,951782400,951868800,4107542399,4102444800,253402300799,-1,-86400,-86401,lo,-2208988800]+[random.randint(0,253402300799) for _ in range(200)]+[random.randint(lo,-1) for _ in range(100)]
 lines=[f"    mov rax, {v}\n    invoke one, rax" for v in vals]
 exp=[]
 for v in vals:
-    d=datetime.datetime.fromtimestamp(v, datetime.timezone.utc)
+    d=datetime.datetime(1970,1,1,tzinfo=datetime.timezone.utc)+datetime.timedelta(seconds=v)
     exp.append(d.strftime("%Y-%m-%d %H:%M:%S")+f" wd={(d.weekday()+1)%7} yd={d.timetuple().tm_yday-1}")
 open(S+"/t.asm","w").write('%include "time.inc"\n%include "fmt.inc"\n%include "proc.inc"\nsection .bss\nbuf: resb 64\ntm: resb Tm_size\nsection .text\nglobal _start\nproc one, t\n    time_format buf, 64, qword [t]\n    time_split qword [t], tm\n    print "%s wd=%d yd=%d\\n", buf, qword [tm + Tm.weekday], qword [tm + Tm.yearday]\nendproc\n_start:\n'+"\n".join(lines)+"\n    sys_exit 0\n")
 open(S+"/t.expected","w").write("\n".join(exp)+"\n")
 PY
-if tools/nkbuild "$TMP/tm/t.asm" >/dev/null 2>&1 && diff <("$TMP/tm/build/t") "$TMP/tm/t.expected" >/dev/null; then ok "time_format/time_split match Python on 208 dates"; else bad "time_format"; fi
+if tools/nkbuild "$TMP/tm/t.asm" >/dev/null 2>&1 && diff <("$TMP/tm/build/t") "$TMP/tm/t.expected" >/dev/null; then ok "time_format/time_split match Python on 313 dates (years 1 to 9999)"; else bad "time_format"; fi
 
 check_crash() {   # KIND, EXPECTED-SIGNAL-STATUS, text that must appear...
   local kind=$1 want=$2; shift 2
@@ -162,7 +163,7 @@ sleep 1.1; touch "$TMP/proj/demo/include/greet.inc"
 n=$("$ROOT/tools/nkbuild" "$TMP/proj/demo" | grep -c '^+ nasm')
 [[ $n -eq 2 ]] && ok "project: changed header reassembles its users" || bad "project: changed header" "reassembled $n"
 out=$("$ROOT/tools/nkbuild" --single -f "$TMP/proj/demo/src/greet.asm" 2>&1)
-[[ $(echo "$out" | grep -c '^+ nasm') -eq 1 && "$out" == *"-I $TMP/proj/demo/include/"* && "$out" != *"error"* ]] \
+[[ $(echo "$out" | grep -c '^+ nasm') -eq 1 && "$out" == *"-I $TMP/proj/demo/include/"* && "$out" != *": error"* ]] \
   && ok "--single assembles one file, with the project's include dirs" || bad "--single" "$out"
 
 check "hello" bash -c "$B/hello x | grep -q 'given 1 argument'"
@@ -356,6 +357,27 @@ if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then
 else
   skp "Lite XL plugin" "no ~/bin/LiteXL*.AppImage"
 fi
+
+out=$(tools/nkaddr examples/build/hello hello.asm:15 2>&1); [[ "$out" =~ ^0x[0-9a-f]+\ \ hello.asm:15\ \ _start ]] && ok "nkaddr: source line to address (for edb)" || bad "nkaddr" "$out"
+echo "== audit"
+A="$ROOT/tests/audit"
+for f in abi_test heap_stress regress readline_fuzz bad_heap bad_rbp; do
+  out=$(tools/nkbuild -f "$A/$f.asm" 2>&1) || bad "audit: $f builds" "$out"
+done
+out=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$A/build/abi_test" < /dev/null 2>&1 >/dev/null)
+[[ "$out" == *"0 failure(s)"* ]] && ok "ABI: library routines keep rbx rbp r12-r15 rsp and DF" || bad "ABI checker" "$out"
+check "heap stress: 200000 random operations, contents verified" "$A/build/heap_stress"
+check "audit regressions (proc names, map churn, sizes, dates, read_line)" bash -c "echo x | '$A/build/regress'"
+python3 -I "$A/readline_model.py" 7 "$TMP/rl" && cmp -s <("$A/build/readline_fuzz" < "$TMP/rl.in") "$TMP/rl.expected" \
+  && ok "read_line matches a model on long and odd lines" || bad "read_line model"
+out=$("$A/build/bad_heap" 2>&1); [[ "$out" == *"not a live block"* ]] && ok "freeing a big block twice is reported" || bad "big double free" "$out"
+out=$("$A/build/bad_rbp" 2>&1); [[ "$out" == *"at bad_rbp.asm:12"* ]] && ok "crash report survives a garbage rbp" || bad "crash with garbage rbp" "$out"
+out=$(tools/nkbuild tests/should_fail/elseif_after_else.asm 2>&1) && bad ".elseif after .else rejected" "it assembled" || { [[ "$out" == *".elseif after .else"* ]] && ok ".elseif after .else rejected" || bad ".elseif after .else" "$out"; }
+out=$(tools/nkbuild tests/should_fail/big_equ.asm 2>&1) && bad "too-large equ constant rejected" "it assembled" || { [[ "$out" == *"exceeds bounds"* ]] && ok "too-large equ constant rejected" || bad "too-large equ constant" "$out"; }
+printf '%%include "term_ansi.inc"\nsection .bss\ncolor: resq 1\nsection .text\nglobal _start\n_start:\n    mov [color], BLUE\n' > "$TMP/blue.asm"
+out=$(tools/nksizecheck "$TMP/blue.asm" 2>&1); [[ "$out" == *"no size"* ]] && ok "nksizecheck: constants named like registers (BLUE)" || bad "nksizecheck BLUE" "$out"
+mkdir -p "$TMP/sp ace" && cp examples/hello.asm "$TMP/sp ace/h i.asm" && tools/nkbuild "$TMP/sp ace/h i.asm" >/dev/null 2>&1
+out=$(tools/nkbuild "$TMP/sp ace/h i.asm" 2>&1); [[ "$out" == *"up to date"* ]] && ok "incremental build in a path with spaces" || bad "path with spaces" "$out"
 
 echo "== documentation"
 if out=$(tools/doccheck 2>&1); then ok "docs: every macro has a note, links resolve"; else bad "docs (tools/doccheck)" "$(echo "$out" | head -20)"; fi

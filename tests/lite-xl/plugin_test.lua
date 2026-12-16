@@ -71,10 +71,11 @@ core.add_thread(function()
     for _, it in ipairs(ac.map["nasmkit"] and ac.map["nasmkit"].items or {}) do have[it.text] = true end
     check("autocomplete", have["print"] and have[".while"] and have["imul"] and have["map_slot"])
     -- breakpoints
-    doc:set_selection(12, 1)
+    local bpl = line_with(doc, "invoke list_toggle")       -- a line with code
+    doc:set_selection(bpl, 1)
     command.perform("nasmkit:toggle-breakpoint")
     local logged = false
-    for _, it in ipairs(core.log_items) do if it.text:find("breakpoint set at ui.asm:12", 1, true) then logged = true end end
+    for _, it in ipairs(core.log_items) do if it.text:find("breakpoint set at ui.asm:" .. bpl, 1, true) then logged = true end end
     check("breakpoint", logged)
     -- build (F7) of a project file
     command.perform("nasmkit:build")
@@ -85,6 +86,17 @@ core.add_thread(function()
       coroutine.yield(0.1)
     end
     check("build", built)
+    -- F8 breakpoints as addresses for edb
+    command.perform("nasmkit:copy-breakpoint-addresses")
+    t0 = system.get_time()
+    local addr = false
+    while system.get_time() - t0 < 20 and not addr do
+      for _, it in ipairs(core.log_items) do
+        if it.text:find("edb breakpoint 0x%x+  ui%.asm:" .. bpl .. "  ") then addr = true end
+      end
+      coroutine.yield(0.1)
+    end
+    check("edb-addresses", addr and (system.get_clipboard() or ""):match("^0x%x+") ~= nil, system.get_clipboard())
   end)
   if not ok then f:write("error FAIL ", tostring(err), "\n") end
   f:close()

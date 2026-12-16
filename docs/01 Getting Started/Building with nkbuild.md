@@ -79,14 +79,15 @@ The build continues; fix the line by writing the size (`mov qword [x], 5`). What
 Always the same:
 
 ```sh
-nasm -f elf64 -g -F dwarf -I <nasmkit>/include/ -I <source dir>/ \
+nasm -f elf64 -g -F dwarf -w+error=number-overflow -I <nasmkit>/include/ -I <source dir>/ \
      -MD <dir>/build/prog.d -MT <dir>/build/prog.o -o <dir>/build/prog.o <dir>/prog.asm
 ```
 
 | Flag | Why |
 |---|---|
 | `-f elf64` | 64-bit ELF object file, the Linux format |
-| `-g -F dwarf` | DWARF debug info: gdb and edb show your source lines (see [[Debug Info and .nolist Macros]]) |
+| `-g -F dwarf` | DWARF debug info: gdb shows your source lines; edb shows the symbols but not the source (see [[Debug Info and .nolist Macros]]) |
+| `-w+error=number-overflow` | a constant too big for its place (`BIG equ 0x100000005` passed as an argument, `mov byte [x], 300`) is an error instead of a warning: NASM would otherwise cut it down silently |
 | `-I <nasmkit>/include/` | `%include "io.inc"` finds the nasmkit layers |
 | `-I <source dir>/` | `%include "mine.inc"` finds your own include files next to the source |
 | `-MD file.d -MT file.o` | write the list of files actually included, for [[#Incremental builds]] |
@@ -161,7 +162,7 @@ cret
 
 ```text
 $ nkbuild cmain.asm
-+ nasm -f elf64 -g -F dwarf -I /home/you/development/nasmkit/include/ -I /home/you/asm/ -MD /home/you/asm/build/cmain.d -MT /home/you/asm/build/cmain.o -o /home/you/asm/build/cmain.o /home/you/asm/cmain.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I /home/you/development/nasmkit/include/ -I /home/you/asm/ -MD /home/you/asm/build/cmain.d -MT /home/you/asm/build/cmain.o -o /home/you/asm/build/cmain.o /home/you/asm/cmain.asm
 + gcc -no-pie -g -o /home/you/asm/build/cmain /home/you/asm/build/cmain.o /home/you/development/nasmkit/build/libnasmkit.a -lm
 built: /home/you/asm/build/cmain
 $ ./build/cmain a b
@@ -204,10 +205,12 @@ So editing `io.inc`, your own `mine.inc`, or a routine in `lib/` causes a rebuil
 /home/you/asm/build/first.o : \
   /home/you/asm/first.asm \
   /home/you/development/nasmkit/include/io.inc \
-  /home/you/development/nasmkit/include/syscalls.inc
+  /home/you/development/nasmkit/include/syscalls.inc \
+  /home/you/development/nasmkit/include/proc.inc \
+  /home/you/development/nasmkit/include/ccall.inc
 ```
 
-Files pulled in with `incbin` are listed by `nasm -MD` too, so they count as well.
+Files pulled in with `incbin` are listed by `nasm -MD` too, so they count as well. A space in a path is written `\ ` in this file; `nkbuild` reads it back correctly, so directories with spaces in their names work.
 
 The check uses file modification times. It does not see a change to an installed C library (`libgtk-3`, ...) or to the system's `nasm`/`ld`: rebuild with `-f` after a system upgrade if a program misbehaves. `nkbuild -f` always rebuilds.
 
@@ -239,7 +242,7 @@ My PID is 825752
 I was given 0 argument(s).
 ```
 
-The library objects use the same `nasm -MD` dependency tracking as `nkbuild`. The library flags are `-f elf64 -g -F dwarf -I include/`; override the assembler with `make NASM=/path/to/nasm`.
+The library objects use the same `nasm -MD` dependency tracking as `nkbuild`. The library flags are `-f elf64 -g -F dwarf -w+error=number-overflow -I include/`; override the assembler with `make NASM=/path/to/nasm`.
 
 ## Building by hand
 
@@ -248,7 +251,7 @@ What `nkbuild` does, written out, in case you need to build elsewhere:
 ```sh
 NK=~/development/nasmkit
 make -C $NK lib
-nasm -f elf64 -g -F dwarf -I $NK/include/ -o prog.o prog.asm
+nasm -f elf64 -g -F dwarf -w+error=number-overflow -I $NK/include/ -o prog.o prog.asm
 ld -o prog prog.o $NK/build/libnasmkit.a                          # _start program
 gcc -no-pie -g -o prog prog.o $NK/build/libnasmkit.a $(pkg-config --libs gtk+-3.0)   # main program
 ```
@@ -260,7 +263,7 @@ Without `-no-pie`, `gcc` refuses: see [[Troubleshooting#relocation R_X86_64_32S 
 After `make install` ([[Installation and Toolchain#Installing the kit]]), `PREFIX/bin/nkbuild` is a symlink to `PREFIX/share/nasmkit/tools/nkbuild`. nkbuild follows the symlink to find the kit, so it uses `PREFIX/share/nasmkit/include/` and `PREFIX/share/nasmkit/build/libnasmkit.a`:
 
 ```text
-+ nasm -f elf64 -g -F dwarf -I /home/you/.local/share/nasmkit/include/ -I /home/you/asm/ ...
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I /home/you/.local/share/nasmkit/include/ -I /home/you/asm/ ...
 ```
 
 An installed kit has no library sources and no `Makefile`, so step 2 is skipped: the library is used as it was built when you ran `make install`. If it is missing, nkbuild stops with `nkbuild: .../build/libnasmkit.a is missing (run make in ...)`. To get a newer library into the install, update the checkout and run `make install` again.

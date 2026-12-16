@@ -44,6 +44,8 @@ msg_double:  db "nasmkit: mem_free/mem_realloc: block already freed (double free
 msg_double_len equ $ - msg_double
 msg_invalid: db "nasmkit: mem_free/mem_realloc: not a block from mem_alloc: "
 msg_invalid_len equ $ - msg_invalid
+msg_unmapped: db "nasmkit: mem_free/mem_realloc/mem_size: not a live block (a big block freed already, or a wild pointer): "
+msg_unmapped_len equ $ - msg_unmapped
 
 section .text
 global nk_mem_alloc, nk_mem_alloc_zero, nk_mem_free, nk_mem_realloc, nk_mem_size
@@ -121,7 +123,9 @@ nk_mem_alloc:
     ret
 .big:
     ; own mapping: header + size, rounded up to whole pages
-    lea rsi, [rdi + 16 + 4095]
+    mov rsi, rdi
+    add rsi, 16 + 4095
+    jc .oom                             ; size near 2^64: cannot exist
     and rsi, -4096
     push rsi
     xor edi, edi
@@ -158,6 +162,28 @@ nk_mem_alloc_zero:
 
 ; check_block(rdi = p): returns rax = tag (live); aborts on a bad pointer
 check_block:
+    ; the header must be readable: a big block that was already freed (its
+    ; pages are returned to the system) or a wild pointer would fault here
+    test dil, 15
+    jnz .unmapped                       ; blocks are 16-byte aligned
+    cmp rdi, 4096
+    jb .unmapped
+    push rdi
+    push rsi
+    push rdx
+    sub rsp, 8
+    lea rdi, [rdi - 16]
+    and rdi, -4096
+    mov esi, 1
+    mov rdx, rsp
+    mov eax, 27                         ; mincore: -ENOMEM if not mapped
+    syscall
+    add rsp, 8
+    pop rdx
+    pop rsi
+    pop rdi
+    test rax, rax
+    jnz .unmapped
     mov rax, [rdi - 8]
     mov rcx, rax
     mov rdx, TAG_MASK
@@ -166,6 +192,10 @@ check_block:
     cmp rcx, rdx
     jne .bad
     ret
+.unmapped:
+    lea rsi, [msg_unmapped]
+    mov edx, msg_unmapped_len
+    jmp .report
 .bad:
     mov rdx, HEAP_FREED
     cmp rax, rdx
@@ -260,7 +290,9 @@ nk_mem_realloc:
     cmp r12, MAX_SMALL
     jbe .move
     ; big -> bigger: let the kernel move the pages
-    lea rdx, [r12 + 16 + 4095]
+    mov rdx, r12
+    add rdx, 16 + 4095
+    jc .oom                             ; size near 2^64
     and rdx, -4096
     push rdx
     lea rdi, [rbx - 16]

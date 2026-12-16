@@ -71,6 +71,23 @@ nk_sleep_ms:
 nk_time_split:
     push rbx
     mov rbx, rsi                        ; Tm*
+    ; before 1970: move forward by whole 400-year cycles (which repeat the
+    ; calendar and the weekdays exactly) so the unsigned math below works,
+    ; then take the cycles off the era again
+    xor ecx, ecx
+    test rdi, rdi
+    jns .shifted
+    mov rax, rdi
+    neg rax
+    xor edx, edx
+    mov rcx, 146097 * 86400
+    div rcx
+    lea rcx, [rax + 1]                  ; cycles
+    mov rax, 146097 * 86400
+    imul rax, rcx
+    add rdi, rax
+.shifted:
+    push rcx
     mov rax, rdi
     xor edx, edx
     mov ecx, 86400
@@ -99,6 +116,7 @@ nk_time_split:
     mov ecx, 146097
     div rcx                             ; rax = era, rdx = doe
     mov r9, rax                         ; era
+    sub r9, [rsp]                       ; minus the cycles added
     mov r10, rdx                        ; doe
     ; yoe = (doe - doe/1460 + doe/36524 - doe/146096) / 365
     mov r11, r10
@@ -199,6 +217,7 @@ nk_time_split:
     mov rax, r8
 .yd:
     mov [rbx + Tm.yearday], rax
+    add rsp, 8                          ; the cycle count
     pop rbx
     ret
 

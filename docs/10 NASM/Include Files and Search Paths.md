@@ -40,7 +40,7 @@ Tested with NASM 3.01, the search order is:
 That is why [[Building with nkbuild]] passes two `-I` options:
 
 ```sh
-nasm -f elf64 -g -F dwarf -I "$ROOT/include/" -I "$srcdir/" -MD "$dep" -MT "$obj" -o "$obj" "$src"
+nasm -f elf64 -g -F dwarf -w+error=number-overflow -I "$ROOT/include/" -I "$srcdir/" -MD "$dep" -MT "$obj" -o "$obj" "$src"
 ```
 
 so a program finds both the nasmkit layers and files next to itself, wherever you run it from. In NASM 3.01 the trailing `/` on `-I` is optional (`-Iinc` and `-Iinc/` both worked); older NASM versions required it, so nasmkit keeps it.

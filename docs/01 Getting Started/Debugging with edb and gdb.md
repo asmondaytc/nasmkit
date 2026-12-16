@@ -408,6 +408,18 @@ Working with nasmkit programs in edb:
 - A `main` program starts in the C start-up code. Go to `main` with Ctrl+G, set a breakpoint with F2, continue with F9.
 - To see a variable, right-click in the dump pane, choose "Goto Expression" and type the label.
 
+### Breakpoints on source lines: nkaddr
+
+edb takes addresses, not `file:line`. `tools/nkaddr` (installed next to `nkbuild`) reads the program's line table and gives the address of each line:
+
+```text
+$ nkaddr build/hello hello.asm:15 hello.asm:18
+0x40102d  hello.asm:15  _start+45
+0x40104a  hello.asm:18  _start+74  (no code on this line: the next instruction)
+```
+
+In edb press Ctrl+G, paste the address, then F2. From Lite XL this is automatic: F9 runs nkaddr on your F8 breakpoints, lists them in the log and copies the addresses to the clipboard (one per line). Command `nasmkit:copy-breakpoint-addresses` does the same without starting edb. nkaddr exits with status 1 if a line has no code after it, and 2 on a usage error.
+
 The edb part of this note is based on `edb --help` and edb's usual behaviour; the GUI itself was not exercised when this note was written.
 
 ## See also
