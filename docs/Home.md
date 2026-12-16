@@ -16,7 +16,7 @@ You write plain assembly. The macros remove boilerplate; they never hide what th
 
 ## Learn assembly: the course
 
-New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the first system call to a small game and full-screen terminal programs and SIMD in fourteen lessons, each with exercises whose solutions are tested programs in `course/`.
+New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the first system call to a small game and full-screen terminal programs and SIMD in fifteen lessons (the last one on the everyday way of working: tests, nklint's warnings, the debugger in the editor), each with exercises whose solutions are tested programs in `course/`.
 
 ## Start here
 
