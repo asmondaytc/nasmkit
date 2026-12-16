@@ -40,7 +40,7 @@ To accept one line on purpose (you know the routine keeps the register), end it 
 nklint follows each procedure from top to bottom and remembers, for every register, whether a macro, call or system call destroyed its value since the program last set it. Reading such a register is reported, with the line that destroyed it.
 
 - **Macros.** What each macro changes comes from its note in `docs/04 Macros`: the "Clobbers" line, minus the registers its "Result" section names (those hold its results, and reading them is the point). A macro without a note follows the kit's rule: it changes `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` and returns in `rax`.
-- **Printing.** The printers ([[print]], [[print_lit]], [[eprint]], [[fprint]] ...) do return something in `rax` (the number of bytes written), but a program almost never wants it, while "the number I had in `rax` is gone" is the classic mistake. So for them `rax` counts as changed.
+- **Printing.** The printers ([[print]], [[print_lit]], [[eprint]], [[fprint]] ...) do return something in `rax` (the number of bytes written), but a program almost never wants it, while "the number I had in `rax` is gone" is the classic mistake. So when you had put a value of your own into `rax` (and did not print it), `rax` counts as changed by them; a program that reads `rax` right after a `print` without setting it before wants the count, and is left alone.
 - **Calls.** `call` follows the System V rule (`rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` change; the result is in `rax`, maybe `rdx`). [[invoke]] the same. A `call` to a plain label in the same file (a hand-written routine, not a [[proc]]) may have its own rules, so after it nklint assumes nothing.
 - **`syscall`** changes `rcx` and `r11`, and returns in `rax`.
 - **Instructions** read and write registers as you would expect: `mov` only writes its first operand, `add` reads and writes it, `cmp` only reads, `xor ecx, ecx` only writes, `div` uses `rax` and `rdx`, `rep movsb` reads `rcx`, `rsi`, `rdi`, registers inside `[...]` are read.
@@ -50,9 +50,10 @@ nklint follows each procedure from top to bottom and remembers, for every regist
 
 - **[[.if]] / `.elseif` / `.else`:** each branch starts from the state before the `.if`; after `.endif`, a register is spoiled if it is on *any* path, so "changed in one branch, read after the `.endif`" is found.
 - **[[.while]] and `.repeat` loops** are checked twice: the second time with what the end of the body left behind, so "read at the top of the loop, changed by a macro further down" is found (the loop counter in `rcx` with a `print` inside: the most common loop bug). `.break` paths join the state after the loop.
-- **Labels:** code can jump to a label from anywhere, so after a label nklint knows nothing and warns about nothing until registers are set again. The same after a macro of your own program (a `%macro` in your files): nklint does not know what it does.
+- **Labels and jumps:** a label that is only reached by jumps in the same file (`jmp`, `jcc`, `loop`) gets what those jumps bring, together with what the line above it falls through with; nklint goes over the code again until that stops changing, so loops written by hand are checked like `.while` (a value read at the top of the loop that a `print` at the bottom destroyed). A label used any other way (a `call` target, `global`, an address in data or in a macro) can be reached from elsewhere: after it nklint knows nothing and warns about nothing until registers are set again. The same after a macro of your own program (a `%macro` in your files): nklint does not know what it does.
+- **Lines continued with `\`** are read as one statement.
 
-This is why a warning almost always means a real bug: nklint stays quiet wherever it cannot be sure. It does not follow `jmp`/`jcc` loops written by hand, and it cannot see that a routine keeps more registers than its rules promise.
+This is why a warning almost always means a real bug: nklint stays quiet wherever it cannot be sure. It cannot see that a routine keeps more registers than its rules promise (only the library's documented exceptions, such as [[nk_utoa]] returning `rdi`, are known).
 
 ## What it found in the kit
 

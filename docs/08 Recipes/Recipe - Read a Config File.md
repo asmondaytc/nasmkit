@@ -53,14 +53,14 @@ global _start
 
 ; is_known(sec, key) -> rax = 1 if the pair is in the known table
 proc is_known, sec, key
-    uses rbx
+    uses rbx, r12
     lea rbx, [known]
     .while byte [rbx]
         str_eq rbx, qword [sec]
-        mov r8, rax
+        mov r12, rax                    ; (r12: strlen may change r8-r11)
         strlen rbx
         lea rbx, [rbx + rax + 1]        ; to the key
-        .if r8
+        .if r12
             str_eq rbx, qword [key]
             .if rax
                 return 1

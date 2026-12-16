@@ -89,13 +89,48 @@ proc f
     mov rax, rsi
 endproc
 """, ["7 rsi"]),
-    ("a label resets: no guessing", """
+    ("a label nobody jumps to: only the line above leads there", """
 _start:
     mov rcx, 5
     print "x"
 .again:
     print "%d", rcx
+""", ["5 rcx"]),
+    ("a label reachable from elsewhere (global): no guessing", """
+global entry
+_start:
+    mov rcx, 5
+    print "x"
+entry:
+    print "%d", rcx
 """, []),
+    ("a loop written with jmp: changed at the bottom, read at the top", """
+_start:
+    mov rcx, 10
+.top:
+    mov rax, rcx
+    print "."
+    dec rbx
+    jnz .top
+""", ["4 rcx"]),
+    ("a jmp loop that keeps its counter in rbx", """
+_start:
+    mov ebx, 10
+.top:
+    print "."
+    dec rbx
+    jnz .top
+    sys_exit 0
+""", []),
+    ("a forward jump brings its state", """
+_start:
+    mov rdx, 1
+    test rax, rax
+    jz .skip
+    print "x"
+.skip:
+    mov rax, rdx
+""", ["7 rdx"]),
     ("silenced on purpose", """
 _start:
     mov rcx, 5
@@ -137,6 +172,24 @@ _start:
     print_lit "6 * 7 = "
     print_udec rax
 """, ["5 rax"]),
+    ("a macro call continued with \\ on the next line is one statement", """
+_start:
+    mov rax, 5
+    print "%d %d", rbx, \\
+          rax
+""", []),
+    ("print's byte count wanted on purpose (rax not set before)", """
+_start:
+    print "hello"
+    mov rbx, rax
+""", []),
+    ("nk_utoa returns rdi as documented", """
+_start:
+    lea rdi, [rel msg]
+    mov rax, 42
+    call nk_utoa
+    mov byte [rdi], 10
+""", []),
     ("read_line returns rax, rdx and rcx", """
 _start:
     read_line rbx

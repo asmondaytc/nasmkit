@@ -39,8 +39,9 @@ global _start
 _start:
     sys_lseek STDIN, 0, SEEK_END    ; offset of the end = file size
     jerr .cannot
+    mov rbx, rax                    ; keep it: print_lit changes rax
     print_lit "size of stdin: "
-    print_udec rax
+    print_udec rbx
     print_nl
     sys_lseek STDIN, 0, SEEK_SET    ; rewind before reading
     sys_exit 0

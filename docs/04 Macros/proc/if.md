@@ -117,12 +117,12 @@ The block runs or is skipped. Nothing else changes: a condition becomes one `cmp
 section .text
 global _start
 _start:
-    mov rax, -1                 ; 0xffffffffffffffff
+    mov r12, -1                 ; 0xffffffffffffffff (r12: print_lit keeps it)
     mov rbx, 1
-    .if rax < rbx
+    .if r12 < rbx
         print_lit "signed:   -1 < 1", 10
     .endif
-    .if rax u> rbx
+    .if r12 u> rbx
         print_lit "unsigned: 0xffffffffffffffff > 1", 10
     .endif
     sys_exit 0
