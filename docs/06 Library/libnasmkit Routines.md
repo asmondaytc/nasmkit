@@ -132,10 +132,20 @@ aliases:
   - nk_file_size
   - nk_is_dir
   - nk_glob_match
+  - nk_ip_parse
+  - nk_ip_format
+  - nk_resolve
+  - nk_tcp_connect
+  - nk_tcp_listen
+  - nk_tcp_accept
+  - nk_sock_port
+  - nk_sock_send_all
+  - nk_sock_recv
+  - nk_sock_timeout
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]] and [[str.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
@@ -217,6 +227,11 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_time_now`, `nk_time_mono`, `nk_sleep_ms` | `lib/time.asm` | [[time_now]], [[time_mono]], [[sleep_ms]] | clocks, sleeping |
 | `nk_time_format`, `nk_time_split` | `lib/time.asm` | [[time_format]], [[time_split]] | dates (UTC) |
 | `nk_cpu_has`, `nk_cpu_require`, `nk_cpu_name` | `lib/simd.asm` | [[cpu_has]], [[cpu_require]], [[cpu_name]] | which instruction-set extensions can be used |
+| `nk_ip_parse`, `nk_ip_format` | `lib/net.asm` | [[ip_parse]], [[ip_format]] | IPv4 address text ↔ value |
+| `nk_resolve` | `lib/net.asm` | [[resolve]] | host name → address (hosts file, DNS) |
+| `nk_tcp_connect` | `lib/net.asm` | [[tcp_connect]] | TCP connection with a timeout |
+| `nk_tcp_listen`, `nk_tcp_accept`, `nk_sock_port` | `lib/net.asm` | [[tcp_listen]], [[tcp_accept]], [[sock_port]] | TCP servers |
+| `nk_sock_send_all`, `nk_sock_recv`, `nk_sock_timeout` | `lib/net.asm` | [[sock_send_all]], [[sock_recv]], [[sock_timeout]] | sending and receiving |
 | `nk_text_draw`, `nk_text_width` | `lib/game.asm` | [[text_draw]], [[text_center]], [[text_width]] | pixel-font text with an SDL renderer |
 | `nk_font5x7` | `lib/font5x7.asm` | none (data) | the font: 7 bytes per ASCII character 32–126 |
 | `nk_sound_init`, `nk_sound_busy` | `lib/game.asm` | [[sound_init]], [[sound_busy]] | open the audio device; queued milliseconds |
@@ -629,6 +644,38 @@ CPU feature detection for [[simd.inc]]. The first call runs `cpuid` (leaves 0, 1
 
 ### nk_cpu_name
 `const char *nk_cpu_name(long feature)` → the feature's name (`"AVX2"`, `"SSE4.2"`, …), or `"?"`. Wrapped by [[cpu_name]].
+## lib/net.asm
+TCP networking for [[net.inc]], system calls only. Addresses are IPv4 dwords in network byte order; ports are plain numbers. Every socket made here is close-on-exec.
+
+### nk_ip_parse
+`long nk_ip_parse(const char *s)`. Four decimal parts 0–255, no leading zeros, nothing else → the address; else `-EINVAL`. Wrapped by [[ip_parse]].
+
+### nk_ip_format
+`long nk_ip_format(uint32_t addr, char *buf)`. Writes `a.b.c.d` and a NUL (at most 16 bytes); `rax` = length. Wrapped by [[ip_format]].
+
+### nk_resolve
+`long nk_resolve(const char *name)`. Numeric address, else the hosts file (`$NK_HOSTS` or `/etc/hosts`), else one DNS A query over UDP to the first IPv4 nameserver of `$NK_RESOLV_CONF` or `/etc/resolv.conf` (`options timeout:` and `attempts:` honoured; default 3 s × 2). Returns the address or `-ENOENT`, `-ETIMEDOUT`, `-ECONNREFUSED`, `-EIO`, `-EINVAL`. Uses up to about 1.3 KiB of stack. Wrapped by [[resolve]].
+
+### nk_tcp_connect
+`long nk_tcp_connect(const char *host, long port, long timeout_ms)`. `nk_resolve`, then a non-blocking `connect`, `poll` for `POLLOUT`, `SO_ERROR`, back to blocking. `rax` = socket or `-errno`. Wrapped by [[tcp_connect]].
+
+### nk_tcp_listen
+`long nk_tcp_listen(long port, uint32_t addr)`. `socket`, `SO_REUSEADDR`, `bind`, `listen(128)`. Wrapped by [[tcp_listen]].
+
+### nk_tcp_accept
+`long nk_tcp_accept(long fd)`. `accept4(..., SOCK_CLOEXEC)`, retried on `EINTR` and `ECONNABORTED`. `rax` = socket, `rdx` = peer address, `rcx` = peer port. Wrapped by [[tcp_accept]].
+
+### nk_sock_port
+`long nk_sock_port(long fd)`. `getsockname` → local port. Wrapped by [[sock_port]].
+
+### nk_sock_send_all
+`long nk_sock_send_all(long fd, const void *buf, long len)`. `sendto(..., MSG_NOSIGNAL)` until all is sent; `rax` = `len` or `-errno`. Wrapped by [[sock_send_all]].
+
+### nk_sock_recv
+`long nk_sock_recv(long fd, void *buf, long size, long timeout_ms)`. `poll` (when `timeout_ms` ≥ 0) then `recvfrom`; `-ETIMEDOUT` when nothing came. Wrapped by [[sock_recv]].
+
+### nk_sock_timeout
+`long nk_sock_timeout(long fd, long ms)`. Sets `SO_RCVTIMEO` and `SO_SNDTIMEO`. Wrapped by [[sock_timeout]].
 
 ## lib/game.asm
 Text and sound for [[game.inc]]. Unlike the rest of the library these routines **call SDL2** (and through it libc), so they belong in programs linked with SDL and need a 16-byte aligned stack: use the macros, which go through [[ccall]]. All sound routines return at once when no audio device is open.
@@ -793,7 +840,7 @@ $(LIB): $(LIBOBJ)
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]

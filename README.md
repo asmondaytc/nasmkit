@@ -63,6 +63,7 @@ include/            %include these from your programs
   args.inc          argv and environment: args_init, arg I, env_get NAME
   dir.inc           directories and paths: dir_open/dir_next, dir_walk (whole trees),
                     path_join/base/dir/ext, file_type/file_size/is_dir, glob_match
+  net.inc           TCP without libc: resolve (hosts + DNS), tcp_connect/listen/accept, timeouts
   spawn.inc         run other programs: run, run_cmd, run_capture, pipe_run, spawn/wait_pid, timeouts
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
   random.inc        seeded or OS-seeded random numbers, unbiased ranges
@@ -73,12 +74,13 @@ include/            %include these from your programs
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
 lib/                runtime routines behind io.inc / term_ansi.inc -> build/libnasmkit.a
 examples/           hello, cat, wc, echo_server, ansi_demo, curses_demo, gtk_hello,
-                    paint, sdl_demo, par
+                    paint, sdl_demo, par, http_get
 apps/todo/          a full-screen to-do list (3 source files, terminal)
 apps/notes/         a GTK text editor (2 source files)
 apps/snake/         a Snake game with SDL2 (3 source files)
 apps/breakout/      Breakout with double-precision ball physics (3 source files)
 apps/view/          a file viewer with search (ncurses, 3 source files)
+apps/httpd/         a static-file web server: fork per connection, keep-alive, safe paths
 apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
 templates/          starting points for new programs (see nknew)
 tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)

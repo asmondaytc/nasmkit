@@ -78,6 +78,7 @@ Each include file is a layer. Include only what a program needs.
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
 | [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys, arrow keys, line input | nothing |
 | [[dir.inc]] | directories, whole-tree walks, paths, shell patterns (`glob_match`) | nothing |
+| [[net.inc]] | TCP clients and servers: names (hosts file, DNS), `tcp_connect`, `tcp_listen`/`tcp_accept`, sending and receiving with timeouts | nothing |
 | [[spawn.inc]] | run other programs: wait, capture output, feed input, pipes, background jobs with time limits | nothing |
 | [[args.inc]] | command-line arguments and environment variables (`arg`, `env_get`) | nothing |
 | [[time.inc]] | clocks, `sleep_ms`, dates (`time_format`, UTC) | nothing |
@@ -122,6 +123,7 @@ The everyday ones: [[MOV]], [[LEA]], [[ADD]], [[SUB]], [[CMP]], [[Jcc]], [[CALL]
 | [[Example - gtk_hello]] | GTK window, buttons, a callback |
 | [[Example - paint]] | Cairo drawing, mouse events, doubles |
 | [[Example - sdl_demo]] | SDL2 frame loop, events, animation |
+| [[Example - http_get]] | a web client: name lookup, `tcp_connect` with a timeout, reading until the server closes |
 | [[Example - par]] | a parallel job runner: `spawn_io`, `wait_any` with a timeout, `kill_pid`, `memfd_create` |
 
 Two complete applications, each a multi-file project, show how the pieces fit in a real program:
@@ -132,6 +134,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 | [[Application - notes]] | a GTK text editor: buttons, shortcuts, file dialogs, unsaved-changes prompt (2 files) |
 | [[Application - snake]] | an SDL2 game: fixed-step loop, turn queue, doubles, random food, test modes that check rules and picture (3 files) |
 | [[Application - breakout]] | an SDL2 game with double-precision ball physics, a pixel font for the score, and a mode that checks the physics after every step (3 files) |
+| [[Application - httpd]] | a static-file web server: fork per connection, keep-alive, directory listings, path traversal refused twice (`..` check and `openat2`) (2 files) |
 | [[Application - ff]] | find files by name, type, size and depth: a small `find` built on `dir_walk` (1 file) |
 | [[Application - view]] | a file viewer with search and highlighted matches: the ncurses.inc model program (3 files) |
 
@@ -146,6 +149,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 - [[Recipe - GTK Application]] / [[Recipe - Drawing with Cairo]]
 - [[Recipe - SDL2 Game Loop]]
 - [[Recipe - TCP Server]]
+- [[Recipe - TCP Client and Server]]: a line protocol with net.inc (names, timeouts, fork per client)
 - [[Recipe - Walk a Directory Tree]]: every file below a directory, with `dir_walk`
 - [[Recipe - Run Other Programs]]: run, capture output, feed input, pipelines, time limits ([[spawn.inc]])
 - [[Recipe - Run Another Program]]: the same with fork, execve and wait4 by hand

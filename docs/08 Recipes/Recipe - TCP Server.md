@@ -223,6 +223,7 @@ An exited child stays a zombie until the parent collects its status. Before each
 - **UDP:** `SOCK_DGRAM`, [[sys_bind]], then [[sys_recvfrom]] with an address buffer and [[sys_sendto]] back to that address; no `listen`/`accept`.
 
 ## See also
+- [[Recipe - TCP Client and Server]]: the same with [[net.inc]] (names, timeouts, lines)
 - [[Example - echo_server]]
 - [[Socket Constants]], [[Errno Values]]
 - [[Recipe - Run Another Program]]: `fork`, `execve` and exit statuses
