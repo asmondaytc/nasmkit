@@ -302,7 +302,7 @@ endproc
 The terminal is put back by one [[term_cleanup]] at the end; if the program is killed or an error stops it, the clean-up that [[term_raw]] arranged does the same (see [[term_raw]]).
 
 ## Starting: main.asm
-`_start` records the arguments ([[args_init]]) and hands over to a `proc`. The default file is built from `$HOME` with [[env_get]] and [[sprint]]:
+`_start` records the arguments ([[args_init]]), installs [[crash_report]] (which also gives the terminal back before reporting a crash in full-screen mode) and hands over to a `proc`. The default file is built from `$HOME` with [[env_get]] and [[sprint]]:
 ```nasm
 proc default_path
     env_get "HOME"

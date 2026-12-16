@@ -200,6 +200,10 @@ Small helper procs (`color`, `box`, `cell`) keep the drawing code short: `invoke
 
 At startup, `load_best` reads `$HOME/.snake_best` ([[env_get]], [[read_file]], [[parse_udec]]); after a crash with a new record, and also when you quit (Esc or closing the window) with one, `save_best` writes it back with [[sprint]] and [[write_file]]. A missing or unreadable file only means the record starts at 0.
 
+## Crash reports
+
+`main` calls [[crash_report]] right after [[args_init_main]], so a fault in the game prints the file, line and calling procs before the program ends.
+
 ## How it is tested
 
 Two command-line modes run without a window:

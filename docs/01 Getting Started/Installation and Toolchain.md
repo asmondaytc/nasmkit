@@ -35,15 +35,49 @@ Only `nasm`, `binutils` and `make` are needed for pure system-call programs. The
 > [!note] NASM version
 > nasmkit is tested with **NASM 3.01**. NASM 2.16 assembles most of it, but NASM 3 behaves differently in places (it warns about implicit `default abs`, and it guesses operand sizes instead of reporting "operation size not specified": see [[Troubleshooting#Unsized memory operands (operation size not specified)]]). Use NASM 3 so that what you see matches these notes.
 
+## Check what is installed: nkcheck
+
+`tools/nkcheck` checks every program and library nasmkit uses and names the Debian package for each one that is missing. Run it first on a new machine:
+
+```text
+$ tools/nkcheck
+nasmkit requirements:
+  MISSING  nasm             (sudo apt install nasm)
+  OK       ld              
+  OK       addr2line       
+  OK       objcopy         
+  OK       gcc             
+  OK       make            
+  OK       python3         
+  OK       pkg-config      
+debugging and editing:
+  OK       gdb             
+  missing  edb              (optional: sudo apt install edb-debugger)
+  OK       Lite XL         
+libraries for the optional layers:
+  OK       ncursesw        
+  OK       gtk+-3.0        
+  OK       sdl2            
+Install the MISSING items above.
+$ echo $?
+1
+```
+
+`MISSING` (capitals) is required; `missing` is optional (debuggers, the editor, the libraries for [[ncurses.inc]], [[gtk.inc]] and [[sdl2.inc]]). With everything present the last line is `All required tools are present.` and the exit status is 0. It also notes a NASM older than 3.x. `addr2line` and `objcopy` (binutils) are needed for [[crash_report]] and for nkbuild's symbol clean-up.
+
 ## Get nasmkit
 
-nasmkit lives in one directory. The Lite XL plugin expects `~/development/nasmkit` unless you configure another path (see [[Lite XL Workflow#Configuration]]).
+nasmkit is one directory: a source checkout such as `~/development/nasmkit`. Build and test it there:
 
 ```sh
 cd ~/development/nasmkit
 make            # builds build/libnasmkit.a and every program in examples/
 make test       # builds everything again and checks each layer
 ```
+
+You can use it straight from the checkout, or install it (next section). The version is in the file `VERSION` (`0.1.0`).
+
+### Using the checkout directly
 
 The tools in `tools/` find the rest of nasmkit relative to their own location, so they work from any directory and through symlinks. To type `nkbuild` instead of `~/development/nasmkit/tools/nkbuild`, add the directory to your `PATH`:
 
@@ -63,6 +97,38 @@ Or symlink the two tools into a directory already on your `PATH`:
 ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bin/
 ```
 
+### Installing the kit
+
+`make install` copies the kit out of the checkout, so it no longer depends on where the checkout is (or whether it still exists):
+
+| Command | What it does |
+|---|---|
+| `make install` | the kit to `~/.local/share/nasmkit`, `nkbuild` and `nknew` linked into `~/.local/bin` |
+| `make install PREFIX=/opt/nk` | the same under another prefix (`PREFIX/share/nasmkit`, `PREFIX/bin`); `/usr/local` needs `sudo` |
+| `make uninstall [PREFIX=...]` | removes both again |
+| `make install-editor` | links the Lite XL plugin from the checkout into `~/.config/lite-xl/plugins` (`LITEXL_PLUGINS=...` for another directory) |
+| `make dist` | `nasmkit-VERSION.tar.gz` of the last commit (`git archive`), to copy to another machine |
+
+```text
+$ make install
+...
+installed nasmkit 0.1.0 in /home/you/.local/share/nasmkit
+commands: /home/you/.local/bin/nkbuild, /home/you/.local/bin/nknew  (is /home/you/.local/bin on your PATH?)
+$ ls ~/.local/share/nasmkit
+build  docs  editor  include  README.md  templates  tools  VERSION
+$ make uninstall
+removed nasmkit from /home/you/.local
+```
+
+The installed kit has the same layout as the checkout, minus the sources of the library: `build/libnasmkit.a` is copied ready-made, and the installed nkbuild uses it as it is ([[Building with nkbuild#The installed kit]]). `make install` first removes an older installed copy. Re-run it after updating the checkout.
+
+On another machine: `make dist`, copy the tarball, unpack it, `tools/nkcheck`, `make`, `make install`.
+
+### Where the tools and the editor look
+
+- `nkbuild` and `nknew` find the kit relative to their own real location (they follow the symlink in `bin/`), so an installed `nkbuild` uses the installed headers and library.
+- The Lite XL plugin uses the first of `$NASMKIT_HOME`, `~/.local/share/nasmkit`, `/usr/local/share/nasmkit` and `~/development/nasmkit` that contains `include/syscalls.inc`, unless `config.plugins.nasmkit.root` is set ([[Lite XL Workflow#Configuration]]). Set `NASMKIT_HOME` to use a kit somewhere else.
+
 ## Lite XL
 
 Lite XL ships as an AppImage. The "addons" build includes the `language_assembly_x86` syntax plugin that nasmkit builds on.
@@ -73,7 +139,7 @@ Lite XL ships as an AppImage. The "addons" build includes the `language_assembly
    ln -s ~/bin/LiteXL-v2.1.8-addons-x86_64.AppImage ~/bin/lite-xl   # optional short name
    ```
 2. AppImages need FUSE 2. On current Debian that is the `libfuse2t64` package. Without it, run the AppImage with `--appimage-extract-and-run`.
-3. Install the plugin as a **symlink**, so that it updates when nasmkit does:
+3. Install the plugin as a **symlink**, so that it updates when nasmkit does (`make install-editor` in the checkout does exactly this):
    ```sh
    mkdir -p ~/.config/lite-xl/plugins
    ln -s ~/development/nasmkit/editor/lite-xl/nasmkit.lua ~/.config/lite-xl/plugins/

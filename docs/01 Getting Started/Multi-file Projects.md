@@ -158,6 +158,7 @@ Two full programs in the nasmkit repository are built exactly this way and are w
 - [[Application - todo]]: a full-screen terminal program in three files (`apps/todo`)
 - [[Application - notes]]: a GTK editor in two files (`apps/notes`)
 - [[Application - snake]]: an SDL2 game in three files (`apps/snake`), its rules in a file with no SDL so they can be tested alone
+- [[Application - breakout]]: the same structure (`apps/breakout`), with physics in doubles
 
 ## See also
 - [[Building with nkbuild]], [[Starting a Program with nknew]], [[Lite XL Workflow]]

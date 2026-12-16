@@ -55,11 +55,12 @@ The `build/` directory is created if needed. It does not matter which directory 
 ## What it does, step by step
 
 1. Reads the source file and decides: `ld` or `gcc`, which `pkg-config` packages, which extra flags ([[#Linking rules]]).
-2. Runs `make -s -C <nasmkit> lib`, so `build/libnasmkit.a` is always current. This is silent unless a library source changed.
+2. In a source checkout, runs `make -s -C <nasmkit> lib`, so `build/libnasmkit.a` is always current (silent unless a library source changed). In an installed kit the library is used as shipped ([[#The installed kit]]).
 3. Checks whether the binary is up to date ([[#Incremental builds]]). If it is, prints `nkbuild: NAME is up to date` and stops.
 4. Assembles with `nasm`.
 5. Links with `ld` or `gcc`.
-6. Prints `built: PATH`.
+6. Removes NASM's internal macro labels (`..@123.next0`) from the program's symbol table with `objcopy --wildcard --strip-symbol='..@*'`, so that gdb backtraces and [[crash_report]] name the real function. The debug line information is not touched.
+7. Prints `built: PATH`.
 
 Every command is printed with a leading `+ ` before it runs.
 
@@ -253,6 +254,16 @@ gcc -no-pie -g -o prog prog.o $NK/build/libnasmkit.a $(pkg-config --libs gtk+-3.
 ```
 
 Without `-no-pie`, `gcc` refuses: see [[Troubleshooting#relocation R_X86_64_32S ... can not be used when making a PIE object]].
+
+## The installed kit
+
+After `make install` ([[Installation and Toolchain#Installing the kit]]), `PREFIX/bin/nkbuild` is a symlink to `PREFIX/share/nasmkit/tools/nkbuild`. nkbuild follows the symlink to find the kit, so it uses `PREFIX/share/nasmkit/include/` and `PREFIX/share/nasmkit/build/libnasmkit.a`:
+
+```text
++ nasm -f elf64 -g -F dwarf -I /home/you/.local/share/nasmkit/include/ -I /home/you/asm/ ...
+```
+
+An installed kit has no library sources and no `Makefile`, so step 2 is skipped: the library is used as it was built when you ran `make install`. If it is missing, nkbuild stops with `nkbuild: .../build/libnasmkit.a is missing (run make in ...)`. To get a newer library into the install, update the checkout and run `make install` again.
 
 ## See also
 - [[Multi-file Projects]]

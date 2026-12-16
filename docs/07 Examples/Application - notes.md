@@ -98,6 +98,7 @@ endproc
 proc main
     uses rbx, r12, r13
     args_init_main                  ; (argc, argv, envp still in rdi, rsi, rdx)
+    crash_report
     invoke gtk_init, 0, 0
 
     invoke gtk_window_new, GTK_WINDOW_TOPLEVEL
@@ -264,6 +265,7 @@ endproc
 A GUI cannot be clicked in a test, but its functions can be called. `make test` runs it under gdb (when a display is available): it stops at `gtk_main` with a file loaded, inserts text into the buffer, checks that the title gained a `*`, calls `doc_save` to a new file, checks the new title and the file contents (see [[Running the Tests]] and [[Debugging with edb and gdb]]). The dialogs themselves (Open, Save As, the discard question) need a person.
 
 ## Things worth noticing
+- `main` calls [[crash_report]] first: a crash in the editor's own code prints file, line and callers.
 - Everything GTK hands out is released: `g_free` for strings, `g_object_unref` for the file dialog, `gtk_widget_destroy` for message dialogs.
 - Errors from the file layer arrive as `-errno`; `show_error` turns them into a dialog with `nk_errno_str`.
 - Values needed across GTK calls are in `rbx`, `r12`, `r13` (saved with [[uses]]); GTK, like every C library, may change `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11`.

@@ -253,6 +253,7 @@ All functions used here are declared in [[sdl2.inc]], except `printf` (declared 
 
 ## See also
 - [[Application - snake]]: a complete game on this loop, with a fixed time step, a turn queue and headless tests
+- [[Application - breakout]]: a game with continuous physics in doubles, mouse and held-key input, and the score drawn with rectangles
 - [[Example - sdl_demo]]
 - [[sdl2.inc]], [[SDL2 Constants]]
 - [[Recipe - Measure Time and Sleep]]: timing without SDL

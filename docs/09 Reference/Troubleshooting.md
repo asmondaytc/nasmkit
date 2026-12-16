@@ -26,6 +26,7 @@ Search this page (Ctrl+F) for a few words of your message. Assembler messages ha
 | `cannot find entry symbol _start` | [[#cannot find entry symbol _start]] |
 | `relocation R_X86_64_32S ... can not be used when making a PIE object` | [[#relocation R_X86_64_32S ... can not be used when making a PIE object]] |
 | `Package 'x' not found` | [[#pkg-config cannot find a package]] |
+| `*** crash: SIGSEGV ...` and a list of lines | [[#Reading a crash report]] |
 | segfault at the end of the program | [[#Segfault at the end of _start]] |
 | segfault inside `printf`, GTK, SDL... | [[#Segfault inside a C function]] |
 | a number prints wrong after `print_lit` | [[#Wrong value after a macro (rax clobbered)]] |
@@ -355,6 +356,39 @@ Package 'nosuchpkg' not found
 ---
 
 ## Crashes and wrong output
+
+### Reading a crash report
+
+With [[crash_report]] installed (the templates and applications do it), a crash prints:
+
+```text
+
+*** crash: SIGSEGV (invalid memory access) at address 0x0
+  at crash.asm:9 in find_item
+      9 |     mov rax, [rbx]              ; crashes when list is 0
+  called from crash.asm:14 in lookup
+  called from crash.asm:18 in run
+  called from crash.asm:23 in _start
+registers:
+  rax 0000000000000000  rbx 0000000000000000  ...
+```
+
+Read it from the top:
+
+1. **The signal** says what kind of fault:
+   | Signal | Usual cause |
+   |---|---|
+   | `SIGSEGV ... at address 0x0` (or a small number) | a null or uninitialised pointer; a register a macro had clobbered ([[Clobbered Registers]]) |
+   | `SIGSEGV` at an address just below a page boundary near `0x7ff...` | stack overflow: endless recursion (the report shows `the same call N more time(s)`) |
+   | `SIGSEGV` at some other address | an index out of range, a freed or never-allocated block, a string without its NUL |
+   | `SIGFPE` | `div`/`idiv` by zero, or a quotient that does not fit ([[DIV]], [[IDIV]]) |
+   | `SIGILL` | an instruction this CPU does not have ([[CPU Feature Detection]]), `ud2`, or execution ran into data |
+   | `SIGBUS` | a misaligned access that requires alignment, or a mapped file that shrank |
+   | `SIGABRT` | the program stopped itself: a failed [[assert]], a double or invalid [[mem_free]]; the line before the report says which |
+2. **`at FILE:LINE in FUNCTION`** and the source line below it: the instruction that faulted. Look at the registers it uses in the `registers:` block (here `rbx` = 0: the pointer was null).
+3. **`called from`** lines: who called it, innermost first. Usually the bug is not on the crashing line but in what a caller passed (here `lookup` passed 0).
+
+The report does not list frames of hand-written functions that do not set up `rbp` (use [[proc]] or [[cfunc]] and they appear), and in a crash inside a library routine the call site inside the innermost proc is missing (see [[crash_report#Notes]]). For more, run the program under gdb: [[Debugging with edb and gdb]].
 
 ### Segfault at the end of _start
 

@@ -8,7 +8,37 @@ Every program built with [[Building with nkbuild|nkbuild]] has DWARF debug info,
 - **gdb** runs in a terminal. With `-tui` it shows source, disassembly and registers in panes. All the sessions below are real `gdb -batch` runs.
 - **edb** is a graphical debugger with disassembly, registers, stack and memory always on screen. It works at the instruction level.
 
-From Lite XL: Shift+F9 opens `gdb -tui`, F9 opens edb ([[Lite XL Workflow#Debugging (F9, Shift+F9)]]).
+From Lite XL: Shift+F9 opens `gdb -tui` (stopped at the breakpoints you set with F8), F9 opens edb ([[Lite XL Workflow#Debugging (F9, Shift+F9)]]).
+
+## First: crash reports
+
+Before starting a debugger, let the program tell you where it crashed. Put [[crash_report]] at the start of the program (the `structured` and `project` templates and the applications already have it); a crash then prints the file, the line, its text and the procs that called it:
+
+```text
+
+*** crash: SIGSEGV (invalid memory access) at address 0x0
+  at crash.asm:9 in find_item
+      9 |     mov rax, [rbx]              ; crashes when list is 0
+  called from crash.asm:14 in lookup
+  called from crash.asm:18 in run
+  called from crash.asm:23 in _start
+registers:
+  ...
+```
+
+Often that is enough. When it is not (you need the values *before* the crash, or the program misbehaves without crashing), use gdb: set a breakpoint a few lines earlier and step. See [[Troubleshooting#Reading a crash report]].
+
+### Function names in backtraces
+
+NASM's macros create internal labels such as `..@123.next0` (every `.if`, loop and `print` literal has some). They are real symbols, so gdb and addr2line used to name a crash "in ..@86.next0" instead of the proc. [[Building with nkbuild|nkbuild]] now removes them after linking (`objcopy --wildcard --strip-symbol='..@*'`); the debug line information is untouched. A backtrace names the procs:
+
+```text
+#0  divide () at /home/you/asm/c.asm:18
+#1  0x00000000004010e6 in run () at /home/you/asm/c.asm:39
+#2  0x000000000040115b in _start () at /home/you/asm/c.asm:52
+```
+
+Procs (and [[cfunc]]s) keep the standard `rbp` frame chain, which is what lets `bt` (and [[crash_report]]) walk from a crash back through the callers.
 
 ## Set up gdb once
 
@@ -257,7 +287,7 @@ gdb stops on the line **after** the one that changed the value (here line 35, `i
 
 ## Catching a segfault
 
-Run the program under gdb and let it crash. gdb stops at the faulting instruction and shows the source line:
+With [[crash_report]] installed, the crash report already shows this (see above). Without it, or to look around at the moment of the crash, run the program under gdb and let it crash. gdb stops at the faulting instruction and shows the source line:
 
 ```nasm
 ; crash.asm - reads through a null pointer
@@ -381,6 +411,7 @@ Working with nasmkit programs in edb:
 The edb part of this note is based on `edb --help` and edb's usual behaviour; the GUI itself was not exercised when this note was written.
 
 ## See also
+- [[crash_report]]
 - [[Debug Info and .nolist Macros]]
 - [[Clobbered Registers]]
 - [[Stack Alignment]]

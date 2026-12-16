@@ -3,7 +3,7 @@ tags: [getting-started, editor]
 ---
 # Lite XL Workflow
 
-The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and debugs the `.asm` file you are editing with one key, jumps to the first error, and highlights `.inc` files as assembly. This note describes everything the plugin does. Installation is in [[Installation and Toolchain#Lite XL]].
+The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and debugs the `.asm` file you are editing with one key, jumps to the first error, opens the documentation for the word under the cursor, finds definitions, lists a file's procs, completes macro and instruction names, keeps breakpoints for gdb, and highlights `.inc` files as assembly. This note describes everything the plugin does. Installation is in [[Installation and Toolchain#Lite XL]].
 
 ## Keys and commands
 
@@ -15,8 +15,16 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Shift+F9 | `nasmkit:debug-gdb` | build, then run `gdb -q -tui` on it in a terminal |
 | Ctrl+F7 | `nasmkit:show-log` | open the full output of the last build |
 | Ctrl+Alt+N | `nasmkit:new-program` | new program or project from a template (see [[Starting a Program with nknew]]) |
+| F1 | `nasmkit:help` | open the docs note for the macro or instruction under the cursor |
+| F12 | `nasmkit:goto-definition` | jump to where the label, proc, macro, constant or struc under the cursor is defined |
+| Ctrl+Alt+O | `nasmkit:outline` | list this file's procs, labels, macros and strucs; pick one to jump there |
+| F8 | `nasmkit:toggle-breakpoint` | set or remove a breakpoint on the current line (for Shift+F9) |
+| | `nasmkit:clear-breakpoints` | remove all breakpoints |
+| | `nasmkit:reload-docs` | read the docs vault again (after you add or rename notes) |
 
 The commands are also in the command palette (Ctrl+Shift+P): type `nasmkit`.
+
+Ctrl+Shift+O is Lite XL's own "open project folder", so the outline is on Ctrl+Alt+O.
 
 Build, run and debug work on the **active document**, which must be a saved file ending in `.asm`. Otherwise the status bar says `nasmkit: current view is not a saved file` or `nasmkit: notes.txt is not a .asm file`.
 
@@ -63,9 +71,60 @@ The program gets no command-line arguments. To pass arguments or redirect input,
 ## Debugging (F9, Shift+F9)
 
 - **F9** runs `edb --run /path/to/build/prog` in the source directory. edb opens with the program loaded and stopped at its first stop point (by default the program's entry point; edb's preferences can change this).
-- **Shift+F9** opens a terminal running `gdb -q -tui /path/to/build/prog`. Type `break _start` or `break main`, then `run`.
+- **Shift+F9** opens a terminal running `gdb -q -tui /path/to/build/prog`. With no breakpoints set, type `break _start` or `break main`, then `run`. With breakpoints set by F8 (below), gdb starts with all of them set and runs to the first; the command it runs looks like this:
+  ```text
+  gdb -q -tui -ex 'break /home/you/asm/app/src/ui.asm:42' -ex 'break /home/you/asm/app/src/list.asm:17' -ex run '/home/you/asm/app/build/app'
+  ```
+- **edb** has no command-line option for breakpoints; set them inside edb.
+
+### Breakpoints (F8)
+
+F8 toggles a breakpoint on the line with the cursor; a red square in the gutter marks it, and the status bar logs `nasmkit: breakpoint set at ui.asm:42`. Breakpoints belong to the file and line, for as long as Lite XL runs (they are not saved), and are passed to gdb as `FILE:LINE` with the full path ([[Debugging with edb and gdb#Always name the file in a line breakpoint]]). Lines are not tracked as you edit: after inserting lines above a breakpoint, toggle it again on the new line. Command `nasmkit:clear-breakpoints` removes them all.
 
 Both build first, so the debugger always sees the current code. [[Debugging with edb and gdb]] covers both debuggers.
+
+## Help on the word under the cursor (F1)
+
+F1 takes the word at the cursor (letters, digits and `_ . @ $ ?`, so `.while` and `Item.done` count as one word) and opens its note from the documentation vault in a new tab; the note's first sentence appears in the status bar:
+
+```text
+print: Format text and numbers, like C's `printf`, and write the result to stdout in one go.
+```
+
+How the note is found:
+- On first use the plugin reads every note under `ROOT/docs` and records its file name and the names in its `aliases:` (so `SAL` finds the `SHL` note, `.if` the `if` note, `nk_read_file` the library note).
+- When a name has several notes, macro notes (`04 Macros`) win over instruction notes (`11 Instructions`), which win over the rest.
+- Matching ignores case (`mov` finds `MOV`). If the whole word has no note, a leading `.` is dropped, then everything from the first `.` on (`Item.done` → `Item`).
+- No note: `nasmkit: no note for 'xyz' (docs: …)`.
+
+After adding or renaming notes, run `nasmkit:reload-docs` (or restart Lite XL).
+
+## Go to definition (F12)
+
+F12 searches for the definition of the word at the cursor in every `.asm` and `.inc` file of the project (the directory with `nkproject` above the file, or else the file's own directory; `build/` and hidden directories are skipped) and in nasmkit's `include/` directory. A line counts as a definition if it is one of:
+
+| Form | Example |
+|---|---|
+| a label | `loop_start:` |
+| a proc or cfunc | `proc list_add, text, len` |
+| a macro | `%macro print 1-11.nolist` |
+| a single-line macro or constant | `%define MAX_LEN 768`, `%assign n 3`, `COLS equ 12` |
+| a struc | `struc Item` |
+| a [[cstr]] | `cstr title, "Snake"` |
+| an `extern` declaration | `extern list_add` (used only when there is no real definition) |
+
+- One result: the file opens at that line. Several: a list appears (`file:line  text`); type to filter, Enter to jump.
+- A word starting with `.` is a local label: only the current file is searched.
+- `Struct.field` (`Item.done`): if the field itself is not found, F12 goes to the struc (`struc Item`).
+- No result: `nasmkit: no definition of 'xyz' found`.
+
+## Outline (Ctrl+Alt+O)
+
+A list of the current file's `proc`s, `cfunc`s, top-level labels, `%macro`s and `struc`s, each with its line number. Type to filter, Enter to jump. Local labels (`.loop`) are not listed.
+
+## Autocomplete
+
+Lite XL's autocomplete offers every nasmkit macro and every x86 instruction that has a note (over 400 names), with the note's first sentence as the description, in `.asm` and `.inc` files, alongside the words already in your files.
 
 ## Syntax highlighting for .inc files
 
@@ -77,10 +136,17 @@ The plugin has two settings. Defaults:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `config.plugins.nasmkit.root` | `~/development/nasmkit` | where nasmkit is; the plugin runs `ROOT/tools/nkbuild` and `ROOT/tools/nknew` |
+| `config.plugins.nasmkit.root` | found by itself (below) | where nasmkit is; the plugin runs `ROOT/tools/nkbuild` and `ROOT/tools/nknew` and reads `ROOT/docs` |
 | `config.plugins.nasmkit.terminal` | `{ "xfce4-terminal", "-x" }` | the command that opens a terminal; the program to run is appended as `sh -c "..."` |
 
-The plugin finds `nkbuild` **only** through `root`; it does not search your `PATH`. If nasmkit is somewhere else, set `root`.
+The plugin finds `nkbuild` **only** through `root`; it does not search your `PATH`. Unless you set it, `root` is the first of these that contains `include/syscalls.inc`:
+
+1. `$NASMKIT_HOME`
+2. `~/.local/share/nasmkit` (where `make install` puts the kit)
+3. `/usr/local/share/nasmkit` (`make install PREFIX=/usr/local`)
+4. `~/development/nasmkit`
+
+See [[Installation and Toolchain#Installing the kit]].
 
 Override them in `~/.config/lite-xl/init.lua` (Lite XL's user module; open it with the command `Core: Open User Module`):
 
@@ -123,8 +189,13 @@ keymap.add({ ["ctrl+r"] = "nasmkit:run" })
 | `nasmkit: cannot run /…/tools/nkbuild`, or the build fails at once | `root` is wrong. Set `config.plugins.nasmkit.root`. |
 | F5 or Shift+F9 opens nothing (or `nasmkit: could not start xfce4-terminal`) | That terminal is not installed. Set `config.plugins.nasmkit.terminal`. |
 | F9 opens nothing (or `nasmkit: could not start edb`) | Install `edb-debugger`. |
+| F1 opens nothing, `no note for ...` for every word | `root` has no `docs/` (an old install?); run `make install` again or set `root`. After adding notes: `nasmkit:reload-docs`. |
 | `.inc` files are not highlighted | The `language_assembly_x86` plugin is missing (use the "addons" AppImage, or install the plugin). |
 | A warning `Using CommandView:enter in a deprecated way` in the log | Lite XL prints this when *some* plugin uses the pre-2.1 prompt API. The current `nasmkit.lua` uses the new API, so the warning comes from another plugin or from an old copy of `nasmkit.lua` (a copied file instead of the symlink). See [[Troubleshooting#Lite XL deprecation warnings (CommandView)]]. |
+
+## How the plugin is tested
+
+`make test` starts a real Lite XL headless (SDL's dummy video driver, `SDL_VIDEODRIVER=dummy`) with the plugin and a test plugin, `tests/lite-xl/plugin_test.lua`, that drives it like a user: F12 into another file of `apps/todo`, F12 on a struct field, F1 on `print`, the outline, autocomplete names, a breakpoint, and an F7 build of a project file. It runs only when a `~/bin/LiteXL*.AppImage` is present. See [[Running the Tests]].
 
 ## See also
 - [[Multi-file Projects]]

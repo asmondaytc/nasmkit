@@ -22,7 +22,7 @@ The output is one line per check, grouped, then a summary. The exit status is 0 
 == documentation
   PASS  docs: every macro has a note, links resolve
 
-75 passed, 0 failed, 0 skipped
+96 passed, 0 failed, 0 skipped
 ```
 
 A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
@@ -48,6 +48,10 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | rand matches xoshiro256** reference | with [[rand_seed]] `12345`, the first two [[rand]] values must be `be6a36374160d49b` and `214aaa0637a688c6` (computed by a Python reference) |
 | | rand_range is uniform (600000 dice) | 600 000 [[rand_range]] `6` rolls: every face within 2000 of 100 000 |
 | | time_format/time_split match Python on 208 dates | 200 random times from 1970 to 9999 plus fixed edge cases (leap days, 2100) formatted with [[time_format]] and split with [[time_split]], compared with Python's `datetime` |
+| | crash report: segv | `tests/crash_test segv`: a null pointer three procs deep; the report must name `SIGSEGV ... at address 0x0`, `crash_test.asm:11 in find_item` with its source line, the callers `lookup`, `run`, `_start`; exit status 139 ([[crash_report]]) |
+| | crash report: fpe | `crash_test fpe`: division by zero in `divide`, called from `run`; status 136 |
+| | crash report: stack | `crash_test stack`: endless recursion; the report runs on its own stack, collapses the repeats (`the same call`) and says `more callers not shown`; status 139 |
+| | crash report: abort | `crash_test abort`: a failed [[assert]]; the report names the caller line in `run` (taken from `[rsp]` for SIGABRT); status 134 |
 | **heap and collections** | heap/vec/map basics | `tests/collections_test` output equals `tests/collections_test.expected`: block sizes and alignment, reuse of a freed block, big `mremap` growth keeping the data, small → big [[mem_realloc]], [[mem_alloc_zero]], 100000 [[vec_push]]es, [[vec_remove]]/[[vec_pop]], 20000 map updates over 1000 keys, delete, re-set, walk ([[map_next]]) |
 | | map matches a Python dict after 200000 random operations | `tests/map_stress_test` runs a xorshift64-driven sequence of [[map_setn]]/[[map_deln]] over 3000 keys; `run.sh` replays the same sequence on a Python `dict` and compares the final contents |
 | | mem_free stops on double_free | `tests/runtime_fail/double_free.asm` must die with exit status 134 and the `nasmkit: mem_free` message |
@@ -86,13 +90,23 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **graphics** | sdl2 runs (dummy video) | `examples/sdl_demo` with `SDL_VIDEODRIVER=dummy` must still be running after 1 s (no window appears) |
 | | gtk callback | `examples/gtk_hello` under gdb: stops at `gtk_main`, calls the `on_click` callback by hand, checks the label text `Clicked 1 time(s)` |
 | | paint: events + cairo render | `examples/paint` under gdb: fakes a button press and a motion event, checks that 2 points were recorded, renders `on_draw` into a 100×60 PNG |
-| **applications** | apps/todo builds, apps/notes builds, apps/snake builds | `nkbuild apps/todo`, `nkbuild apps/notes`, `nkbuild apps/snake` |
+| **applications** | apps/todo builds, apps/notes builds, apps/snake builds, apps/breakout builds | `nkbuild apps/todo`, `nkbuild apps/notes`, `nkbuild apps/snake` |
 | | todo -a / -l | three items added from the command line, then listed |
 | | todo full-screen: move, toggle, add, reorder, delete | a scripted key session in a pseudo-terminal (Down, Space, `a` + text, `KK`, Home, `d`, `q`); the saved file must contain exactly the expected three lines (see [[Application - todo]]) |
 | | notes: load, edit (title *), save | `apps/notes` under gdb: loads a file, inserts text, checks the window title shows `*`, calls `doc_save`, checks the new title and the saved file (needs a display; see [[Application - notes]]) |
 | | snake rules match an independent model (8 seeds) | `apps/snake/build/snake --test SEED 3000` and `tests/snake_model.py SEED 3000` (a Python re-implementation of the rules, generator and autopilot) must print the same line for 8 seeds (see [[Application - snake]]) |
 | | snake draws a frame without a window | `snake --shot FILE 7 400` must write a 768×576 BMP, drawn through a software renderer (no display needed) |
 | | snake game loop runs (dummy video) | the windowed game with `SDL_VIDEODRIVER=dummy` must still be running after 1 s |
+| | breakout physics checked every step (3 x 100000 steps) | `breakout --check SEED 100000` for 3 seeds: after every step the ball is in the field, not inside a standing brick, the score equals the bricks destroyed, the brick count is right ([[Application - breakout#How it is tested]]) |
+| | breakout: lives run out, game over | `breakout --idle 1 100000` (the paddle never moves) must end with `lives 0` |
+| | breakout draws a frame without a window | `breakout --shot FILE 4 2500` must write an 800×600 BMP |
+| | breakout game loop runs (dummy video) | the windowed game with `SDL_VIDEODRIVER=dummy` must still be running after 1 s |
+| **install** | make install: installed nknew/nkbuild work anywhere | `make install PREFIX=$TMP/prefix`, then the installed `nknew structured` and `nkbuild` build and run a program in another directory ([[Installation and Toolchain#Installing the kit]]) |
+| | installed nkbuild uses the installed headers | its `nasm` command line must use `PREFIX/share/nasmkit/include` |
+| | make uninstall | removes `PREFIX/bin/nkbuild` again |
+| | nkcheck: requirements present | `tools/nkcheck` exits with 0 |
+| **Lite XL plugin** | plugin: Lua syntax | `luac5.4 -p editor/lite-xl/nasmkit.lua` |
+| | plugin: goto-definition, goto-struct, help, outline, autocomplete, breakpoint, build | the Lite XL AppImage is extracted and run headless (`SDL_VIDEODRIVER=dummy`) with the plugin and `tests/lite-xl/plugin_test.lua`, which drives it: F12 on `list_toggle` in `apps/todo/src/ui.asm` must open `list.asm` at `proc list_toggle`; F12 on `Item.done` must reach `struc Item`; F1 on `print` must open `print.md`; the outline must list `ui_run`; autocomplete must offer `print`, `.while`, `imul`, `map_slot`; F8 must log a breakpoint; F7 must build the project. Skipped without `~/bin/LiteXL*.AppImage` ([[Lite XL Workflow#How the plugin is tested]]) |
 | **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
 
 The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.

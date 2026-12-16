@@ -127,7 +127,7 @@ An [[sdl2.inc]] window (800×600, title = program name) with a renderer and a fr
 
 ### structured
 
-A no-libc program in [[proc.inc]] style: a `count_down` procedure with a [[uses]] line and a [[while]] loop, a `run(argc, argv)` procedure called from `_start` with [[invoke]], an [[if]] on the argument count, and [[quit]] with `run`'s result as the exit status. A good starting point for anything bigger than a few lines.
+A no-libc program in [[proc.inc]] style. `_start` first calls [[crash_report]] (a crash prints file, line and callers, see [[debug.inc]]), then: a `count_down` procedure with a [[uses]] line and a [[while]] loop, a `run(argc, argv)` procedure called from `_start` with [[invoke]], an [[if]] on the argument count, and [[quit]] with `run`'s result as the exit status. A good starting point for anything bigger than a few lines.
 
 ```text
 $ nknew structured demo
@@ -140,7 +140,7 @@ demo: called with arguments
 
 ### project
 
-`nknew project DIR` creates a directory instead of a file: `nkproject`, `src/main.asm`, `src/greet.asm`, `include/greet.inc`, a `Makefile` and a `.gitignore`. The project's name is the directory's name. Build it with `nkbuild DIR` (or `make` inside it). Everything about projects is in [[Multi-file Projects]].
+`nknew project DIR` creates a directory instead of a file: `nkproject`, `src/main.asm`, `src/greet.asm`, `include/greet.inc`, a `Makefile` and a `.gitignore`. Its `_start` calls [[crash_report]] first. The project's name is the directory's name. Build it with `nkbuild DIR` (or `make` inside it). Everything about projects is in [[Multi-file Projects]].
 
 ## From Lite XL: Ctrl+Alt+N
 

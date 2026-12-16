@@ -16,12 +16,12 @@ You write plain assembly. The macros remove boilerplate; they never hide what th
 
 ## Start here
 
-1. [[Installation and Toolchain]]: what to install and how to check it
+1. [[Installation and Toolchain]]: what to install (`tools/nkcheck` lists what is missing), and `make install`
 2. [[Your First Program]]: from an empty file to a running binary
 3. [[Building with nkbuild]]: how programs are assembled and linked
-4. [[Lite XL Workflow]]: F7 build, F5 run, F9 debug
+4. [[Lite XL Workflow]]: F7 build, F5 run, F9 debug, F1 help on the word under the cursor, F12 go to definition
 5. [[Starting a Program with nknew]]: templates for each kind of program
-6. [[Debugging with edb and gdb]]
+6. [[Debugging with edb and gdb]], starting with [[crash_report]]: a crash prints file, line and callers
 7. [[Recipe - Structured Programs with proc]]: functions with named arguments, `.if` and `.while`, once the basics feel familiar
 8. [[Multi-file Projects]]: when a program outgrows one file
 
@@ -122,6 +122,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 | [[Application - todo]] | a full-screen terminal to-do list: `proc`/`.if`, a `vec` of structs, safe file saving, arrow keys, line input (3 files) |
 | [[Application - notes]] | a GTK text editor: buttons, shortcuts, file dialogs, unsaved-changes prompt (2 files) |
 | [[Application - snake]] | an SDL2 game: fixed-step loop, turn queue, doubles, random food, test modes that check rules and picture (3 files) |
+| [[Application - breakout]] | an SDL2 game with double-precision ball physics, a pixel font for the score, and a mode that checks the physics after every step (3 files) |
 
 ## How do I…
 

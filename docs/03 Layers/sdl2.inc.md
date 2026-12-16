@@ -202,7 +202,7 @@ quit after 300 frames
 - `SDL_GetMouseState` and `SDL_GetKeyboardState` read the current state, useful for continuous movement while a key is held; events are better for single presses.
 
 ## See also
-- [[Application - snake]]: a complete game built on this layer
+- [[Application - snake]], [[Application - breakout]]: complete games built on this layer
 - [[Recipe - SDL2 Game Loop]]
 - [[Example - sdl_demo]]
 - [[SDL2 Constants]]
