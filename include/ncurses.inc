@@ -22,6 +22,27 @@
 ;    curses_color N, FG, BG        define color pair N (-1 = terminal default)
 ;    curses_key                    rax = next key (getch), ERR (-1) if none
 ;    curses_size                   rax = rows, rdx = columns
+;  At the cursor (stdscr), in the current attributes:
+;    curses_print FMT, args        formatted text (like mvprint); rax = 0,
+;                                  or ERR (-1) if it ran out of the window
+;    curses_addn TEXT, COLS        TEXT cut to COLS columns, UTF-8 aware
+;                                  (CJK/emoji 2 columns, combining marks 0,
+;                                  control characters and broken bytes '?');
+;                                  a wide character that does not fit leaves
+;                                  a space. rax = columns used (<= COLS)
+;    curses_addn_dots TEXT, COLS   the same, ending in "…" when cut
+;    curses_addn_tail TEXT, COLS   "…" and the END of TEXT when cut (paths)
+;    curses_addspan PTR, LEN, SKIP, COLS
+;                                  LEN bytes (-1 = up to the NUL), the first
+;                                  SKIP columns left out (scrolling
+;                                  sideways), at most COLS drawn; rax =
+;                                  columns used, rdx = SKIP left over (for
+;                                  a line drawn in pieces, one color each)
+;    curses_pad N                  N spaces; rax = N (0 if N <= 0)
+;    curses_fill                   spaces to the right edge (a selection bar,
+;                                  a status line); rax = how many. Knows
+;                                  when the text before already reached the
+;                                  edge (curses wrapped the cursor then)
 ;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11 (C calls).
 ; =============================================================================
 
@@ -48,6 +69,8 @@ extern mousemask, getmouse
 %ifndef NASMKIT_BUILDING_LIB
 extern nk_curses_start, nk_curses_end, nk_curses_cleanup
 extern nk_curses_vprint, nk_curses_key
+extern nk_curses_addspan, nk_curses_addn, nk_curses_addn_dots
+extern nk_curses_addn_tail, nk_curses_pad, nk_curses_fill
 %endif
 
 %macro curses_start 0.nolist
@@ -76,6 +99,51 @@ extern nk_curses_vprint, nk_curses_key
   %if %0 > 3
     add rsp, 8 * (%0 - 3)
   %endif
+%endmacro
+
+%macro curses_print 1-9.nolist          ; FMT, args...
+  %if %0 > 1
+    __nk_push_args_rev %{2:-1}
+  %endif
+  __nk_fmt_to_r11 %1
+  mov rdi, -1                             ; no row: at the cursor
+  xor esi, esi
+  mov rdx, r11                            ; fmt
+  mov rcx, rsp                            ; args
+  mov r8d, %0 - 1                         ; nargs
+  call nk_curses_vprint
+  %if %0 > 1
+    add rsp, 8 * (%0 - 1)
+  %endif
+%endmacro
+
+%macro curses_addn 2.nolist             ; TEXT, COLS
+  __nk_load_c %1, %2
+  call nk_curses_addn
+%endmacro
+
+%macro curses_addn_dots 2.nolist        ; TEXT, COLS
+  __nk_load_c %1, %2
+  call nk_curses_addn_dots
+%endmacro
+
+%macro curses_addn_tail 2.nolist        ; TEXT, COLS
+  __nk_load_c %1, %2
+  call nk_curses_addn_tail
+%endmacro
+
+%macro curses_addspan 4.nolist          ; PTR, LEN, SKIP, COLS
+  __nk_load_c %1, %2, %3, %4
+  call nk_curses_addspan
+%endmacro
+
+%macro curses_pad 1.nolist              ; N
+  __nk_load_c %1
+  call nk_curses_pad
+%endmacro
+
+%macro curses_fill 0.nolist
+  call nk_curses_fill
 %endmacro
 
 %macro curses_color 3.nolist            ; N, FG, BG

@@ -65,9 +65,12 @@ proc expand, ptr
     mov rax, r12
 endproc
 
-; mark_matches(n) - marks[i] = 1 for the bytes of every match of pattern
+; mark_matches(n) - marks[i] = 1 for the bytes of every match of pattern;
+;   then every character gets the mark of its first byte, and a combining
+;   accent that of the character before it, so a color never changes
+;   inside a character
 proc mark_matches, n
-    uses rbx, r12
+    uses rbx, r12, r13
     mem_set marks, 0, qword [n]
     mov r12, [pattern_len]
     .if r12 == 0
@@ -88,12 +91,27 @@ proc mark_matches, n
             inc rbx
         .endif
     .endw
+    xor ebx, ebx
+    xor r13d, r13d                      ; the mark of the character before
+    .while rbx u< qword [n]
+        lea rax, [expanded + rbx]
+        utf8_decode rax
+        mov r12, rdx                    ; its bytes
+        char_width rax
+        .if rax != 0
+            movzx r13d, byte [marks + rbx]
+        .endif
+        lea rcx, [marks + rbx]
+        mem_set rcx, r13, r12
+        add rbx, r12
+    .endw
 endproc
 
-; draw_line(row, index)
+; draw_line(row, index) - the line from column `left` on, in pieces of one
+;   color each (curses_addspan scrolls sideways and cuts at the edge)
 proc draw_line, row, index
     uses rbx, r12, r13, r14, r15
-    local nbytes, x, hilite, visible, len, width
+    local nbytes, x
     mov qword [x], 0
     .if qword [numbers] != 0
         ccall attron, COLOR_PAIR(PAIR_DIM)
@@ -109,63 +127,30 @@ proc draw_line, row, index
     invoke mark_matches, rax
     ccall move, qword [row], qword [x]
     mov r14, [cols]
-    sub r14, [x]                        ; columns available
-    add r14, [left]                     ; first column NOT shown
-    mov qword [hilite], 0
-    mov qword [visible], 0
-    xor ebx, ebx                        ; byte index
-    xor r12d, r12d                      ; display column of this character
+    sub r14, [x]                        ; columns left
+    mov r13, [left]                     ; columns still to leave out
+    xor ebx, ebx                        ; start of a piece
     .while rbx u< qword [nbytes]
+        movzx r15d, byte [marks + rbx]
+        mov r12, rbx
+        .while r12 u< qword [nbytes]    ; the piece: bytes with this mark
+            .break byte [marks + r12] != r15b
+            inc r12
+        .endw
+        .if r15 != 0
+            ccall attron, COLOR_PAIR(PAIR_MATCH) | A_BOLD
+        .endif
         lea rax, [expanded + rbx]
-        utf8_decode rax
-        mov [len], rdx
-        char_width rax
-        mov [width], rax
-        ; switch the match color where the marks change
-        movzx r13d, byte [marks + rbx]
-        .if r13 != qword [hilite]
-            mov [hilite], r13
-            .if r13 != 0
-                ccall attron, COLOR_PAIR(PAIR_MATCH) | A_BOLD
-            .else
-                ccall attroff, COLOR_PAIR(PAIR_MATCH) | A_BOLD
-            .endif
+        mov rcx, r12
+        sub rcx, rbx
+        curses_addspan rax, rcx, r13, r14
+        sub r14, rax
+        mov r13, rdx
+        .if r15 != 0
+            ccall attroff, COLOR_PAIR(PAIR_MATCH) | A_BOLD
         .endif
-        mov r15, r12
-        add r15, [width]                ; column after this character
-        .if qword [width] == 0
-            ; a combining mark: shown with the character before it
-            .if qword [visible] != 0
-                lea rax, [expanded + rbx]
-                ccall addnstr, rax, qword [len]
-            .endif
-        .elseif r15 u> r14
-            ; does not fit at the right edge: fill what is left, stop
-            .while r12 u< r14
-                .if r12 u>= qword [left]
-                    ccall addch, ' '
-                .endif
-                inc r12
-            .endw
-            .break
-        .elseif r12 u>= qword [left]
-            mov qword [visible], 1
-            lea rax, [expanded + rbx]
-            ccall addnstr, rax, qword [len]
-        .else
-            mov qword [visible], 0
-            ; cut by the left edge: its visible half as spaces
-            .while r15 u> qword [left]
-                ccall addch, ' '
-                dec r15
-            .endw
-        .endif
-        add r12, [width]
-        add rbx, [len]
+        mov rbx, r12
     .endw
-    .if qword [hilite] != 0
-        ccall attroff, COLOR_PAIR(PAIR_MATCH) | A_BOLD
-    .endif
 endproc
 
 ; draw_status(row) - name, position and percentage, or the message
@@ -190,13 +175,10 @@ proc draw_status, row
         inc rcx
         sprint status, 512, " %s  lines %d-%d of %d  %d%%", qword [file_name], rcx, r12, rbx, rax
     .endif
-    mov rbx, rax                        ; length
     ccall attron, COLOR_PAIR(PAIR_STATUS) | A_BOLD
-    mvprint qword [row], 0, "%s", status
-    .while rbx u< qword [cols]                ; fill the row
-        ccall addch, ' '
-        inc rbx
-    .endw
+    ccall move, qword [row], 0
+    curses_addn_dots status, qword [cols]
+    curses_fill                         ; the bar to the right edge
     ccall attroff, COLOR_PAIR(PAIR_STATUS) | A_BOLD
 endproc
 

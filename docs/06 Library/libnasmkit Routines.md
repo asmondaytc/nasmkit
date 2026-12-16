@@ -107,6 +107,13 @@ aliases:
   - nk_sound_load
   - nk_sound_play
   - nk_sound_free
+  - nk_curses_vprint
+  - nk_curses_addspan
+  - nk_curses_addn
+  - nk_curses_addn_dots
+  - nk_curses_addn_tail
+  - nk_curses_pad
+  - nk_curses_fill
   - nk_sound_busy
   - nk_spawn_io
   - nk_wait_pid
@@ -224,7 +231,7 @@ aliases:
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]], [[opts.inc]], [[buf.inc]], [[ini.inc]], [[regex.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]], [[opts.inc]], [[buf.inc]], [[ini.inc]], [[regex.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The exceptions are `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]), and `lib/curses.asm` (behind [[ncurses.inc]]), which calls ncurses ([[#lib/curses.asm]]).
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
@@ -347,6 +354,10 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_sound_init`, `nk_sound_busy` | `lib/game.asm` | [[sound_init]], [[sound_busy]] | open the audio device; queued milliseconds |
 | `nk_sound_tone`, `nk_sound_slide`, `nk_sound_noise` | `lib/game.asm` | [[sound_tone]], [[sound_slide]], [[sound_noise]] and their `_then` forms | generated sounds |
 | `nk_sound_load`, `nk_sound_play`, `nk_sound_free` | `lib/game.asm` | [[sound_load]], [[sound_play]], [[sound_play_then]], [[sound_free]] | WAV files |
+| `nk_curses_start`, `nk_curses_end`, `nk_curses_cleanup` | `lib/curses.asm` | [[curses_start]], [[curses_end]] | ncurses on and off; the terminal given back on any exit |
+| `nk_curses_vprint`, `nk_curses_key` | `lib/curses.asm` | [[mvprint]], [[curses_print]], [[curses_key]] | formatted text at a position or the cursor; the next key |
+| `nk_curses_addspan`, `nk_curses_addn`, `nk_curses_addn_dots`, `nk_curses_addn_tail` | `lib/curses.asm` | [[curses_addspan]], [[curses_addn]], [[curses_addn_dots]], [[curses_addn_tail]] | text cut to columns, UTF-8 aware |
+| `nk_curses_pad`, `nk_curses_fill` | `lib/curses.asm` | [[curses_pad]], [[curses_fill]] | spaces in the current attributes: N, or to the right edge |
 
 ## lib/io.asm
 
@@ -1058,6 +1069,32 @@ Text and sound for [[game.inc]]. Unlike the rest of the library these routines *
 ## lib/font5x7.asm
 ### nk_font5x7
 Data, not code: 95 × 7 bytes for ASCII 32–126, one byte per row from the top, bit 4 = leftmost column. **Generated** by `tools/mkfont.py` from the glyph pictures in that script; edit those and regenerate ([[game.inc#The font]]).
+
+## lib/curses.asm
+The helpers of [[ncurses.inc]]. Like `lib/game.asm` these routines **call a C library** (ncurses, and libc), so they belong in `main` programs linked with ncursesw (nkbuild adds it when it sees `%include "ncurses.inc"`). They align the stack themselves ([[ccall]]), so a plain `call` works. They draw on `stdscr` at the cursor, in the current attributes. Not for several threads at once (ncurses is not).
+
+The text routines count columns per character with `nk_utf8_decode` and `nk_char_width` (behind [[utf8_decode]] and [[char_width]]): CJK and most emoji 2, combining accents 0 (drawn only after a character drawn by the same call); a control character, a byte of broken UTF-8 or a sequence cut by the length show as `?` (1 column).
+
+### nk_curses_vprint
+`long nk_curses_vprint(long row, long col, const char *fmt, const long *args, long nargs)`. Formats with [[#nk_vsprint]] into a 1024-byte static buffer, then `move` + `addstr`; `row` < 0: at the cursor (no `move`). `rax` = 0, or `ERR` (-1) if `move` failed (nothing drawn) or the text ran past the bottom right corner. Wrapped by [[mvprint]] and [[curses_print]].
+
+### nk_curses_addspan
+`long nk_curses_addspan(const char *p, long len, long skip, long cols)`. `len` bytes (-1: up to the NUL); the first `skip` columns are left out, then at most `cols` columns drawn. A wide character cut by the left or right edge leaves spaces for its visible part; the first character that does not fit ends the drawing. `rax` = columns drawn (≤ `cols`), `rdx` = `skip` left over (0 once the text reached the visible part). Wrapped by [[curses_addspan]].
+
+### nk_curses_addn
+`long nk_curses_addn(const char *s, long cols)`. `nk_curses_addspan(s, -1, 0, cols)`. Wrapped by [[curses_addn]].
+
+### nk_curses_addn_dots
+`long nk_curses_addn_dots(const char *s, long cols)`. `s` if it fits in `cols` columns; else the whole characters that fit in `cols − 1`, then `…` (U+2026), then a space if one column is left; `rax` = `cols`. Wrapped by [[curses_addn_dots]].
+
+### nk_curses_addn_tail
+`long nk_curses_addn_tail(const char *s, long cols)`. `s` if it fits; else `…` and `nk_curses_addspan(s, -1, width − (cols − 1), cols − 1)`: the end of `s`. `rax` = `cols`. Wrapped by [[curses_addn_tail]].
+
+### nk_curses_pad
+`long nk_curses_pad(long n)`. `n` spaces with `addnstr` (64 at a time); `rax` = `n`, or 0 when `n` ≤ 0. Wrapped by [[curses_pad]].
+
+### nk_curses_fill
+`long nk_curses_fill(void)`. `getmaxx − getcurx` spaces with `nk_curses_pad`; `rax` = how many. When a drawing routine of this file reaches the right edge, curses moves the cursor to the start of the next row (or leaves it in the bottom right corner); the routines remember that position, and `nk_curses_fill` writes nothing there. Wrapped by [[curses_fill]].
 
 ## Calling the routines from assembly
 The macros are thin wrappers: [[print_udec]] is `__nk_load_c STDOUT, VALUE` then `call nk_fput_udec`. You can make the same calls yourself, which is useful when the arguments are already in the right registers.

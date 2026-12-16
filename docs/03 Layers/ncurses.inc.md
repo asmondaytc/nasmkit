@@ -4,7 +4,7 @@ file: include/ncurses.inc
 ---
 # ncurses.inc
 
-Full-screen terminal programs with the ncurses library: windows, colors, attributes, cursor movement, decoded function and arrow keys, the mouse, and automatic handling of the terminal type and size. The file declares the ncurses functions and variables, defines the color, attribute and key constants, and adds six helpers for what every program needs: [[curses_start]] / [[curses_end]] (setup, and the terminal given back even after an error or a crash), [[mvprint]] (formatted text at a position, with nasmkit's formats), [[curses_color]], [[curses_key]] and [[curses_size]]. Everything else is called directly with [[ccall]].
+Full-screen terminal programs with the ncurses library: windows, colors, attributes, cursor movement, decoded function and arrow keys, the mouse, and automatic handling of the terminal type and size. The file declares the ncurses functions and variables, defines the color, attribute and key constants, and adds helpers for what every program needs: [[curses_start]] / [[curses_end]] (setup, and the terminal given back even after an error or a crash), [[mvprint]] and [[curses_print]] (formatted text, with nasmkit's formats), [[curses_color]], [[curses_key]] and [[curses_size]], and text cut to a number of columns with wide characters done right ([[curses_addn]] and its variants), padded with [[curses_pad]] and [[curses_fill]]. Everything else is called directly with [[ccall]].
 
 ```nasm
 %include "ncurses.inc"
@@ -173,6 +173,72 @@ Colors `COLOR_BLACK` … `COLOR_WHITE`, attributes `A_NORMAL` … `A_BOLD`, `COL
 | [[curses_key]] | `rax` = next key, sign-extended (`ERR` = -1) |
 | [[curses_size]] | `rax` = rows, `rdx` = columns |
 
+At the cursor, in the current attributes (color pair, `A_REVERSE` ...):
+
+| Macro | What it does |
+|---|---|
+| [[curses_print]] FMT, args | formatted text where the cursor is (after other text, or after a change of colors) |
+| [[curses_addn]] TEXT, COLS | TEXT cut to COLS columns; `rax` = columns used |
+| [[curses_addn_dots]] TEXT, COLS | the same, ending in `…` when cut |
+| [[curses_addn_tail]] TEXT, COLS | `…` and the end of TEXT when cut (paths) |
+| [[curses_addspan]] PTR, LEN, SKIP, COLS | LEN bytes, the first SKIP columns left out (scrolling sideways), at most COLS drawn; `rdx` = SKIP left, for a line drawn in pieces |
+| [[curses_pad]] N | N spaces (fixed-width fields) |
+| [[curses_fill]] | spaces to the right edge: selection bars, status lines |
+
+### Text in columns
+A terminal cell is not a byte: `日` is 3 bytes and 2 columns, `é` written with a combining accent is 3 bytes and 1 column, and a byte of broken UTF-8 would make the terminal draw something unexpected. `addnstr` cuts by bytes, so a cut can split a character or leave the line too long. The cutting helpers count columns with [[char_width]] (like the C library's `wcwidth`): CJK characters and most emoji take 2, combining accents 0 (drawn with the character before them); control characters (the tab too) and broken bytes show as `?`. A wide character that does not fit is never half-drawn: its column stays a space, so the columns add up exactly and the next field starts where it should.
+
+```nasm
+; l_curses3.asm - a selection list: names cut to the window, a bar, a status line
+%include "ncurses.inc"
+
+cstr n1, "README.md"
+cstr n2, "日本語のとても長いファイル名、もっと長くするために同じ言葉を何度も書いた名前.txt"
+cstr n3, "a file name that is much longer than the window is wide, so it ends in dots.txt"
+
+section .data
+names: dq n1, n2, n3, 0
+
+section .text
+global main
+cfunc main
+    curses_start
+    curses_color 1, COLOR_BLACK, COLOR_GREEN
+    curses_size
+    mov r13, rdx                        ; columns
+    xor ebx, ebx
+    .while qword [names + rbx*8] != 0
+        .if rbx == 1
+            ccall attron, A_REVERSE     ; the selected one: a bar
+        .endif
+        ccall move, rbx, 0
+        curses_print "%2d ", rbx
+        lea rax, [r13 - 3]
+        curses_addn_dots qword [names + rbx*8], rax
+        curses_fill
+        ccall attroff, A_REVERSE
+        inc rbx
+    .endw
+    ccall attron, COLOR_PAIR(1)
+    ccall move, 4, 0
+    curses_addn_tail "/home/ann/projects/2026/december/nasmkit/apps/view/src/and/a/long/way/down/screen.asm", r13
+    curses_fill
+    ccall attroff, COLOR_PAIR(1)
+    ccall refresh
+    curses_key
+    curses_end
+    xor eax, eax
+    cret
+```
+The screen (80×24, captured with tmux; row 1 is a reverse bar to the right edge, row 4 black on green):
+```text
+ 0 README.md
+ 1 日本語のとても長いファイル名、もっと長くするために同じ言葉を何度も書いた名前…
+ 2 a file name that is much longer than the window is wide, so it ends in dots.…
+
+…ann/projects/2026/december/nasmkit/apps/view/src/and/a/long/way/down/screen.asm
+```
+
 With them a program is short:
 ```nasm
 ; l_curses2.asm - the same idea with the helpers
@@ -254,6 +320,7 @@ screen was 80 x 24, you pressed key code 113
 
 ## See also
 - [[curses_start]], [[mvprint]], [[curses_key]], [[curses_color]], [[curses_size]], [[curses_end]]
+- [[curses_print]], [[curses_addn]], [[curses_addn_dots]], [[curses_addn_tail]], [[curses_addspan]], [[curses_pad]], [[curses_fill]]
 - [[Application - view]], [[Example - curses_demo]]
 - [[Recipe - Interactive Terminal Program]]
 - [[ncurses Constants]]
