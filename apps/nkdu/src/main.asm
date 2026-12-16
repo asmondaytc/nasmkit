@@ -43,47 +43,6 @@ units: db "KiB", 0, "MiB", 0, "GiB", 0, "TiB", 0, "PiB", 0
 section .text
 global main
 
-; human(n, buf) -> buf = "123 B", "4.5 KiB", "1.2 MiB" ... (32 bytes)
-proc human, n, buf
-    uses rbx, r12
-    mov rax, [n]
-    .if rax u< 1024
-        sprint qword [buf], 32, "%d B", rax
-        return
-    .endif
-    mov rbx, 1024                       ; the unit's size
-    xor r12d, r12d                      ; 0 = KiB, 1 = MiB ...
-    .while 1
-        mov rax, rbx
-        shl rax, 10
-        .break rax u> qword [n]
-        .break r12 >= 4
-        mov rbx, rax
-        inc r12
-    .endw
-    ; tenths, rounded: (n * 10 + unit / 2) / unit
-    mov rax, [n]
-    mov rcx, 10
-    mul rcx
-    mov rcx, rbx
-    shr rcx, 1
-    add rax, rcx
-    adc rdx, 0
-    div rbx
-    xor edx, edx
-    mov rcx, 10
-    div rcx
-    .if rax >= 1024                     ; 1023.96 KiB rounds to 1.0 MiB
-        .if r12 < 4
-            inc r12
-            mov eax, 1
-            xor edx, edx
-        .endif
-    .endif
-    lea rcx, [units + r12*4]
-    sprint qword [buf], 32, "%d.%d %s", rax, rdx, rcx
-endproc
-
 ; collect(node) - a Row for the node and everything below it
 proc collect, node
     uses rbx, r12, r13

@@ -14,8 +14,6 @@
 ;   the threads: it is the name with the smallest path (byte order).
 %include "nkdu.inc"
 
-KSTAT_OK equ 1 / (KStat_size == 144)    ; struct stat is 144 bytes on x86-64
-%define KSTAT_BYTES 144                 ; for `local` (it needs a number)
 
 ; what the links map points to: the name that counts a hard-linked file
 struc Link
@@ -153,7 +151,7 @@ endproc
 ; on_entry(path, type, depth, context, entry) - the walk's callback
 proc on_entry, path, kind, depth, ctx, ent
     uses rbx, r12, r13, r14
-    local st:KSTAT_BYTES, key:16
+    local st:Stat_size, key:16
     mov r14, [ent]                      ; NkWalkEntry*
     mov rax, [kind]
     .if rax < 0                         ; a directory that could not be read
@@ -191,7 +189,7 @@ proc on_entry, path, kind, depth, ctx, ent
     .endif
     .if qword [opt_xdev] != 0
         .if qword [depth] > 0
-            mov rax, [rbx + KStat.dev]
+            mov rax, [rbx + Stat.st_dev]
             .if rax != qword [top_dev]
                 return WALK_SKIP        ; another file system: not counted
             .endif
@@ -199,14 +197,14 @@ proc on_entry, path, kind, depth, ctx, ent
     .endif
     invoke new_node, r12, qword [kind]
     mov r13, rax
-    mov rax, [rbx + KStat.dev]
+    mov rax, [rbx + Stat.st_dev]
     mov [r13 + Node.dev], rax
-    mov rax, [rbx + KStat.ino]
+    mov rax, [rbx + Stat.st_ino]
     mov [r13 + Node.ino], rax
     .if qword [opt_apparent] != 0
-        mov rax, [rbx + KStat.size]
+        mov rax, [rbx + Stat.st_size]
     .else
-        mov rax, [rbx + KStat.blocks]
+        mov rax, [rbx + Stat.st_blocks]
         shl rax, 9                      ; 512-byte blocks
     .endif
     mov [r13 + Node.size], rax
@@ -228,10 +226,10 @@ proc on_entry, path, kind, depth, ctx, ent
         atomic_inc ndirs
         mov [cur_node], r13             ; for the progress line
     .elseif qword [r13 + Node.flags] == 0
-        .if qword [rbx + KStat.nlink] u> 1
-            mov rax, [rbx + KStat.dev]
+        .if qword [rbx + Stat.st_nlink] u> 1
+            mov rax, [rbx + Stat.st_dev]
             mov [key], rax
-            mov rax, [rbx + KStat.ino]
+            mov rax, [rbx + Stat.st_ino]
             mov [key + 8], rax
             mutex_lock links_lock
             lea rax, [key]
@@ -295,13 +293,7 @@ endproc
 
 ; stderr_tty() -> rax = 1 if stderr is a terminal
 proc stderr_tty
-    local tio:64
-    lea rax, [tio]
-    sys_ioctl STDERR, 0x5401, rax       ; TCGETS
-    .if rax == 0
-        return 1
-    .endif
-    return 0
+    is_tty STDERR
 endproc
 
 ; scan_tree(path, parent) -> rax = the Node of PATH (0 if it could not be
@@ -310,7 +302,7 @@ endproc
 ;   children, quietly, on this thread. The totals are added up.
 proc scan_tree, path, parent
     uses rbx
-    local st:KSTAT_BYTES
+    local st:Stat_size
     mov rax, [parent]
     mov [scan_parent], rax
     mov qword [scan_top], 0
@@ -321,7 +313,7 @@ proc scan_tree, path, parent
         lea rbx, [st]
         sys_fstatat AT_FDCWD, qword [path], rbx, 0
         .if rax >= 0
-            mov rax, [rbx + KStat.dev]
+            mov rax, [rbx + Stat.st_dev]
             mov [top_dev], rax
         .endif
         invoke stderr_tty

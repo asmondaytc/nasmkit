@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **nkdu** uses the new kit helpers instead of its own (`struc Stat`, `local st:Stat_size`, `fmt_size`, `errno_str`, `is_tty`, `curses_addn`/`curses_addn_tail`/`curses_fill`): 1424 lines down to 1281. That also fixes a selected name that ended exactly at the right edge: the reverse-video bar ran on into the next row.
 - **dir.inc: tree walks that build something**: the walk callback gets a 5th argument, an `NkWalkEntry`: the entry's name, the directory the walk has open (`fstatat(dirfd, name)` without a second path lookup), and a value per directory: what a directory's call stores in `.data` comes back as `.parent` in the calls of everything in it (with `dir_walk_parallel`, safe without a lock). With the flag `WALK_POST`, each directory gets an after call once everything below it is done (in `dir_walk_parallel`, on whichever thread finishes last). Old callbacks work unchanged.
 - **remove_tree PATH [, REMOVE_XDEV]**: `rm -r` without libc: never follows a symbolic link, removes everything relative to the directory it is in (`O_NOFOLLOW`, `unlinkat`), refuses `""`, `/`, `.` and `..`, goes on after a failure and returns the first `-errno` and the number of entries left; `REMOVE_XDEV` stays on one file system.
 - **nkdu**: the scan takes each directory's node from the walk (no path map, no global lock) and stats relative to the open directory: `/usr/share` (645,000 entries) in about 515 ms instead of 690; deleting uses `remove_tree` (133 lines down to 50).

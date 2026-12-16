@@ -85,10 +85,10 @@ nk_fmt_size:
     mov [rdi + 1], al
     mov byte [rdi + 2], ' '
     lea rsi, [units]
-    mov eax, [rsi + r10*4]              ; "KiB" and its NUL
+    mov eax, [rsi + r10*4]              ; "KiB" and its NUL   ; nklint: ok (nk_utoa keeps r8-r11)
     mov [rdi + 3], eax
     lea rax, [rdi + 6]
-    sub rax, r8
+    sub rax, r8   ; nklint: ok (nk_utoa keeps r8-r11)
     ret
 
 nk_buf_size:

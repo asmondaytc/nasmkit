@@ -127,11 +127,11 @@ apps/nkdu/build/nkdu -x -o - / | head      # the biggest directories of the root
 ```text
 apps/nkdu/
   nkproject             name = nkdu, sources = src/*.asm, include = include
-  include/nkdu.inc      the layers, struc KStat (struct stat), struc Node, flags, externs
+  include/nkdu.inc      the layers, struc Node, flags, externs
   src/scan.asm          the scan (callback, hard links, progress), totals, paths, sorting
   src/delete.asm        check the entry is unchanged, then remove_tree
   src/ui.asm            the screen and the keys
-  src/main.asm          options, the start, the -o report, human sizes
+  src/main.asm          options, the start, the -o report
 ```
 
 ## The tree in memory
@@ -156,13 +156,13 @@ After the scan, `tree_totals` adds sizes and item counts from the bottom up (a r
 `delete_node` looks at the entry once more (device and inode, see above), then calls [[remove_tree]] with `REMOVE_XDEV`: everything below is removed relative to the directory it is in, links are never followed, a mount point is not entered (`-EXDEV`), a failure does not stop the rest. Its results are the message: `rax`, the first failure, and `rdx`, how many entries stayed.
 
 ## The screen: ui.asm
-Like [[Application - view|view]]: [[curses_start]], then a loop of "draw everything, read a key" ([[curses_key]]); `KEY_RESIZE` needs no code, since every draw reads the size with [[curses_size]]. Names are drawn with `put_text`, which counts columns with [[utf8_decode]] and [[char_width]] (Japanese names take two columns per character) and stops at the edge; the path in the top line is cut from the left (`...ocale/nb`) so the end stays visible. The selected row is drawn in reverse video and padded with spaces to the edge (`clrtoeol` would clear it in the normal colors). Sorting is [[vec_sort]] of the current directory's children, when it is opened or `s` is pressed; the selected entry stays selected.
+Like [[Application - view|view]]: [[curses_start]], then a loop of "draw everything, read a key" ([[curses_key]]); `KEY_RESIZE` needs no code, since every draw reads the size with [[curses_size]]. Names are drawn with [[curses_addn]], which counts columns (Japanese names take two columns per character) and stops at the edge; the path in the top line is drawn with [[curses_addn_tail]], cut from the left (`…ocale/nb`) so the end stays visible. The selected row is drawn in reverse video and padded to the edge with [[curses_fill]] (`clrtoeol` would clear it in the normal colors). Sizes are [[fmt_size]]; error messages come from [[errno_str]]; the progress line is shown only when [[is_tty]] says stderr is a terminal. Sorting is [[vec_sort]] of the current directory's children, when it is opened or `s` is pressed; the selected entry stays selected.
 
 ## Things worth copying
 - **Let the walk carry the structure.** Each directory's node travels with the walk (`.data` → `.parent`), so the tree is built without looking anything up and without a lock; only the hard-link map, shared by all directories, needs one.
 - **Make results independent of the thread order** (the hard-link rule), or tests cannot compare them.
 - **Read again before you delete.** The tree in memory can be minutes old; device and inode must still match.
-- **A struct for `struct stat`** with the real field sizes (`struc KStat` in `nkdu.inc`) lets [[nklint]] check every access; a `local` buffer for it needs a number, so `KSTAT_BYTES` is a `%define`, checked against `KStat_size` by an `equ` that divides by zero if they ever differ.
+- **Use `struc Stat`** (syscalls.inc) for `fstatat`: every field has its real size, so [[nklint]] checks each access, and `local st:Stat_size` reserves the buffer.
 
 ## See also
 - [[dir_walk_parallel]], [[Recipe - Walk a Directory Tree]], [[Recipe - Use All CPU Cores]]

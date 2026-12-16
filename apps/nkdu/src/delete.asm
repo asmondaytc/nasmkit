@@ -7,8 +7,6 @@
 ;   directory on another file system (that one, and those above it, stay).
 %include "nkdu.inc"
 
-KSTAT_OK equ 1 / (KStat_size == 144)
-%define KSTAT_BYTES 144
 
 section .bss
 del_error:  resq 1                      ; the first -errno, or 0
@@ -23,7 +21,7 @@ section .text
 ;   memory is not changed: that is the caller's job.
 proc delete_node, node
     uses rbx, r12
-    local st:KSTAT_BYTES
+    local st:Stat_size
     mov rbx, [node]
     mov qword [del_error], 0
     mov qword [del_failed], 0
@@ -39,8 +37,8 @@ proc delete_node, node
     .if rax < 0
         return rax
     .endif
-    mov rax, [r12 + KStat.dev]
-    mov rcx, [r12 + KStat.ino]
+    mov rax, [r12 + Stat.st_dev]
+    mov rcx, [r12 + Stat.st_ino]
     .if rax != qword [rbx + Node.dev] || rcx != qword [rbx + Node.ino]
         return 1
     .endif

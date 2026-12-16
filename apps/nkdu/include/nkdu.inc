@@ -9,24 +9,6 @@
 %include "buf.inc"
 %include "term_ansi.inc"
 
-; struct stat of x86-64 Linux (fstatat), with the real field sizes, so
-; nklint can check every access (syscalls.inc only has st_mode, st_size)
-struc KStat
-    .dev:     resq 1
-    .ino:     resq 1
-    .nlink:   resq 1
-    .mode:    resd 1
-    .uid:     resd 1
-    .gid:     resd 1
-    .pad0:    resd 1
-    .rdev:    resq 1
-    .size:    resq 1                    ; bytes (the apparent size)
-    .blksize: resq 1
-    .blocks:  resq 1                    ; 512-byte blocks really used
-    .times:   resq 6                    ; atime, mtime, ctime (s, ns)
-    .unused:  resq 3
-endstruc
-
 ; one entry of the tree: a file, a directory, a link ... The name follows
 ; the struct in the same heap block.
 struc Node
@@ -53,8 +35,6 @@ extern opt_xdev, opt_hidden, opt_apparent, opt_jobs, nexclude, excludes
 extern browse
 ; delete.asm
 extern delete_node, del_error, del_failed
-; main.asm
-extern human
 
 %define SORT_SIZE   0                   ; kids_sort orders
 %define SORT_NAME   1

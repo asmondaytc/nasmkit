@@ -43,75 +43,6 @@ s_entries: db "entries", 0
 
 section .text
 
-; put_text(s, width) -> rax = columns written: s, cut to `width` columns
-;   (control characters and broken UTF-8 as '?')
-proc put_text, s, width
-    uses rbx, r12, r13, r14
-    mov rbx, [s]
-    xor r12d, r12d                      ; columns used
-    .while byte [rbx] != 0
-        utf8_decode rbx
-        mov r13, rdx                    ; its bytes
-        .if rax u< 32
-            mov eax, 0xFFFD
-        .elseif rax == 127
-            mov eax, 0xFFFD
-        .endif
-        .if rax == 0xFFFD
-            mov r14, 1
-            lea rax, [r12 + 1]
-            .break rax u> qword [width]
-            ccall addch, '?'
-        .else
-            char_width rax
-            mov r14, rax
-            add rax, r12
-            .break rax u> qword [width]
-            ccall addnstr, rbx, r13
-        .endif
-        add r12, r14
-        add rbx, r13
-    .endw
-    mov rax, r12
-endproc
-
-; put_tail(s, width) - s cut to `width` columns from the left ("...end")
-proc put_tail, s, width
-    uses rbx, r12
-    mov rbx, [s]
-    str_width rbx
-    mov r12, rax
-    .if r12 u> qword [width]
-        mov rax, [width]
-        .if rax u< 4
-            invoke put_text, rbx, rax
-            return
-        .endif
-        sub rax, 3
-        mov [width], rax
-        .while r12 u> qword [width]     ; drop characters from the front
-            utf8_decode rbx
-            add rbx, rdx
-            char_width rax
-            sub r12, rax
-        .endw
-        ccall addstr, dots
-    .endif
-    invoke put_text, rbx, qword [width]
-endproc
-
-; fill(row) - spaces from the cursor to the end of the row (in the
-;   current attributes, unlike clrtoeol)
-proc fill, row
-    uses rbx
-    ccall getcurx, qword [stdscr]
-    movsxd rbx, eax
-    .while rbx < qword [ncols]
-        ccall addch, ' '
-        inc rbx
-    .endw
-endproc
-
 ; nkids() -> rax = entries in the current directory
 proc nkids
     mov rax, [cur]
@@ -155,7 +86,7 @@ proc draw_entry, row, node, selected
     .if !zero
         mov r12d, '!'
     .endif
-    invoke human, qword [rbx + Node.size], sizebuf
+    fmt_size sizebuf, qword [rbx + Node.size]
     mvprint qword [row], 0, "%c%10s ", r12, sizebuf
     mov r13, 12                         ; columns used
     ; the graph: the share of the directory shown
@@ -216,13 +147,13 @@ proc draw_entry, row, node, selected
     .endif
     .if rax > 0
         lea rcx, [rbx + Node.name]
-        invoke put_text, rcx, rax
+        curses_addn rcx, rax
         .if qword [rbx + Node.kids] != 0
             ccall addch, '/'
         .endif
     .endif
     .if qword [selected] != 0
-        invoke fill, qword [row]
+        curses_fill
         ccall attroff, A_REVERSE
     .endif
 endproc
@@ -276,21 +207,21 @@ proc draw
     mov rax, [ncols]
     sub rax, 2
     .if rax > 0
-        invoke put_tail, pathbuf, rax
+        curses_addn_tail pathbuf, rax
     .endif
-    invoke fill, 0
+    curses_fill
     ccall attroff, COLOR_PAIR(PAIR_HEAD) | A_BOLD
     ; row 1: the total
     .if qword [nrows] > 1
         mov r12, [cur]
-        invoke human, qword [r12 + Node.size], sizebuf
+        fmt_size sizebuf, qword [r12 + Node.size]
         lea rcx, [s_size]
         .if qword [order] == SORT_NAME
             lea rcx, [s_name]
         .endif
         sprint totbuf, 256, " Total %s, %d items  (by %s)", sizebuf, qword [r12 + Node.items], rcx
         ccall move, 1, 0
-        invoke put_text, totbuf, qword [ncols]
+        curses_addn totbuf, qword [ncols]
     .endif
     ; the entries
     .if rbx == 0
@@ -300,9 +231,9 @@ proc draw
             mov rax, [r12 + Node.flags]
             and rax, F_ERROR
             .if rax != 0
-                invoke put_text, m_unread, qword [ncols]
+                curses_addn m_unread, qword [ncols]
             .else
-                invoke put_text, m_empty, qword [ncols]
+                curses_addn m_empty, qword [ncols]
             .endif
         .endif
     .endif
@@ -330,13 +261,13 @@ proc draw
             ccall addch, ' '
             mov rax, [ncols]
             dec rax
-            invoke put_text, qword [message], rax
-            invoke fill, rbx
+            curses_addn qword [message], rax
+            curses_fill
             ccall attroff, COLOR_PAIR(PAIR_ASK)
         .else
             ccall attron, COLOR_PAIR(PAIR_HEAD)
-            invoke put_text, help_text, qword [ncols]
-            invoke fill, rbx
+            curses_addn help_text, qword [ncols]
+            curses_fill
             ccall attroff, COLOR_PAIR(PAIR_HEAD)
         .endif
     .endif
@@ -392,9 +323,7 @@ endproc
 
 ; errtext(err) -> rax = the reason for -errno
 proc errtext, err
-    mov rdi, [err]
-    neg rdi
-    call nk_errno_str
+    errno_str qword [err]
 endproc
 
 ; do_delete() - d: ask, remove, update the tree
@@ -407,7 +336,7 @@ proc do_delete
     .endif
     invoke kid, qword [sel]
     mov rbx, rax
-    invoke human, qword [rbx + Node.size], sizebuf
+    fmt_size sizebuf, qword [rbx + Node.size]
     lea rcx, [rbx + Node.name]
     .if qword [rbx + Node.kids] != 0
         lea rdx, [s_entries]
@@ -431,7 +360,7 @@ proc do_delete
     .if rax == 0
         mov r13, [rbx + Node.size]
         invoke node_free_kids, rbx
-        invoke human, r13, sizebuf
+        fmt_size sizebuf, r13
         sprint msgbuf, 1024, "Deleted %s: %s freed.", r12, sizebuf
     .elseif rax == 1
         sprint msgbuf, 1024, "%s has changed since the scan: not deleted.", r12
@@ -444,7 +373,7 @@ proc do_delete
         .if rax != 0
             sub r13, [rax + Node.size]
         .endif
-        invoke human, r13, sizebuf
+        fmt_size sizebuf, r13
         invoke errtext, qword [del_error]
         sprint msgbuf, 1024, "Could not delete all of %s: %s (%d not removed; %s freed).", r12, rax, qword [del_failed], sizebuf
         invoke kids_sort, qword [cur], qword [order]
@@ -572,7 +501,6 @@ proc go_up
 endproc
 
 section .rodata
-dots:    db "...", 0
 bar_end: db "] ", 0
 cstr m_empty, "  (empty directory)"
 cstr m_unread, "  (could not be read)"
