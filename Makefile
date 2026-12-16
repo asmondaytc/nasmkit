@@ -19,7 +19,7 @@ INCLUDES  := $(wildcard include/*.inc)
 EXAMPLES  := $(wildcard examples/*.asm)
 EXBINS    := $(patsubst examples/%.asm,examples/build/%,$(EXAMPLES))
 
-.PHONY: audit bench all lib examples clean
+.PHONY: audit bench bench-seek all lib examples clean
 all: lib examples
 lib: $(LIB)
 examples: $(EXBINS)
@@ -51,6 +51,10 @@ test:
 # results in bench/results/RESULTS.md
 bench: all
 	python3 bench/run.py
+
+# seek (apps/seek) against GNU grep and ripgrep: bench/results/SEEK.md
+bench-seek: all
+	python3 bench/seek_bench.py
 
 # only the random-input checks and the docs programs (also part of make test)
 audit: all

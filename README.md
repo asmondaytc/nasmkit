@@ -85,8 +85,10 @@ apps/view/          a file viewer with search (ncurses, 3 source files)
 apps/httpd/         a static-file web server: fork per connection, keep-alive, safe paths
 apps/dupes/         duplicate files: report, delete or hard-link (by a rule or by hand)
 apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
+apps/seek/          search files for text on all cores, like grep -rnF (seek -h)
 templates/          starting points for new programs (see nknew)
-bench/              assembly vs C++ vs Python on the same program: make bench
+bench/              assembly vs C++ vs Python on the same program: make bench;
+                    seek vs GNU grep and ripgrep: make bench-seek
 tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)
 tools/nkbuild       build one .asm file
 tools/nknew         new program from a template
