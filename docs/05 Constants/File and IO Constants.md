@@ -188,8 +188,11 @@ Results of a [[dir_walk]] callback, and limits:
 | `WALK_CONTINUE` | 0 | go on (into this directory too) |
 | `WALK_SKIP` | 1 | do not go into this directory |
 | `WALK_STOP` | 2 | end the walk |
+| `WALK_POST` | 1 | [[dir_walk]] / [[dir_walk_parallel]] flag: an after call for each directory, when all in it is done |
+| `REMOVE_XDEV` | 1 | [[remove_tree]] flag: do not go into a directory on another file system |
 | `PATH_MAX` | 4096 | longest path the kernel takes, with its NUL |
 | `NK_WALK_MAX_DEPTH` | 512 | levels [[dir_walk]] goes down at most (one open directory per level) |
+| `NkWalkEntry` | 64 bytes | the walk callback's 5th argument: `.path`, `.name`, `.dirfd`, `.depth`, `.type`, `.parent`, `.data`, `.after` (see [[dir_walk#The walk entry]]) |
 | `NK_DIR_BUFSZ` | 32768 | `getdents64` buffer in each [[dir_open]] handle (`struc NkDir`: `.fd`, `.pos`, `.len`, `.buf`) |
 | `O_NOFOLLOW` | 0x20000 | `open` flag: fail with `-ELOOP` if the last part of the path is a symbolic link |
 
