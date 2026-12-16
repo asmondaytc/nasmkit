@@ -3,7 +3,7 @@ Version: @VERSION@-1
 Architecture: amd64
 Maintainer: nasmkit <nasmkit@localhost>
 Installed-Size: @SIZE@
-Depends: nasm (>= 2.15), binutils, gcc, make, python3, pkg-config
+Depends: nasm (>= 2.15), binutils, gcc, make, python3, pkg-config, libncursesw6
 Recommends: gdb, tmux, libncurses-dev
 Suggests: edb-debugger, libgtk-3-dev, libsdl2-dev
 Section: devel
@@ -13,7 +13,9 @@ Description: NASM assembly kit for writing real Linux x86-64 programs
  Macros for system calls, printing and formatting, strings, files,
  dynamic memory, vectors and maps, structured control flow (proc, .if,
  .while), calling C, the terminal, ncurses, GTK 3 and SDL2, with a
- runtime library that needs no libc. Includes nkbuild (assemble and link
- with one command), nknew (new programs from templates), nkaddr, a
- 13-lesson course with tested programs, an Obsidian documentation vault
- with a note for every macro, and a Lite XL editor plugin.
+ runtime library that needs no libc. Includes nk (new, build, run,
+ watch, test, debug, doc), nkbuild, nklint (registers changed by macros),
+ nkgdb, a 14-lesson course with tested programs, an Obsidian documentation vault
+ with a note for every macro, and a Lite XL editor plugin. Also installs
+ programs written with the kit: seek (text search on all cores), ff
+ (find files), dupes (duplicate files) and nkview (a file viewer).

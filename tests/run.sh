@@ -328,7 +328,10 @@ mkdir -p "$TMP/elsewhere"
 ( cd "$TMP/elsewhere" && "$TMP/prefix/bin/nknew" structured hi >/dev/null && "$TMP/prefix/bin/nkbuild" hi.asm >/dev/null 2>&1 ) \
   && [[ "$("$TMP/elsewhere/build/hi")" == *"5 4 3 2 1"* ]] && ok "make install: installed nknew/nkbuild work anywhere" || bad "make install"
 grep -q "prefix/share/nasmkit/include" <("$TMP/prefix/bin/nkbuild" -f "$TMP/elsewhere/hi.asm" 2>&1) && ok "installed nkbuild uses the installed headers" || bad "installed nkbuild headers"
-make -s uninstall PREFIX="$TMP/prefix" >/dev/null && [[ ! -e "$TMP/prefix/bin/nkbuild" ]] && ok "make uninstall" || bad "make uninstall"
+printf 'a needle here\n' > "$TMP/elsewhere/n.txt"
+[[ "$("$TMP/prefix/bin/seek" needle "$TMP/elsewhere/n.txt")" == "1:a needle here" && -x "$TMP/prefix/bin/ff" && -x "$TMP/prefix/bin/dupes" && -x "$TMP/prefix/bin/nkview" && -x "$TMP/prefix/bin/nk" ]] \
+  && ok "make install: the programs seek, ff, dupes, nkview and the nk command are installed" || bad "make install: programs"
+make -s uninstall PREFIX="$TMP/prefix" >/dev/null && [[ ! -e "$TMP/prefix/bin/nkbuild" && ! -e "$TMP/prefix/bin/seek" ]] && ok "make uninstall" || bad "make uninstall"
 tools/nkcheck >/dev/null && ok "nkcheck: requirements present" || bad "nkcheck"
 
 echo "== course programs"

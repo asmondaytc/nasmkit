@@ -67,9 +67,16 @@ BINDIR   = $(PREFIX)/bin
 VERSION := $(shell cat VERSION)
 BIN_TOOLS := nk nkbuild nknew nktest nkaddr nkgdb nklint nkerrors # linked into BINDIR / /usr/bin
 KIT_FILES := include templates tools docs editor course VERSION README.md LICENSE CHANGELOG.md
+# programs from apps/ installed as commands: APP or APP:COMMAND (view is
+# installed as nkview: Debian's vim already has a view)
+APP_CMDS  := seek ff dupes view:nkview
+
+.PHONY: apps
+apps: lib
+	@for a in $(APP_CMDS); do tools/nkbuild apps/$${a%%:*} >/dev/null || exit 1; done
 
 .PHONY: install uninstall install-editor dist deb
-install: lib
+install: lib apps
 	rm -rf "$(KITDIR)"
 	mkdir -p "$(KITDIR)/build" "$(BINDIR)"
 	cp -r $(KIT_FILES) "$(KITDIR)/"
@@ -77,12 +84,16 @@ install: lib
 	find "$(KITDIR)" -name __pycache__ -prune -exec rm -rf {} +
 	cp $(LIB) "$(KITDIR)/build/"
 	for t in $(BIN_TOOLS); do ln -sf "$(KITDIR)/tools/$$t" "$(BINDIR)/$$t"; done
+	mkdir -p "$(KITDIR)/bin"
+	for a in $(APP_CMDS); do app=$${a%%:*}; cmd=$${a##*:}; \
+	  cp "apps/$$app/build/$$app" "$(KITDIR)/bin/$$cmd" && ln -sf "$(KITDIR)/bin/$$cmd" "$(BINDIR)/$$cmd"; done
 	@echo "installed nasmkit $(VERSION) in $(KITDIR)"
-	@echo "commands: $(BINDIR)/nkbuild, $(BINDIR)/nknew, $(BINDIR)/nkaddr  (is $(BINDIR) on your PATH?)"
+	@echo "commands in $(BINDIR): $(BIN_TOOLS) and the programs seek, ff, dupes, nkview (is $(BINDIR) on your PATH?)"
 
 uninstall:
 	rm -rf "$(KITDIR)"
 	for t in $(BIN_TOOLS); do rm -f "$(BINDIR)/$$t"; done
+	for a in $(APP_CMDS); do rm -f "$(BINDIR)/$${a##*:}"; done
 	@echo "removed nasmkit from $(PREFIX)"
 
 LITEXL_PLUGINS ?= $(HOME)/.config/lite-xl/plugins
@@ -110,7 +121,7 @@ dist:
 # (install with: sudo apt install ./nasmkit_VERSION-1_amd64.deb)
 DEB_ROOT := build/deb/nasmkit
 DEB_KIT  := $(DEB_ROOT)/usr/share/nasmkit
-deb: lib
+deb: lib apps
 	rm -rf build/deb
 	mkdir -p "$(DEB_KIT)/build" "$(DEB_ROOT)/usr/bin" "$(DEB_ROOT)/DEBIAN" "$(DEB_ROOT)/usr/share/doc/nasmkit"
 	cp -r $(KIT_FILES) "$(DEB_KIT)/"
@@ -118,6 +129,10 @@ deb: lib
 	find "$(DEB_KIT)" -name __pycache__ -prune -exec rm -rf {} +
 	cp $(LIB) "$(DEB_KIT)/build/"
 	for t in $(BIN_TOOLS); do ln -s "../share/nasmkit/tools/$$t" "$(DEB_ROOT)/usr/bin/$$t"; done
+	mkdir -p "$(DEB_KIT)/bin"
+	for a in $(APP_CMDS); do app=$${a%%:*}; cmd=$${a##*:}; \
+	  cp "apps/$$app/build/$$app" "$(DEB_KIT)/bin/$$cmd" && strip "$(DEB_KIT)/bin/$$cmd" && \
+	  ln -s "../share/nasmkit/bin/$$cmd" "$(DEB_ROOT)/usr/bin/$$cmd"; done
 	ln -s ../../nasmkit/README.md "$(DEB_ROOT)/usr/share/doc/nasmkit/README.md"
 	cp LICENSE "$(DEB_ROOT)/usr/share/doc/nasmkit/copyright"
 	chmod -R u=rwX,go=rX "$(DEB_ROOT)"

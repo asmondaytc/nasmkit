@@ -103,10 +103,10 @@ ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bi
 
 | Command | What it does |
 |---|---|
-| `make install` | the kit (include files, library, tools, templates, docs, the course programs, the editor plugin) to `~/.local/share/nasmkit`, `nkbuild`, `nknew`, `nkaddr` and `nkgdb` linked into `~/.local/bin` |
+| `make install` | the kit (include files, library, tools, templates, docs, the course programs, the editor plugin) to `~/.local/share/nasmkit`; the commands linked into `~/.local/bin`: the tools [[nk]], `nkbuild`, `nknew`, `nktest`, `nkaddr`, [[nkgdb]], [[nklint]], `nkerrors`, and the programs [[Application - seek\|seek]], [[Application - ff\|ff]], [[Application - dupes\|dupes]] and `nkview` ([[Application - view]]; Debian's vim already has a `view`) |
 | `make install PREFIX=/opt/nk` | the same under another prefix (`PREFIX/share/nasmkit`, `PREFIX/bin`); `/usr/local` needs `sudo` |
 | `make uninstall [PREFIX=...]` | removes both again |
-| `make deb` | a Debian package, `nasmkit_VERSION-1_amd64.deb`: the kit in `/usr/share/nasmkit`, `nkbuild`, `nknew`, `nkaddr`, `nkgdb` in `/usr/bin`. Install it with `sudo apt install ./nasmkit_0.2.0-1_amd64.deb` (apt also installs `nasm`, `binutils`, `gcc`, `make`, `python3` and `pkg-config` if they are missing, and recommends `gdb`, `tmux` and `libncurses-dev`); remove it with `sudo apt remove nasmkit` |
+| `make deb` | a Debian package, `nasmkit_VERSION-1_amd64.deb`: the kit in `/usr/share/nasmkit`, the same commands and programs in `/usr/bin`. Install it with `sudo apt install ./nasmkit_0.2.0-1_amd64.deb` (apt also installs `nasm`, `binutils`, `gcc`, `make`, `python3`, `pkg-config` and `libncursesw6` (for nkview) if they are missing, and recommends `gdb`, `tmux` and `libncurses-dev`); remove it with `sudo apt remove nasmkit` |
 | `make install-editor` | links the Lite XL plugin from the checkout into `~/.config/lite-xl/plugins` and the theme into the `colors` directory next to it (`LITEXL_PLUGINS=...` for another directory) |
 | `make install-editor EDITOR_KIT=~/.local/share/nasmkit` | the same, linked to the installed kit, so the checkout can be deleted |
 | `make dist` | `nasmkit-VERSION.tar.gz` to copy to another machine: the last commit in a git checkout, the current files otherwise |
@@ -115,14 +115,14 @@ ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bi
 $ make install
 ...
 installed nasmkit 0.2.0 in /home/you/.local/share/nasmkit
-commands: /home/you/.local/bin/nkbuild, /home/you/.local/bin/nknew, /home/you/.local/bin/nkaddr, /home/you/.local/bin/nkgdb  (is /home/you/.local/bin on your PATH?)
+commands in /home/you/.local/bin: nk nkbuild nknew nktest nkaddr nkgdb nklint nkerrors and the programs seek, ff, dupes, nkview (is /home/you/.local/bin on your PATH?)
 $ ls ~/.local/share/nasmkit
-build  course  docs  editor  include  README.md  templates  tools  VERSION
+bin  build  CHANGELOG.md  course  docs  editor  include  LICENSE  README.md  templates  tools  VERSION
 $ make uninstall
 removed nasmkit from /home/you/.local
 ```
 
-The installed kit has the same layout as the checkout, minus the sources of the library: `build/libnasmkit.a` is copied ready-made, and the installed nkbuild uses it as it is ([[Building with nkbuild#The installed kit]]). `make install` first removes an older installed copy. Re-run it after updating the checkout.
+The installed kit has the same layout as the checkout, minus the sources of the library and the apps (their programs are in `bin/`, built by `make install` with `make apps`): `build/libnasmkit.a` is copied ready-made, and the installed nkbuild uses it as it is ([[Building with nkbuild#The installed kit]]). `make install` first removes an older installed copy. Re-run it after updating the checkout.
 
 On another machine: `make dist`, copy the tarball, unpack it, `tools/nkcheck`, `make`, `make install`. In a git checkout `make dist` packs the last commit; in an unpacked tarball it packs the files as they are (without `build/`).
 

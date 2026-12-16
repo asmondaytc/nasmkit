@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Programs installed as commands**: `make install` and the Debian package also install `seek`, `ff`, `dupes` and `nkview` (apps/view), and the new tools `nk`, `nktest`, `nklint`, `nkerrors`.
 - **regex.inc**: regular expressions without libc (grep -E / Python re syntax on bytes: classes, \d \w \s \b, anchors, multiline, case-insensitive, counts, lazy quantifiers, groups). A Pike VM with leftmost-first matching like Python, so no backtracking: `(a*)*b` on 50 KB takes milliseconds. `regex_find_line` jumps to the required text with `mem_find` and tests lines with a lazy DFA. One compiled regex can be used by many threads at once.
 - **Lite XL**: the status bar shows the syntax of the macro on the caret's line (`str_eq A, B`); nklint's warnings are underlined like the others.
 - **Clearer build errors**: nkbuild explains mistakes with macros: "`sys_write` takes 3 arguments, not 2:  sys_write FD, BUF, COUNT", "did you mean `print_udec`?", "is %include "syscalls.inc" missing?", "use == to compare" in `.if`. A wrong number of macro arguments is now an error (NASM only warned, and a macro without arguments silently became a label).
