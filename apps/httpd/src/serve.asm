@@ -10,14 +10,9 @@
 ;                  file, an index.html, a directory listing or an error
 %include "httpd.inc"
 
-%define DENTS_MAX   (1024 * 1024)       ; directory entries read at once
-%define NAMES_MAX   4096                ; entries listed at most
-%define LIST_MAX    (1024 * 1024)       ; size of a listing page
+%define DENTS_STEP  65536               ; directory entries read per call
 %define DT_DIR      4
-%define LIST_LIMIT  (LIST_MAX - 64)
-%define DENTS_LIMIT (DENTS_MAX - 4096)
 %define REL_SZ      (PATH_MAX_LEN + 32)
-%define LOGBUF_SZ   (LINE_MAX_LEN + 256)
 %define DT_REG      8
 
 ; mime EXT, TYPE - one entry of the Content-Type table
@@ -73,22 +68,24 @@ bad_method: resq 1                      ; 1: neither GET nor HEAD
 minor:      resq 1                      ; HTTP/1.x
 tpath:      resq 1                      ; the path part of the target (raw)
 tpath_len:  resq 1
-lpos:       resq 1                      ; listing: bytes written so far
 peer_s:     resb 16                     ; "a.b.c.d" for the log
 rd:         resb NkReader_size
 reqline:    resb LINE_MAX_LEN + 8       ; the request line (for the log)
 target:     resb LINE_MAX_LEN + 8
 path:       resb PATH_MAX_LEN + 16      ; decoded, starts with '/'
 rpath:        resb REL_SZ      ; relative to the served directory
-hdr:        resb 8192
-logbuf:     resb LOGBUF_SZ
-errbody:    resb 512
+drain:      resb 4096                   ; what a client sends after the end
 statbuf:    resb STAT_SIZE
 how:        resq 3                      ; struct open_how for openat2
 extbuf:     resb 8
-names:      resq NAMES_MAX
-dents:      resb DENTS_MAX
-listing:    resb LIST_MAX
+; growing buffers (buf.inc, vec.inc), one set per connection: this runs in
+; the forked child, so each child has its own (all zeros = empty)
+out:        resb NkBuf_size             ; the answer: headers and small bodies
+body:       resb NkBuf_size             ; an error page, a redirect, a listing
+xhdr:       resb NkBuf_size             ; extra header lines (Location)
+logb:       resb NkBuf_size             ; one log line
+dents:      resb NkBuf_size             ; a directory's raw entries
+names:      resb Vec_size               ; pointers to the names in dents
 
 section .text
 
@@ -125,9 +122,15 @@ proc serve_client, fd, peer
     sys SYS_alarm, 2                    ; (a client that keeps sending
     sys SYS_shutdown, rbx, SHUT_WR      ; cannot keep us here for ever)
     .repeat
-        sock_recv rbx, hdr, 8192, 1000
+        sock_recv rbx, drain, 4096, 1000
     .until rax <= 0
     sys_close rbx
+    buf_free out                        ; (the child exits next; tidy anyway)
+    buf_free body
+    buf_free xhdr
+    buf_free logb
+    buf_free dents
+    vec_free names
 endproc
 
 ; =============================================================================
@@ -428,47 +431,52 @@ proc reason, status
 __SECT__
 endproc
 
-; log_request(status, bytes) - one line on stdout, written with a single
-;   write so the lines of several children never mix
+; log_request(status, bytes) - one line to the log (stdout or the -l file),
+;   written with a single write so the lines of several children never mix
 proc log_request, status, bytes
-    sprint logbuf, LOGBUF_SZ, `%s "%s" %d %d\n`, peer_s, reqline, qword [status], qword [bytes]
-    .if rax u>= LOGBUF_SZ
-        mov rax, LOGBUF_SZ - 1
+    .if qword [log_fd] == -1
+        return
     .endif
-    sys_write STDOUT, logbuf, rax
+    buf_clear logb
+    buf_print logb, `%s "%s" %d %d\n`, peer_s, reqline, qword [status], qword [bytes]
+    buf_write logb, qword [log_fd]
 endproc
 
-; send_head(status, type, length, extra) -> rax = bytes sent or -errno
-;   The status line and the headers; extra is more header lines or "".
-proc send_head, status, type, length, extra
+; put_head(status, type, length, extra) - the status line and the headers
+;   into out (emptied first); extra is more header lines or ""
+proc put_head, status, type, length, extra
     uses rbx
+    buf_clear out
     invoke reason, qword [status]
     mov rbx, rax
     lea rcx, [.close]
     .if qword [keepalive] != 0
         lea rcx, [.keep]
     .endif
-    sprint hdr, 8192, `HTTP/1.1 %d %s\r\nServer: nasmkit-httpd\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: %s\r\n%s\r\n`, qword [status], rbx, qword [type], qword [length], rcx, qword [extra]
-    sock_send_all qword [cfd], hdr, rax
+    buf_print out, `HTTP/1.1 %d %s\r\nServer: nasmkit-httpd\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: %s\r\n%s\r\n`, qword [status], rbx, qword [type], qword [length], rcx, qword [extra]
 [section .rodata]
 .close: db "close", 0
 .keep:  db "keep-alive", 0
 __SECT__
 endproc
 
-; send_response(status, type, body, length, extra) -> rax = 0 or -errno
-proc send_response, status, type, body, length, extra
-    invoke send_head, qword [status], qword [type], qword [length], qword [extra]
+; send_out() -> rax = 0 or -errno: everything in out, in one send
+proc send_out
+    sock_send_all qword [cfd], qword [out + NkBuf.data], qword [out + NkBuf.len]
+endproc
+
+; send_body(status, type, extra) -> rax = 0 or -errno: the headers and the
+;   text in body (not for HEAD), sent together, then the log line
+proc send_body, status, type, extra
+    invoke put_head, qword [status], qword [type], qword [body + NkBuf.len], qword [extra]
+    .if qword [is_head] == 0
+        buf_add out, qword [body + NkBuf.data], qword [body + NkBuf.len]
+    .endif
+    call send_out
     .if rax < 0
         return rax
     .endif
-    .if qword [is_head] == 0
-        sock_send_all qword [cfd], qword [body], qword [length]
-        .if rax < 0
-            return rax
-        .endif
-    .endif
-    invoke log_request, qword [status], qword [length]
+    invoke log_request, qword [status], qword [body + NkBuf.len]
     return 0
 endproc
 
@@ -477,13 +485,13 @@ proc send_error, status
     uses rbx
     invoke reason, qword [status]
     mov rbx, rax
-    sprint errbody, 512, `<!DOCTYPE html>\n<html><head><title>%d %s</title></head>\n<body><h1>%d %s</h1></body></html>\n`, qword [status], rbx, qword [status], rbx
-    mov rbx, rax
+    buf_clear body
+    buf_print body, `<!DOCTYPE html>\n<html><head><title>%d %s</title></head>\n<body><h1>%d %s</h1></body></html>\n`, qword [status], rbx, qword [status], rbx
     lea rcx, [.none]
     .if qword [status] == 501
         lea rcx, [.allow]
     .endif
-    invoke send_response, qword [status], type_html, errbody, rbx, rcx
+    invoke send_body, qword [status], type_html, rcx
 [section .rodata]
 .none:  db 0
 .allow: db `Allow: GET, HEAD\r\n`, 0
@@ -636,6 +644,11 @@ proc respond
         .endif
         sys_close r12
     .endif
+    .if qword [listing_on] == 0         ; --no-listing / listing = no
+        sys_close rbx
+        invoke send_error, 403
+        return rax
+    .endif
     invoke send_listing, rbx
     mov r12, rax
     sys_close rbx
@@ -647,17 +660,12 @@ endproc
 
 ; redirect_slash() -> rax: 301 to the same path with a '/' added
 proc redirect_slash
-    uses rbx
-    sprint rpath, REL_SZ, `Location: %S/\r\n`, qword [tpath], qword [tpath_len]
-    .if rax u>= REL_SZ
-        invoke send_error, 414
-        return rax
-    .endif
-    sprint errbody, 512, `<!DOCTYPE html>\n<html><body><a href="%S/">moved here</a></body></html>\n`, qword [tpath], qword [tpath_len]
-    .if rax u>= 512
-        mov rax, 511
-    .endif
-    invoke send_response, 301, type_html, errbody, rax, rpath
+    buf_clear xhdr
+    buf_print xhdr, `Location: %S/\r\n`, qword [tpath], qword [tpath_len]
+    buf_clear body
+    buf_print body, `<!DOCTYPE html>\n<html><body><a href="%S/">moved here</a></body></html>\n`, qword [tpath], qword [tpath_len]
+    buf_cstr xhdr
+    invoke send_body, 301, type_html, rax
 endproc
 
 ; send_file(fd, name) -> rax = 0 or -errno: headers, then the bytes with
@@ -666,7 +674,8 @@ proc send_file, fd, name
     uses rbx, r12
     invoke content_type, qword [name]
     mov rbx, [statbuf + st_size]
-    invoke send_head, 200, rax, rbx, .none
+    invoke put_head, 200, rax, rbx, .none
+    call send_out
     .if rax < 0
         return rax
     .endif
@@ -699,44 +708,24 @@ endproc
 ;  Directory listings
 ; =============================================================================
 
-; put(text, length) - append to the listing (silently cut when full)
-proc put, text, length
-    mov rcx, [length]
-    mov rax, [lpos]
-    lea rdx, [rax + rcx]
-    .if rdx u> LIST_LIMIT
-        return
-    .endif
-    lea rdi, [listing + rax]
-    mov rsi, [text]
-    rep movsb
-    mov [lpos], rdx
-endproc
-
-; put_str(cstr)
-proc put_str, s
-    strlen qword [s]
-    invoke put, qword [s], rax
-endproc
-
-; put_html(cstr) - with & < > " ' written as entities
+; put_html(cstr) - into body, with & < > " ' written as entities
 proc put_html, s
     uses rbx
     mov rbx, [s]
     .while byte [rbx]
         movzx eax, byte [rbx]
         .if eax == '&'
-            invoke put, .amp, 5
+            buf_add body, .amp, 5
         .elseif eax == '<'
-            invoke put, .lt, 4
+            buf_add body, .lt, 4
         .elseif eax == '>'
-            invoke put, .gt, 4
+            buf_add body, .gt, 4
         .elseif eax == '"'
-            invoke put, .quot, 6
+            buf_add body, .quot, 6
         .elseif eax == "'"
-            invoke put, .apos, 5
+            buf_add body, .apos, 5
         .else
-            invoke put, rbx, 1
+            buf_byte body, rax
         .endif
         inc rbx
     .endw
@@ -749,35 +738,32 @@ proc put_html, s
 __SECT__
 endproc
 
-; put_url(cstr) - percent-encoded: only A-Z a-z 0-9 - . _ ~ stay as they are
+; put_url(cstr) - into body, percent-encoded: only A-Z a-z 0-9 - . _ ~
+;   stay as they are
 proc put_url, s
-    uses rbx
-    local esc
+    uses rbx, r12
     mov rbx, [s]
     .while byte [rbx]
-        movzx eax, byte [rbx]
-        mov ecx, eax
+        movzx r12d, byte [rbx]
+        mov ecx, r12d
         or ecx, 0x20
         .if ecx u>= 'a' && ecx u<= 'z'
-            invoke put, rbx, 1
+            buf_byte body, r12
+        .elseif r12d == '-' || r12d == '.' || r12d == '_' || r12d == '~'
+            buf_byte body, r12
+        .elseif r12d u>= '0' && r12d u<= '9'
+            buf_byte body, r12
         .else
-            .if eax == '-' || eax == '.' || eax == '_' || eax == '~'
-                invoke put, rbx, 1
-            .elseif eax u>= '0' && eax u<= '9'
-                invoke put, rbx, 1
-            .else
-                lea rcx, [.hex]
-                mov byte [esc], '%'
-                mov edx, eax
-                shr edx, 4
-                mov dl, [rcx + rdx]
-                mov [esc + 1], dl
-                and eax, 15
-                mov al, [rcx + rax]
-                mov [esc + 2], al
-                lea rax, [esc]
-                invoke put, rax, 3
-            .endif
+            buf_byte body, '%'
+            lea rcx, [.hex]
+            mov eax, r12d
+            shr eax, 4
+            movzx eax, byte [rcx + rax]
+            buf_byte body, rax
+            lea rcx, [.hex]
+            and r12d, 15
+            movzx eax, byte [rcx + r12]
+            buf_byte body, rax
         .endif
         inc rbx
     .endw
@@ -786,33 +772,44 @@ proc put_url, s
 __SECT__
 endproc
 
+; name_cmp(a, b) -> rax < 0, 0, > 0: two names, by their addresses in names
+proc name_cmp, a, b
+    mov rax, [a]
+    mov rdx, [b]
+    str_cmp qword [rax], qword [rdx]
+endproc
+
 ; send_listing(dirfd) -> rax = 0 or -errno: an HTML list of the entries,
-;   sorted by name, directories with a '/' after the name
+;   sorted by name, directories with a '/' after the name. No limit on the
+;   number of entries or the size of the page: both are growing buffers.
 proc send_listing, dfd
-    uses rbx, r12, r13, r14, r15
+    uses rbx, r12, r13, r14
     ; ---- read every entry ----
-    xor r12d, r12d                      ; bytes in dents
-    .while r12 u< DENTS_LIMIT
-        lea rsi, [dents + r12]
-        mov rdx, DENTS_MAX
-        sub rdx, r12
-        sys_getdents64 qword [dfd], rsi, rdx
+    buf_clear dents
+    .while 1
+        buf_reserve dents, DENTS_STEP   ; rax = room for one call's worth
+        sys_getdents64 qword [dfd], rax, DENTS_STEP
         .break rax <= 0
-        add r12, rax
+        buf_commit dents, rax
     .endw
     ; ---- collect the names (struct linux_dirent64: d_reclen at +16,
-    ;      d_type at +18, d_name at +19) ----
-    xor r13d, r13d                      ; names found
-    xor ebx, ebx                        ; offset in dents
-    .while rbx u< r12
-        lea r14, [dents + rbx + 19]     ; the name
-        movzx eax, word [dents + rbx + 16]
-        add rbx, rax
+    ;      d_type at +18, d_name at +19); dents does not move any more ----
+    .if qword [names + Vec.esize] == 0
+        vec_init names, 8
+    .else
+        vec_clear names                 ; (a second listing on this connection)
+    .endif
+    mov r12, [dents + NkBuf.data]
+    mov r13, r12
+    add r13, [dents + NkBuf.len]        ; the end
+    .while r12 u< r13
+        lea r14, [r12 + 19]             ; the name
+        movzx eax, word [r12 + 16]
+        add r12, rax
         .continue word [r14] == '.'     ; "." (and its NUL)
         .if word [r14] == '..' && byte [r14 + 2] == 0
             .continue
         .endif
-        .break r13 u>= NAMES_MAX
         ; directory or not? stat follows symbolic links, like a browser would
         sys_fstatat qword [dfd], r14, statbuf, 0
         mov byte [r14 - 1], DT_REG
@@ -823,52 +820,39 @@ proc send_listing, dfd
                 mov byte [r14 - 1], DT_DIR
             .endif
         .endif
-        mov [names + r13 * 8], r14
-        inc r13
+        vec_push names, r14
     .endw
-    ; ---- insertion sort by name (byte order) ----
-    mov r14, 1
-    .while r14 u< r13
-        mov r15, [names + r14 * 8]      ; the name to insert
-        mov rbx, r14
-        .while rbx != 0
-            str_cmp qword [names + rbx * 8 - 8], r15
-            .break rax <= 0
-            mov rax, [names + rbx * 8 - 8]
-            mov [names + rbx * 8], rax
-            dec rbx
-        .endw
-        mov [names + rbx * 8], r15
-        inc r14
-    .endw
+    ; ---- sorted by name (byte order; names are all different) ----
+    vec_sort_unstable names, name_cmp
     ; ---- the page ----
-    mov qword [lpos], 0
-    invoke put_str, .head1
+    buf_clear body
+    buf_str body, .head1
     invoke put_html, path
-    invoke put_str, .head2
+    buf_str body, .head2
     invoke put_html, path
-    invoke put_str, .head3
+    buf_str body, .head3
     .if word [path] != '/'              ; not the top: a link up
-        invoke put_str, .up
+        buf_str body, .up
     .endif
-    xor r14d, r14d
-    .while r14 u< r13
-        mov rbx, [names + r14 * 8]
-        invoke put_str, .li1
+    xor r12d, r12d
+    .while r12 u< qword [names + Vec.len]
+        mov rax, [names + Vec.data]
+        mov rbx, [rax + r12 * 8]
+        buf_str body, .li1
         invoke put_url, rbx
         .if byte [rbx - 1] == DT_DIR
-            invoke put, slash, 1
+            buf_byte body, '/'
         .endif
-        invoke put_str, .li2
+        buf_str body, .li2
         invoke put_html, rbx
         .if byte [rbx - 1] == DT_DIR
-            invoke put, slash, 1
+            buf_byte body, '/'
         .endif
-        invoke put_str, .li3
-        inc r14
+        buf_str body, .li3
+        inc r12
     .endw
-    invoke put_str, .tail
-    invoke send_response, 200, type_html, listing, qword [lpos], .none
+    buf_str body, .tail
+    invoke send_body, 200, type_html, .none
 [section .rodata]
 .head1: db `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>Index of `, 0
 .head2: db `</title></head>\n<body><h1>Index of `, 0

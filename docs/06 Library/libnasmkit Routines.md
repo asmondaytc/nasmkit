@@ -715,7 +715,7 @@ INI-style configuration files for [[ini.inc]] (syntax in [[ini.inc#The syntax]])
 `long nk_ini_count(Ini *h)`. Number of entries. Wrapped by [[ini_count]].
 
 ### nk_ini_at
-`char *nk_ini_at(Ini *h, long i)`. Entry `i`: `rax` = section, `rdx` = key, `rcx` = value; all three 0 when `i >= count` (unsigned). Wrapped by [[ini_at]].
+`char *nk_ini_at(Ini *h, long i)`. Entry `i`: `rax` = section, `rdx` = key, `rcx` = value, `r8` = the value's line number (from 1); all four 0 when `i >= count` (unsigned). Wrapped by [[ini_at]].
 
 ### nk_ini_free
 `void nk_ini_free(Ini *h)`. Frees each key Map, the section Map, the entries, the text and the handle; 0 does nothing. Wrapped by [[ini_free]].

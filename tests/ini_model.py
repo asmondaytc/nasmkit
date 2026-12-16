@@ -62,7 +62,7 @@ def parse(data):
                     break
         if cur is None:
             cur = b""
-        ents[(cur, key)] = v
+        ents[(cur, key)] = (v, n)          # the later line wins
     return ("ok", ents)
 
 
@@ -196,8 +196,8 @@ def main():
             ents = res[1]
             keys += len(ents)
             want = [b"count %d" % len(ents)] + \
-                   [s + b"\x1f" + k + b"\x1f" + v for (s, k), v in ents.items()]
-            q, qw = queries(r, ents)
+                   [s + b"\x1f" + k + b"\x1f" + v + b"\x1f%d" % n for (s, k), (v, n) in ents.items()]
+            q, qw = queries(r, {sk: vn[0] for sk, vn in ents.items()})
             want += qw
         open(qpath, "wb").write(b"\n".join(q) + (b"\n" if q else b""))
         for mode in ("load", "parse"):

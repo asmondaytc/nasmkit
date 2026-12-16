@@ -1,0 +1,29 @@
+; httpd.ini.example - settings for apps/httpd, read with:  httpd -c FILE
+;
+; Every key is optional (the default is shown); options given on the
+; command line win over the file (-p, -b, -t, --no-listing, -l, -q, DIR).
+; Lines are "key = value"; ; or # starts a comment. An unknown key is
+; reported with its line and ignored; a bad value stops httpd (exit 2).
+
+; the port to listen on (0: any free port; the one chosen is printed)
+port = 8080
+
+; the address to listen on: 127.0.0.1 = this machine only,
+; 0.0.0.0 = every network interface
+bind = 127.0.0.1
+
+; the directory to serve; a relative path is taken from the directory of
+; this file, not from where httpd is started
+root = .
+
+; seconds a client has to send its whole request (1-3600); a send that
+; makes no progress for this long gives up too
+timeout = 10
+
+; a directory without index.html: yes = an HTML list of its entries,
+; no = 403 Forbidden
+listing = yes
+
+; one line per request: yes = on standard output, no = none,
+; or a file name to append to (relative to where httpd is started)
+log = yes

@@ -75,13 +75,14 @@ _start:
     ini_at rbx, r12
     test rax, rax
     jz .dumped
-    print "%s%c%s%c%s\n", rax, 31, rdx, 31, rcx
+    print "%s%c%s%c%s%c%d\n", rax, 31, rdx, 31, rcx, 31, r8
     inc r12
     jmp .dump
 .dumped:
-    ini_at rbx, -1                      ; out of range: all three 0
+    ini_at rbx, -1                      ; out of range: all four 0
     or rax, rdx
     or rax, rcx
+    or rax, r8
     jz .queries
     fail "ini_at out of range did not give 0"
 

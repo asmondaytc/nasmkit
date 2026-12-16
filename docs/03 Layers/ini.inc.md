@@ -31,7 +31,7 @@ Read configuration files in the INI style: `[section]` headers, `key = value` li
 | [[ini_get_num]] `H, SEC, KEY, DEFAULT` | `rax` = the value as a number (decimal or `0x` hex), or `DEFAULT`; `rdx` = 1 if from the file |
 | [[ini_get_bool]] `H, SEC, KEY, DEFAULT` | `rax` = 1 for yes/true/on/1, 0 for no/false/off/0, or `DEFAULT`; `rdx` as above |
 | [[ini_count]] `H` | number of keys |
-| [[ini_at]] `H, I` | key `I` in file order: `rax` = section, `rdx` = key, `rcx` = value |
+| [[ini_at]] `H, I` | key `I` in file order: `rax` = section, `rdx` = key, `rcx` = value, `r8` = line number |
 | [[ini_free]] `H` | release everything |
 
 ## The syntax
@@ -108,7 +108,7 @@ host 0.0.0.0, port 8080, 4 workers, verbose 1
 ```
 
 ## How it works
-The file is read whole, copied once, and parsed line by line. Names and values are cut out of the copy in place (a NUL written after each), so a lookup returns a pointer into it and nothing else is allocated per value. The sections are a [[map.inc|Map]] from name to a Map of that section's keys; each key leads to an entry (section, key, value) in a [[vec.inc|Vec]], which keeps the file order for [[ini_at]]. [[ini_get]] is two hash lookups.
+The file is read whole, copied once, and parsed line by line. Names and values are cut out of the copy in place (a NUL written after each), so a lookup returns a pointer into it and nothing else is allocated per value. The sections are a [[map.inc|Map]] from name to a Map of that section's keys; each key leads to an entry (section, key, value, line number) in a [[vec.inc|Vec]], which keeps the file order for [[ini_at]]. [[ini_get]] is two hash lookups.
 
 ## Rules
 - Strings from [[ini_get]] and [[ini_at]] are valid until [[ini_free]].

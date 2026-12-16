@@ -4,7 +4,7 @@ layer: "[[ini.inc]]"
 ---
 # ini_at
 
-Get key number I of a configuration, in file order, with its section and value: for programs that want every setting (to list them, or to check for unknown keys).
+Get key number I of a configuration, in file order, with its section, value and line number: for programs that want every setting (to list them, or to warn about unknown keys with the line they are on).
 
 ## Syntax
 ```nasm
@@ -19,7 +19,8 @@ ini_at H, I
 
 ## Result
 - `rax` = section name (`""` before the first section), `rdx` = key, `rcx` = value: all NUL-terminated.
-- `rax` = `rdx` = `rcx` = 0 when `I` is out of range.
+- `r8` = the line number of the value in the text (from 1; for a key given twice, the line of the later value, the one that counts).
+- `rax` = `rdx` = `rcx` = `r8` = 0 when `I` is out of range.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags
@@ -49,7 +50,7 @@ _start:
     ini_at rbx, r12
     test rax, rax
     jz .done
-    print "%-7s %-5s = %s\n", rax, rdx, rcx
+    print "line %d: %-7s %-5s = %s\n", r8, rax, rdx, rcx
     inc r12
     jmp .each
 .done:
@@ -58,14 +59,14 @@ _start:
 ```
 ```text
 $ ./build/ini_at
-        user  = ted
-server  host  = localhost
-server  port  = 8080
-log     file  = /tmp/x.log
+line 1:         user  = ted
+line 3: server  host  = localhost
+line 8: server  port  = 8080
+line 6: log     file  = /tmp/x.log
 ```
 
 ## Notes
-- Keys come in the order they first appear in the file. A key given again keeps its first place with the newest value; a section given again adds its keys to the first one.
+- Keys come in the order they first appear in the file (so line numbers need not be in order: see `port`). A key given again keeps its first place with the newest value; a section given again adds its keys to the first one.
 - The strings belong to the handle (valid until [[ini_free]]).
 
 ## Under the hood
