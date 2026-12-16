@@ -1166,13 +1166,13 @@ keymap.add {
 local function run_capture(cmd, opts)
   opts = opts or {}
   local infile
-  if opts.input then                     -- stdin from a file: no pipe to feed
-    infile = os.tmpname()
-    local f = io.open(infile, "wb"); f:write(opts.input); f:close()
-    local wrapped = { "sh", "-c", 'exec "$@" < "$0"', infile }
-    for _, a in ipairs(cmd) do table.insert(wrapped, a) end
-    cmd = wrapped
-  end
+  -- stdin always from a file (empty unless opts.input): no pipe to feed, and
+  -- Lite XL's REDIRECT_DISCARD would give the program a closed stdin
+  infile = os.tmpname()
+  local f = io.open(infile, "wb"); f:write(opts.input or ""); f:close()
+  local wrapped = { "sh", "-c", 'exec "$@" < "$0"', infile }
+  for _, a in ipairs(cmd) do table.insert(wrapped, a) end
+  cmd = wrapped
   local popts = { cwd = opts.cwd, stdin = process.REDIRECT_DISCARD }
   if not opts.stdout_only then popts.stderr = process.REDIRECT_STDOUT end
   if opts.env then popts.env = opts.env end

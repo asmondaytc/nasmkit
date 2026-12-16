@@ -21,6 +21,10 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | F8 | `nasmkit:toggle-breakpoint` | set or remove a breakpoint on the current line (for Shift+F9) |
 | F4 | `nasmkit:next-diagnostic` | go to the next error or warning of the last build ([[#Diagnostics]]) |
 | Shift+F4 | `nasmkit:previous-diagnostic` | go to the previous one |
+| F6 | `nasmkit:run-tests` | run the tests of the file/project (nk test) in a panel; failed checks marked at their lines with the values ([[Lite XL - Tests and Output]]) |
+| Shift+F6 | `nasmkit:run-test-at-caret` | run only the testcase the caret is in |
+| Ctrl+F5 | `nasmkit:run-in-panel` | build, then run with the output in a panel (exit status, time limit, stdin /dev/null; args via `nasmkit:set-run-arguments`) |
+| Ctrl+Shift+F5 | `nasmkit:toggle-run-on-save` | run the program into the panel after each successful build on save (like `nk watch`) |
 | | `nasmkit:clear-diagnostics` | remove all error and warning marks |
 | | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
@@ -293,6 +297,7 @@ config.plugins.nasmkit = { theme = "dracula" }        -- or any theme in a color
 `make install-editor` also links the theme into `~/.config/lite-xl/colors/`, so it can be picked by name anywhere: `core.reload_module("colors.energy-green")`.
 
 ## See also
+- [[Lite XL - Tests and Output]]
 - [[Multi-file Projects]]
 - [[Your First Program]]
 - [[Building with nkbuild]]
