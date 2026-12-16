@@ -1153,9 +1153,181 @@ keymap.add {
   ["shift+f4"]   = "nasmkit:previous-diagnostic",
 }
 
+-- ---- the toolbox for the feature files -------------------------------------
+-- Each file editor/lite-xl/nasmkit/NAME.lua returns function(nk) ... end and
+-- is called with this table once, at start-up. They are loaded from the kit
+-- itself (cfg().root), so the plugin stays a single file to link or copy.
+
+-- run_capture(cmd, opts) - run a program to its end (call from a thread):
+-- returns its output (stdout and stderr together, or only stdout with
+-- opts.stdout_only) and its exit code (nil if it could not be started; the
+-- output is then the reason). opts.cwd: its directory; opts.input: text
+-- for its stdin; opts.env: extra "NAME=value" settings.
+local function run_capture(cmd, opts)
+  opts = opts or {}
+  local infile
+  if opts.input then                     -- stdin from a file: no pipe to feed
+    infile = os.tmpname()
+    local f = io.open(infile, "wb"); f:write(opts.input); f:close()
+    local wrapped = { "sh", "-c", 'exec "$@" < "$0"', infile }
+    for _, a in ipairs(cmd) do table.insert(wrapped, a) end
+    cmd = wrapped
+  end
+  local popts = { cwd = opts.cwd, stdin = process.REDIRECT_DISCARD }
+  if not opts.stdout_only then popts.stderr = process.REDIRECT_STDOUT end
+  if opts.env then popts.env = opts.env end
+  local ok, proc = pcall(process.start, cmd, popts)
+  if not ok then
+    if infile then os.remove(infile) end
+    return tostring(proc), nil
+  end
+  local chunks = {}
+  while true do
+    local s = proc:read_stdout()
+    if s and #s > 0 then
+      table.insert(chunks, s)
+    elseif not proc:running() then
+      local rest = proc:read_stdout()
+      if rest and #rest > 0 then table.insert(chunks, rest) else break end
+    else
+      coroutine.yield(0.02)
+    end
+  end
+  if infile then os.remove(infile) end
+  return table.concat(chunks), proc:returncode()
+end
+
+-- ---- panels: read-only text views at the bottom ---------------------------------
+-- show_panel(name, text, on_line) - open (or reuse) the panel called NAME
+-- under the editor and put TEXT in it; double-clicking a line, or Enter on
+-- it, calls on_line(line_number, line_text). Returns the panel's doc.
+-- append_panel(name, text) adds to the end (for output that keeps coming).
+local PanelView = DocView:extend()
+function PanelView:new(doc)
+  PanelView.super.new(self, doc)
+  self.target_height = 240 * SCALE
+end
+function PanelView:get_name() return self.panel_name end
+-- a fixed-height pane: Lite XL takes the height from the view and resizes
+-- it (dragging the divider) through set_target_size
+function PanelView:set_target_size(axis, value)
+  if axis == "y" then self.target_height = value; return true end
+end
+function PanelView:update(...)
+  self.size.y = self.target_height
+  return PanelView.super.update(self, ...)
+end
+function PanelView:on_mouse_pressed(button, x, y, clicks)
+  local r = PanelView.super.on_mouse_pressed(self, button, x, y, clicks)
+  if clicks == 2 and self.on_line then
+    local line = self.doc:get_selection()
+    self.on_line(line, self.doc.lines[line]:gsub("\n$", ""))
+    return true
+  end
+  return r
+end
+local panels = {}                        -- name -> view
+
+local function set_text(doc, text)
+  doc:remove(1, 1, #doc.lines, #doc.lines[#doc.lines])
+  doc:insert(1, 1, text)
+  doc.new_file = false                   -- (an unnamed doc with text counts
+  doc:clean()                            --  as unsaved: a panel never is)
+  doc.panel_readonly = true
+end
+
+local function show_panel(name, text, on_line)
+  local view = panels[name]
+  if not (view and core.root_view.root_node:get_node_for_view(view)) then
+    local doc = Doc(nil, nil, true)
+    view = PanelView(doc)
+    view.panel_name = name
+    panels[name] = view
+    local node = core.root_view:get_primary_node()
+    node:split("down", view, { y = true }, true)
+  end
+  view.on_line = on_line
+  set_text(view.doc, text or "")
+  view.doc:set_selection(1, 1)
+  return view.doc, view
+end
+
+local function append_panel(name, text)
+  local view = panels[name]
+  if not (view and core.root_view.root_node:get_node_for_view(view)) then
+    return show_panel(name, text)
+  end
+  local doc = view.doc
+  doc:insert(#doc.lines, #doc.lines[#doc.lines] + 1, text)
+  doc.new_file = false
+  doc:clean()
+  doc:set_selection(#doc.lines, 1)
+  view:scroll_to_line(#doc.lines, true)
+  return doc, view
+end
+
+local function close_panel(name)
+  local view = panels[name]
+  if view then
+    local node = core.root_view.root_node:get_node_for_view(view)
+    if node then node:close_view(core.root_view.root_node, view) end
+    panels[name] = nil
+  end
+end
+
+-- panels cannot be typed into (they are output)
+local panel_text_input = DocView.on_text_input
+function DocView:on_text_input(text, ...)
+  if self.doc.panel_readonly then return end
+  return panel_text_input(self, text, ...)
+end
+
+local nk = {
+  cfg = cfg, root = function() return cfg().root end,
+  current_asm = current_asm, save_all_dirty = save_all_dirty,
+  launch = launch, in_terminal = in_terminal, shell_quote = shell_quote,
+  abs_path = abs_path, open_at = open_at, jump_to = jump_to,
+  build = build, run_nkbuild = run_nkbuild, run_capture = run_capture,
+  find_project = find_project, project_root_of = project_root_of,
+  source_files = source_files, definition_patterns = definition_patterns,
+  goto_definition = goto_definition, word_at_caret = word_at_caret,
+  docs = docs, show_help = show_help,
+  parse_diagnostics = parse_diagnostics, set_diagnostics = set_diagnostics,
+  clear_diagnostics = clear_diagnostics, line_diagnostics = line_diagnostics,
+  diagnostics = function() return diag_order end,
+  breakpoints = function() return breakpoints end,
+  gdb_breakpoint_args = gdb_breakpoint_args,
+  show_panel = show_panel, append_panel = append_panel, close_panel = close_panel,
+  PanelView = PanelView,
+  modules = {},                          -- name -> what its function returned
+}
+
+do
+  local base = cfg().root .. PATHSEP .. "editor" .. PATHSEP .. "lite-xl" .. PATHSEP
+  package.path = base .. "?.lua;" .. package.path
+  local dir = base .. "nasmkit"
+  local names = {}
+  for _, f in ipairs(system.list_dir(dir) or {}) do
+    local n = f:match("^(.+)%.lua$")
+    if n then table.insert(names, n) end
+  end
+  table.sort(names)
+  for _, n in ipairs(names) do
+    local ok, mod = pcall(require, "nasmkit." .. n)
+    if not ok then
+      core.error("nasmkit: cannot load %s.lua: %s", n, tostring(mod))
+    elseif type(mod) == "function" then
+      local ok2, res = pcall(mod, nk)
+      if ok2 then nk.modules[n] = res or true
+      else core.error("nasmkit: %s.lua: %s", n, tostring(res)) end
+    end
+  end
+end
+
 -- for scripts and tests: require "plugins.nasmkit"
 return {
   diagnostics      = function() return diag_order end,  -- { file, line, severity, msg }
   line_diagnostics = line_diagnostics,                    -- (abs_path, line) -> list or nil
   clear_diagnostics = clear_diagnostics,
+  nk               = nk,                                  -- the toolbox (modules in nk.modules)
 }

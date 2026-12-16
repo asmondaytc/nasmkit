@@ -393,7 +393,7 @@ done
 echo "== Lite XL plugin"
 LXAPP=$(ls "$HOME"/bin/LiteXL*.AppImage 2>/dev/null | head -1)
 if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then
-  luac5.4 -p editor/lite-xl/nasmkit.lua && ok "plugin: Lua syntax" || bad "plugin: Lua syntax"
+  luac5.4 -p editor/lite-xl/nasmkit.lua $(ls editor/lite-xl/nasmkit/*.lua 2>/dev/null) && ok "plugin: Lua syntax (the plugin and its feature files)" || bad "plugin: Lua syntax"
   mkdir -p "$TMP/lx/user/plugins" && (cd "$TMP/lx" && "$LXAPP" --appimage-extract >/dev/null 2>&1)
   ln -s "$ROOT/editor/lite-xl/nasmkit.lua" "$TMP/lx/user/plugins/nasmkit.lua"
   cp tests/lite-xl/plugin_test.lua "$TMP/lx/user/plugins/zz_test.lua"
@@ -414,6 +414,23 @@ if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then
   else
     bad "plugin: headless Lite XL run" "no results"
   fi
+  # every other tests/lite-xl/NAME_test.lua: its own headless Lite XL
+  for t in tests/lite-xl/*_test.lua; do
+    n=$(basename "$t" _test.lua)
+    [[ "$n" == plugin ]] && continue
+    u="$TMP/lx/u_$n"; mkdir -p "$u/plugins"
+    ln -s "$ROOT/editor/lite-xl/nasmkit.lua" "$u/plugins/nasmkit.lua"
+    cp "$t" "$u/plugins/zz_test.lua"
+    ( cd "$TMP/lx" && NASMKIT_HOME="$ROOT" SDL_VIDEODRIVER=dummy LITE_USERDIR="$u" NK_ROOT="$ROOT" NK_TMP="$TMP/lx/t_$n" NK_TEST_RESULT="$TMP/lx/result_$n" \
+        timeout -s KILL 90 "$TMP/lx/squashfs-root/usr/bin/lite-xl" >/dev/null 2>&1 )
+    if [[ -s "$TMP/lx/result_$n" ]]; then
+      while read -r name verdict detail; do
+        [[ "$verdict" == ok ]] && ok "plugin $n: $name" || bad "plugin $n: $name" "$detail"
+      done < "$TMP/lx/result_$n"
+    else
+      bad "plugin $n: headless Lite XL run" "no results"
+    fi
+  done
 else
   skp "Lite XL plugin" "no ~/bin/LiteXL*.AppImage"
 fi
