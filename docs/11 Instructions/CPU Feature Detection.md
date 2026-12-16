@@ -3,7 +3,7 @@ tags: [instruction, concept]
 ---
 # CPU Feature Detection
 
-Not every x86-64 CPU has every instruction. Executing one the CPU lacks raises `SIGILL` (see [[UD2]]). Before using an extension beyond the x86-64 baseline (SSE2), either know your target machine or ask the CPU with [[CPUID]]; for AVX and later, also ask the operating system with `XGETBV`.
+Not every x86-64 CPU has every instruction. Executing one the CPU lacks raises `SIGILL` (see [[UD2]]). Before using an extension beyond the x86-64 baseline (SSE2), either know your target machine or ask the CPU with [[CPUID]]; for AVX and later, also ask the operating system with [[XGETBV]]. In nasmkit programs, [[cpu_has]] ([[simd.inc]]) does both.
 
 ## The baseline and the "levels"
 Every x86-64 CPU has the base integer instructions, x87, MMX, SSE and SSE2, `cmpxchg8b`, `cmov`, `rdtsc`. Linux distributions and compilers group later extensions into *microarchitecture levels*:

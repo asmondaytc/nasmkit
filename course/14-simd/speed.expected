@@ -1,0 +1,2 @@
+all versions count 4082
+SSE2 at least 3 times faster than the plain loop: yes

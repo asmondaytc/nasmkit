@@ -213,17 +213,48 @@ nk_fput_hex:
     ret
 
 ; -----------------------------------------------------------------------------
-; nk_strlen(ptr) -> rax
+; nk_strlen(ptr) -> rax                  modifies only rax (and flags)
+;   SSE2, 16 bytes per step. Every load is a 16-byte ALIGNED block, and an
+;   aligned block never crosses a page boundary (4096 is a multiple of 16),
+;   so the bytes read after the NUL are on the same page as the NUL itself:
+;   it cannot touch an unmapped page. The bytes of the first block that lie
+;   before ptr are masked off. xmm0 and xmm1 are saved in the red zone, so
+;   the xmm registers keep their values as the macros promise.
 ; -----------------------------------------------------------------------------
 nk_strlen:
+    movdqu [rsp - 16], xmm0
+    movdqu [rsp - 32], xmm1
+    mov [rsp - 40], rcx
+    mov [rsp - 48], rdx
+    pxor xmm0, xmm0                     ; 16 zero bytes to compare with
     mov rax, rdi
+    and rax, -16                        ; the aligned block holding ptr[0]
+    mov ecx, edi
+    and ecx, 15                         ; bytes of that block before ptr
+    movdqa xmm1, [rax]
+    pcmpeqb xmm1, xmm0                  ; 0xFF where a byte is 0
+    pmovmskb edx, xmm1                  ; one bit per byte
+    shr edx, cl                         ; forget the bytes before ptr
+    test edx, edx
+    jnz .first
 .scan:
-    cmp byte [rax], 0
-    je .end
-    inc rax
-    jmp .scan
+    add rax, 16
+    movdqa xmm1, [rax]
+    pcmpeqb xmm1, xmm0
+    pmovmskb edx, xmm1
+    test edx, edx
+    jz .scan
+    bsf edx, edx                        ; index of the first 0 in the block
+    add rax, rdx
+    sub rax, rdi                        ; length = address of the NUL - ptr
+    jmp .end
+.first:
+    bsf eax, edx                        ; already counted from ptr
 .end:
-    sub rax, rdi
+    movdqu xmm0, [rsp - 16]
+    movdqu xmm1, [rsp - 32]
+    mov rcx, [rsp - 40]
+    mov rdx, [rsp - 48]
     ret
 
 ; -----------------------------------------------------------------------------

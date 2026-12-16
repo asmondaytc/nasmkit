@@ -51,7 +51,7 @@ first 4 bytes equal: 1, all 5: 0
 - Unlike [[str_eq]] it does not stop at a zero byte, so it works on binary data and on pointer + length pieces (compare a [[next_token]] result: check the length first, then `mem_eq`).
 
 ## Under the hood
-[[nk_mem_eq]] is `repe cmpsb` ([[CMPS]], [[REP]]).
+[[nk_mem_eq]] compares 16 bytes per step with `movdqu` + `pcmpeqb` + `pmovmskb` (SSE2); the last step re-reads the final 16 bytes, overlapping the previous step, so no byte outside the two blocks is read. Below 16 bytes it compares two overlapping qwords, two dwords, or single bytes. About 20 times faster than `repe cmpsb` ([[CMPS]], [[REP]]) on 1000 bytes. The `xmm` registers are saved and restored.
 
 ## See also
 - [[str_eq]], [[mem_copy]], [[mem_set]]

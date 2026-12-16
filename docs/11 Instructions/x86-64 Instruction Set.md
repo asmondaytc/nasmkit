@@ -138,6 +138,7 @@ The syntax throughout is NASM's Intel syntax (`mov dest, src`). If you read GCC 
 | [[UD2]] | guaranteed invalid opcode (SIGILL) |
 | [[CPUID]] | identify the CPU and its features |
 | [[RDTSC]] | read the time-stamp counter (`rdtscp`) |
+| [[XGETBV]] | read XCR0: which register sets the OS saves (AVX check) |
 | [[RDRAND]] | hardware random numbers (`rdseed`) |
 | [[CRC32]] | CRC-32C (Castagnoli) checksum step |
 
@@ -187,8 +188,13 @@ The syntax throughout is NASM's Intel syntax (`mov dest, src`). If you read GCC 
 | [[PMOVMSKB]] | gather sign bits into a general register (`movmskps`, `movmskpd`) |
 | [[PSHUFB]] | byte shuffle by table (SSSE3) |
 | [[PSHUFD]] | dword shuffle by immediate |
+| [[PSADBW]] | sums of absolute byte differences; adding up bytes |
+| [[PMAXSD]] | packed integer min/max (`pminub`, `pmaxsw`, …) |
+| [[VPBROADCASTB]] | one element to every lane (`vpbroadcastd`, `vbroadcastss`, …; AVX2) |
 | [[ADDPS]] | packed float/double arithmetic (`addpd`, `subps`, `mulps`, `divps`, …) |
 | [[SHUFPS]] | shuffle floats/doubles from two sources (`shufpd`) |
+| [[MOVHLPS]] | move the high two floats to the low two (`movlhps`) |
+| [[HADDPS]] | horizontal add of neighbours (`haddpd`, `phaddd`, …) |
 | [[VZEROUPPER]] | clear the upper halves of `ymm` registers before SSE code |
 
 ## Other instructions you may meet
@@ -210,7 +216,6 @@ These have no note of their own. Most are either rarely needed, invalid in 64-bi
 | `prefetchw` | prefetch with intent to write (3DNow!/PRFCHW) | valid on this CPU |
 | `clflush`, `clflushopt`, `clwb` | write back / evict a cache line | valid in user mode |
 | `movnti` | non-temporal store of a general register (SSE2) | valid; order with `sfence` ([[MFENCE]]) |
-| `xgetbv` | read an extended control register (XCR0) | valid; see [[CPU Feature Detection]] |
 | `xsave`, `xrstor`, `xsaveopt`, `xsavec` | save/restore extended register state | valid; used by context-switch code |
 | `fxsave`, `fxrstor` | save/restore x87+SSE state | valid |
 | `rdpid` | read `TSC_AUX` (CPU number) | valid on this CPU; see [[RDTSC]] |

@@ -537,4 +537,4 @@ Two numbers describe the view: the selected item (`r12`) and the first item show
 - **Without a library:** [[Application - todo]] does the same kind of work with escape codes only ([[term_ansi.inc]]), as in lesson 10.
 - **Giving it away:** `nkbuild --static` links ncurses into the program, so it runs on other Linux machines as it is ([[Building with nkbuild#Static linking: programs to give away]]).
 
-Back to the start: [[Course Overview]]
+Next: [[Lesson 14 - SIMD, Many Numbers at Once]]

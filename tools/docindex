@@ -64,9 +64,11 @@ def build():
            "first sentence of each macro note: edit the note, then rerun the tool.", ""]
 
     out += ["## By layer", ""]
+    # known layers in LAYER_FILE order, then the others by name (a set has
+    # no fixed order, so ties must be broken by the name)
     layers = sorted({e[1] for e in entries},
-                    key=lambda l: list(LAYER_FILE.values()).index(l)
-                    if l in LAYER_FILE.values() else 99)
+                    key=lambda l: (list(LAYER_FILE.values()).index(l)
+                                   if l in LAYER_FILE.values() else 99, l))
     for layer in layers:
         out += [f"### [[{layer}]]", "", "| Macro | What it does |", "|---|---|"]
         for name, l, s, shown in sorted(entries, key=lambda e: e[3].lstrip(".")):

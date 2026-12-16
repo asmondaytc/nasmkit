@@ -18,7 +18,7 @@ Packed instructions apply one operation to every lane of a register at once: fou
 | `rcpps` | `xmm, xmm/m128` | approximate `1/b`, relative error ≤ 1.5·2⁻¹² | SSE |
 | `rsqrtps` | `xmm, xmm/m128` | approximate `1/sqrt(b)`, same accuracy | SSE |
 | `andps`, `andnps`, `orps`, `xorps` (`…pd`) | `xmm, xmm/m128` | bitwise logic | SSE / SSE2 · [[XORPS]] |
-| `haddps` / `haddpd` | `xmm, xmm/m128` | add adjacent pairs: `{a0+a1, a2+a3, b0+b1, b2+b3}` | SSE3 |
+| `haddps` / `haddpd` | `xmm, xmm/m128` | add adjacent pairs: `{a0+a1, a2+a3, b0+b1, b2+b3}` | SSE3 · [[HADDPS]] |
 | `hsubps` / `hsubpd` | `xmm, xmm/m128` | subtract adjacent pairs | SSE3 |
 | `addsubps` / `addsubpd` | `xmm, xmm/m128` | even lanes subtract, odd lanes add | SSE3 |
 | `dpps` / `dppd` | `xmm, xmm/m128, imm8` | dot product; imm8 selects inputs and outputs | SSE4.1 |

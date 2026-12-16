@@ -1,0 +1,3 @@
+SSE2:      largest is 1500
+pmaxsd agrees (or SSE4.1 is missing)
+plain loop: largest is 1500
