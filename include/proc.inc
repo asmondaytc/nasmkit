@@ -38,6 +38,9 @@
 ;        ==  !=                     equal / not equal
 ;        <  <=  >  >=               SIGNED compare
 ;        u<  u<=  u>  u>=           UNSIGNED compare (addresses, sizes, bytes)
+;        f<  f<=  f>  f>=  f==  f!= DOUBLE compare (ucomisd): left an xmm
+;                                   register, right xmm or qword [mem];
+;                                   with a NaN all are false except f!=
 ;    LEFT is a register or a sized memory operand (qword [x], byte [rsi]);
 ;    RIGHT a register, immediate, or sized memory if LEFT is a register.
 ;    Or a flag test: zero carry sign overflow parity, or !zero etc.
@@ -86,6 +89,42 @@
   %define __nk_op ""
   %assign %%best 0
   %rep 1
+    __nk_strfind %1, " f<= "
+    %if __nk_pos
+      %define __nk_op "f<="
+      %assign __nk_oplen 5
+      %exitrep
+    %endif
+    __nk_strfind %1, " f>= "
+    %if __nk_pos
+      %define __nk_op "f>="
+      %assign __nk_oplen 5
+      %exitrep
+    %endif
+    __nk_strfind %1, " f== "
+    %if __nk_pos
+      %define __nk_op "f=="
+      %assign __nk_oplen 5
+      %exitrep
+    %endif
+    __nk_strfind %1, " f!= "
+    %if __nk_pos
+      %define __nk_op "f!="
+      %assign __nk_oplen 5
+      %exitrep
+    %endif
+    __nk_strfind %1, " f< "
+    %if __nk_pos
+      %define __nk_op "f<"
+      %assign __nk_oplen 4
+      %exitrep
+    %endif
+    __nk_strfind %1, " f> "
+    %if __nk_pos
+      %define __nk_op "f>"
+      %assign __nk_oplen 4
+      %exitrep
+    %endif
     __nk_strfind %1, " u<= "
     %if __nk_pos
       %define __nk_op "u<="
@@ -330,6 +369,11 @@
     %substr %%rhs %%s __nk_pos + __nk_oplen, %%len - (__nk_pos + __nk_oplen) + 1
     %deftok %%l %%lhs
     %deftok %%r %%rhs
+    %substr %%f __nk_op 1, 1
+    %ifidn %%f, "f"
+      __nk_fcmp %1, %2, %%l, %%r
+      %exitmacro
+    %endif
     %assign %%swap 0
     %ifnum %%l
       %assign %%swap 1                  ; "5 < rax": compare rax, 5 instead
@@ -347,6 +391,73 @@
     __nk_cc_for __nk_op, 1 - %1, %%swap
     j%[__nk_cc] %2
   %endif
+%endmacro
+
+; __nk_fcmp WANT, LABEL, LEFT, RIGHT  (operator in __nk_op: f< f<= f> f>= f== f!=)
+;   ucomisd LEFT, RIGHT, then jumps that treat NaN ("unordered", PF = 1) as
+;   C does: every comparison with a NaN is false, except f!= which is true.
+%macro __nk_fcmp 4.nolist
+  %assign %%x 0
+  %rep 16
+    %ifidni %3, xmm%[%%x]
+      %assign %%x 100
+      %exitrep
+    %endif
+    %assign %%x %%x + 1
+  %endrep
+  %if %%x != 100
+    %defstr %%t %3
+    %strcat %%m "float condition: the left side must be an xmm register, not ", %%t
+    %fatal %%m
+  %endif
+  ucomisd %3, %4
+  %define %%op __nk_op
+  %ifidn %%op, "f>"
+    %if %1
+      ja %2
+    %else
+      jbe %2
+    %endif
+  %elifidn %%op, "f>="
+    %if %1
+      jae %2
+    %else
+      jb %2
+    %endif
+  %elifidn %%op, "f<"
+    %if %1
+      jp %%skip
+      jb %2
+    %else
+      jp %2
+      jae %2
+    %endif
+  %elifidn %%op, "f<="
+    %if %1
+      jp %%skip
+      jbe %2
+    %else
+      jp %2
+      ja %2
+    %endif
+  %elifidn %%op, "f=="
+    %if %1
+      jp %%skip
+      je %2
+    %else
+      jp %2
+      jne %2
+    %endif
+  %elifidn %%op, "f!="
+    %if %1
+      jp %2
+      jne %2
+    %else
+      jp %%skip
+      je %2
+    %endif
+  %endif
+%%skip:
 %endmacro
 
 ; memory on the left of a comparison must say its size

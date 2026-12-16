@@ -21,7 +21,10 @@ extern SDL_SetRenderDrawColor, SDL_RenderClear, SDL_RenderFillRect
 extern SDL_RenderDrawRect, SDL_RenderDrawLine, SDL_RenderDrawPoint
 extern SDL_CreateTexture, SDL_DestroyTexture, SDL_UpdateTexture, SDL_RenderCopy
 extern SDL_PollEvent, SDL_WaitEvent, SDL_GetKeyboardState, SDL_GetMouseState
-extern SDL_ShowSimpleMessageBox
+extern SDL_ShowSimpleMessageBox, SDL_SetRenderDrawBlendMode, SDL_RenderFillRects
+extern SDL_CreateRGBSurfaceWithFormat, SDL_CreateSoftwareRenderer, SDL_FreeSurface
+extern SDL_RWFromFile, SDL_SaveBMP_RW
+extern SDL_SetWindowMinimumSize, SDL_RenderSetLogicalSize
 
 ; SDL_Init flags
 %define SDL_INIT_TIMER          0x0001
@@ -39,6 +42,10 @@ extern SDL_ShowSimpleMessageBox
 %define SDL_RENDERER_ACCELERATED   2
 %define SDL_RENDERER_PRESENTVSYNC  4
 
+%define SDL_PIXELFORMAT_RGB888      0x16161804
+%define SDL_BLENDMODE_NONE      0
+%define SDL_BLENDMODE_BLEND     1
+
 ; events: SDL_Event is a 56-byte union; .type is the dword at offset 0
 %define SDL_EVENT_SIZE          56
 %define SDL_QUIT                0x100
@@ -50,6 +57,7 @@ extern SDL_ShowSimpleMessageBox
 %define ev_type                 0       ; dword
 %define ev_key_scancode         16      ; dword (SDL_KEYDOWN/UP)
 %define ev_key_sym              20      ; dword  SDLK_* value
+%define ev_key_repeat           13      ; byte: 1 if the key is auto-repeating
 %define ev_motion_x             20      ; dword (SDL_MOUSEMOTION)
 %define ev_motion_y             24
 %define ev_button_x             20      ; dword (SDL_MOUSEBUTTON*)

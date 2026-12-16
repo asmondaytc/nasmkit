@@ -35,6 +35,7 @@ out=$(tests/build/ccallf_test 2>&1)
 echo "== proc and control flow"
 out=$(tests/build/proc_test 2>&1)
 if diff <(echo "$out") tests/proc_test.expected >"$TMP/d"; then ok "proc/local/uses/.if/.while/.repeat"; else bad "proc/local/uses/.if/.while/.repeat" "$(cat "$TMP/d")"; fi
+if diff <(tests/build/fcond_test) tests/fcond_test.expected >/dev/null; then ok "float conditions (216 cases incl. NaN, -0.0, inf)"; else bad "float conditions"; fi
 [[ "$(tests/build/proc_c_test)" == "-7 -7 0 5 13 42 1000 " ]] && ok "proc as a C callback (qsort)" || bad "proc as a C callback" "$(tests/build/proc_c_test)"
 
 echo "== formatting and strings"
@@ -207,7 +208,7 @@ else
 fi
 
 echo "== applications"
-for app in todo notes; do
+for app in todo notes snake; do
   out=$(tools/nkbuild "apps/$app" 2>&1) && ok "apps/$app builds" || bad "apps/$app builds" "$(echo "$out" | tail -5)"
 done
 T2="$TMP/todo.txt"
@@ -235,6 +236,20 @@ GDB
 else
   skp "notes" "no display"
 fi
+
+fails=0
+for seed in 1 2 3 7 42 1000 12345 99999; do
+  [[ "$(apps/snake/build/snake --test $seed 3000)" == "$(python3 -I tests/snake_model.py $seed 3000)" ]] || fails=$((fails+1))
+done
+[[ $fails -eq 0 ]] && ok "snake rules match an independent model (8 seeds)" || bad "snake vs model" "$fails seeds differ"
+out=$(apps/snake/build/snake --shot "$TMP/snake.bmp" 7 400 2>&1)
+python3 -I -c "
+import struct,sys
+d=open(sys.argv[1],'rb').read()
+w,h=struct.unpack('<ii',d[18:26]); sys.exit(0 if d[:2]==b'BM' and (w,abs(h))==(768,576) else 1)" "$TMP/snake.bmp" 2>/dev/null \
+  && ok "snake draws a frame without a window (768x576 BMP)" || bad "snake --shot" "$out"
+SDL_VIDEODRIVER=dummy HOME="$TMP" timeout 1 apps/snake/build/snake >/dev/null 2>&1; rc=$?
+[[ $rc -eq 124 ]] && ok "snake game loop runs (dummy video)" || bad "snake game loop" "rc=$rc"
 
 echo "== documentation"
 if out=$(tools/doccheck 2>&1); then ok "docs: every macro has a note, links resolve"; else bad "docs (tools/doccheck)" "$(echo "$out" | head -20)"; fi
