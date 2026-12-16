@@ -121,6 +121,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 |---|---|
 | [[Application - todo]] | a full-screen terminal to-do list: `proc`/`.if`, a `vec` of structs, safe file saving, arrow keys, line input (3 files) |
 | [[Application - notes]] | a GTK text editor: buttons, shortcuts, file dialogs, unsaved-changes prompt (2 files) |
+| [[Application - snake]] | an SDL2 game: fixed-step loop, turn queue, doubles, random food, test modes that check rules and picture (3 files) |
 
 ## How do I…
 

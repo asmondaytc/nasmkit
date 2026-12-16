@@ -252,6 +252,7 @@ On quit: print the statistics with `printf` (`%u` with the values in `rsi`, `rdx
 All functions used here are declared in [[sdl2.inc]], except `printf` (declared with `extern` in the program).
 
 ## See also
+- [[Application - snake]]: a complete game on this loop, with a fixed time step, a turn queue and headless tests
 - [[Example - sdl_demo]]
 - [[sdl2.inc]], [[SDL2 Constants]]
 - [[Recipe - Measure Time and Sleep]]: timing without SDL

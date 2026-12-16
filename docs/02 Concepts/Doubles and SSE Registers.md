@@ -35,6 +35,19 @@ After `ucomisd`, branch with the unsigned conditions: `ja`, `jae`, `jb`, `jbe`, 
 
 If either value is NaN, the comparison is "unordered" and sets ZF, CF and PF all to 1. That makes **`jb`, `jbe` and `je` jump as if the comparison were true**, which is rarely what you want. Only `ja` and `jae` (and `jne`) are false for NaN. Either test `jp` first (`jp .unordered`), or arrange the comparison so the "true" branch uses `ja`/`jae`: to test `a < b`, write `ucomisd xmm_b, xmm_a` then `ja`. The full table is in [[Floating-Point Comparisons]] and [[COMISD]].
 
+**With `proc.inc`, let the macros do this.** The `f` operators of [[if|.if]], [[while|.while]] and the other control-flow macros emit `ucomisd` and the right jumps, including the NaN handling, so you never have to pick a `jcc`:
+
+```nasm
+    .if xmm0 f< qword [limit]       ; ucomisd xmm0,[limit] / jp ..end / jae ..end
+        ...
+    .endif
+    .if xmm0 f!= xmm0               ; true only for NaN
+        ...
+    .endif
+```
+
+The left side must be an `xmm` register, the right side an `xmm` register or a `qword [...]`. With a NaN every comparison is false except `f!=`, as in C. Hand-written `ucomisd` and `jcc`, as described above, is still what runs underneath.
+
 ## Double constants
 
 There is no instruction that loads a floating-point immediate. Three ways to get a constant into an `xmm` register:
@@ -179,6 +192,7 @@ Points to notice:
 | `cvtsi2sd xmm0, [n]` | NASM 3.01 picks `dword` without warning. Write `cvtsi2sd xmm0, qword [n]`. |
 | `jg` after `ucomisd` | wrong flags; use `ja` |
 | `jb`/`jbe`/`je` after `ucomisd` with a NaN | taken (unordered sets CF and ZF); check `jp` first or compare the other way round and use `ja`/`jae` |
+| `.if xmm0 < xmm1` | the integer operators do not take `xmm` registers; use `f<` |
 | float (32-bit) data loaded with `movsd` | garbage; use `movss` + `cvtss2sd` |
 
 ## See also

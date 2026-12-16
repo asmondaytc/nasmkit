@@ -60,6 +60,7 @@ _start:
   ```
 - A flag-name condition tests the flags as they are at the top of the loop, which is after the previous pass's last instruction.
 - Loops nest; [[break|.break]] and [[continue|.continue]] act on the innermost one.
+- **Doubles** work as in [[if|.if]]: `.while xmm0 f< qword [limit]` (left side an `xmm` register; with a NaN the condition is false, so the loop ends).
 - `.while` without `.endw` inside a proc: `fatal: unclosed .while before endproc`.
 
 ## Under the hood

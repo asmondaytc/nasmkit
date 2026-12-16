@@ -218,6 +218,7 @@ Masks are used with the logic instructions ([[XORPS]]): `andpd` keeps lanes wher
 | `abs(a - b) < eps` | `subsd`, `andpd` with `0x7FFF…` mask, `ucomisd xmm0, [eps]`, `jb` |
 
 ## See also
+- [[if|.if]]: nasmkit's `f<` `f<=` `f>` `f>=` `f==` `f!=` conditions emit `ucomisd` and these jumps for you, with the NaN cases right
 - [[COMISD]]: full reference for `comisd`/`ucomisd`
 - [[MINSD]], [[PCMPEQB]] (integer compares), [[PMOVMSKB]]
 - [[Condition Codes]], [[Flags Register]], [[Jcc]]

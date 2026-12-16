@@ -34,6 +34,14 @@ Flags for `SDL_CreateRenderer`; OR them together.
 | `SDL_RENDERER_ACCELERATED` | 2 | use the GPU |
 | `SDL_RENDERER_PRESENTVSYNC` | 4 | `SDL_RenderPresent` waits for the display refresh: steady frame rate without `SDL_Delay` |
 
+## Surfaces and blending
+
+| Name | Value | Meaning |
+|---|---|---|
+| `SDL_PIXELFORMAT_RGB888` | 0x16161804 | 32 bits per pixel, 8 bits each of red, green, blue (the top byte unused): the format for `SDL_CreateRGBSurfaceWithFormat` when you render into memory |
+| `SDL_BLENDMODE_NONE` | 0 | `SDL_SetRenderDrawBlendMode`: draw colours replace what is there (the default) |
+| `SDL_BLENDMODE_BLEND` | 1 | alpha blending: a colour with alpha 120 is drawn see-through (used to dim the screen) |
+
 ## Events
 `SDL_PollEvent` fills a 56-byte buffer. The dword at offset `ev_type` tells which event it is; the other fields depend on the type.
 
@@ -48,13 +56,14 @@ Flags for `SDL_CreateRenderer`; OR them together.
 | `SDL_MOUSEBUTTONUP` | 0x402 | a mouse button was released |
 
 ## Event field offsets
-All fields are dwords; read them with `dword [event + ev_…]` or a 32-bit register.
+All fields are dwords, except `ev_key_repeat`, which is a byte; read them with `dword [event + ev_…]` or a 32-bit register.
 
 | Name | Value | Valid for | Field |
 |---|---|---|---|
 | `ev_type` | 0 | every event | event type (`SDL_QUIT`, …) |
 | `ev_key_scancode` | 16 | `SDL_KEYDOWN`, `SDL_KEYUP` | physical key position (index into `SDL_GetKeyboardState`) |
 | `ev_key_sym` | 20 | `SDL_KEYDOWN`, `SDL_KEYUP` | key code: `SDLK_*` or the character |
+| `ev_key_repeat` | 13 | `SDL_KEYDOWN` | **byte**: 1 if this is an automatic repeat of a held key, 0 for a real press: `movzx ecx, byte [event + ev_key_repeat]` |
 | `ev_motion_x` | 20 | `SDL_MOUSEMOTION` | mouse x in window pixels |
 | `ev_motion_y` | 24 | `SDL_MOUSEMOTION` | mouse y |
 | `ev_button_x` | 20 | `SDL_MOUSEBUTTON*` | x where the button changed |

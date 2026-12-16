@@ -268,6 +268,7 @@ The macros in [[proc.inc]] check their structure and stop the build at the first
 | `fatal: proc argument names must be identifiers` | e.g. `proc f, 5` | use names |
 | ``symbol `..@4.next0' not defined`` (any number) | an `.if` never closed, outside a proc | add the `.endif` |
 | `fatal: proc argument rax is a register name: pick another name` (also `fatal: local ecx is a register name: ...`) | an argument or local named like a register | rename it |
+| `fatal: float condition: the left side must be an xmm register, not rax` | an `f` operator (`f<`, `f==` …) with an integer register or memory on the left | load the double into an `xmm` register (`movsd xmm0, [x]`) and compare that; use `<`, `u<` … for integers |
 
 ## Linker errors
 

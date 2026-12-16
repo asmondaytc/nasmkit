@@ -58,6 +58,15 @@ global main
 | `SDL_GetKeyboardState` | `const Uint8 *SDL_GetKeyboardState(int *numkeys)` | `rax` = array of key states indexed by scancode (1 = held); `numkeys` may be NULL |
 | `SDL_GetMouseState` | `Uint32 SDL_GetMouseState(int *x, int *y)` | mouse position into two dwords; `eax` = button bits |
 | `SDL_ShowSimpleMessageBox` | `int SDL_ShowSimpleMessageBox(Uint32 flags, const char *title, const char *msg, SDL_Window *parent)` | message box; flags `0x10` error, `0x20` warning, `0x40` info |
+| `SDL_SetRenderDrawBlendMode` | `int SDL_SetRenderDrawBlendMode(SDL_Renderer *r, SDL_BlendMode mode)` | `SDL_BLENDMODE_BLEND`: the alpha of the draw colour makes shapes see-through |
+| `SDL_RenderFillRects` | `int SDL_RenderFillRects(SDL_Renderer *r, const SDL_Rect *rects, int count)` | many filled rectangles in one call (an array of `SDL_Rect`) |
+| `SDL_RenderSetLogicalSize` | `int SDL_RenderSetLogicalSize(SDL_Renderer *r, int w, int h)` | draw in fixed coordinates, scaled to the window |
+| `SDL_SetWindowMinimumSize` | `void SDL_SetWindowMinimumSize(SDL_Window *w, int min_w, int min_h)` | for resizable windows |
+| `SDL_CreateRGBSurfaceWithFormat` | `SDL_Surface *SDL_CreateRGBSurfaceWithFormat(Uint32 flags, int w, int h, int depth, Uint32 format)` | an image in memory: `ccall ..., 0, 640, 480, 32, SDL_PIXELFORMAT_RGB888` |
+| `SDL_CreateSoftwareRenderer` | `SDL_Renderer *SDL_CreateSoftwareRenderer(SDL_Surface *s)` | a renderer that draws into that surface: no window, no display needed |
+| `SDL_FreeSurface` | `void SDL_FreeSurface(SDL_Surface *s)` | free it |
+| `SDL_RWFromFile` | `SDL_RWops *SDL_RWFromFile(const char *file, const char *mode)` | open a file for SDL (`"wb"` to write) |
+| `SDL_SaveBMP_RW` | `int SDL_SaveBMP_RW(SDL_Surface *s, SDL_RWops *dst, int freedst)` | save a surface as BMP; `freedst` 1 closes the file. (`SDL_SaveBMP` in C is a macro over this.) `eax` = 0 or negative |
 
 Arguments declared as `Uint8`, `Uint32` or `int` take any 64-bit register or immediate; the callee reads only the bits it needs.
 
@@ -188,9 +197,12 @@ quit after 300 frames
 - **Drain all events every frame** (loop until `SDL_PollEvent` returns 0). Otherwise the window stops responding and the desktop may offer to kill it.
 - **`SDL_QUIT` is the event type 0x100**; `SDL_Quit` is the function. NASM names are case-sensitive, so both coexist.
 - **Frame timing:** with `SDL_RENDERER_PRESENTVSYNC`, `SDL_RenderPresent` waits for the display refresh, and no `SDL_Delay` is needed. Without it, delay about 16 ms per frame for 60 frames per second.
+- **Drawing without a window** (screenshots, automated tests): create a surface with `SDL_CreateRGBSurfaceWithFormat`, a renderer for it with `SDL_CreateSoftwareRenderer`, draw with the same calls as on screen, then save it with `SDL_SaveBMP_RW, surface, rax_from_SDL_RWFromFile, 1`. `SDL_Init` with 0 is enough; no display is touched. [[Application - snake]] uses this for its `--shot` mode, and the test suite checks the picture.
+- **Held keys repeat:** `SDL_KEYDOWN` arrives again while a key is held. `byte [event + ev_key_repeat]` is 1 for those repeats; ignore them for keys that toggle something (pause).
 - `SDL_GetMouseState` and `SDL_GetKeyboardState` read the current state, useful for continuous movement while a key is held; events are better for single presses.
 
 ## See also
+- [[Application - snake]]: a complete game built on this layer
 - [[Recipe - SDL2 Game Loop]]
 - [[Example - sdl_demo]]
 - [[SDL2 Constants]]

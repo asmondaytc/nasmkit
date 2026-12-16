@@ -68,6 +68,7 @@ Exactly equal and not NaN:
 - The x87 equivalent is `fcomi`/`fucomi`, which sets the same flags ([[x87 FPU]]).
 
 ## See also
+- [[if|.if]]: with `proc.inc`, `.if xmm0 f< xmm1` emits `ucomisd` plus the right jumps (NaN handled as in C)
 - [[Floating-Point Comparisons]]
 - [[Jcc]], [[Condition Codes]], [[Flags Register]]
 - [[MINSD]]

@@ -46,6 +46,7 @@ _start:
 ```
 
 ## Notes
+- `COND` can compare doubles: `.until xmm0 f>= qword [target]` (see [[if|.if]]; a NaN makes the condition false, so the loop goes on).
 - The sense is the opposite of [[while|.while]]: `.while` runs **while** true, `.until` stops **when** true.
 - `.until` without an open `.repeat` (or with an `.if` still open inside it) stops the build: `fatal: .until without a matching .repeat (or an unclosed .if inside it)`.
 

@@ -157,6 +157,7 @@ The output goes to `build/` next to the file, as for any single file. `greet.asm
 Two full programs in the nasmkit repository are built exactly this way and are worth reading as models:
 - [[Application - todo]]: a full-screen terminal program in three files (`apps/todo`)
 - [[Application - notes]]: a GTK editor in two files (`apps/notes`)
+- [[Application - snake]]: an SDL2 game in three files (`apps/snake`), its rules in a file with no SDL so they can be tested alone
 
 ## See also
 - [[Building with nkbuild]], [[Starting a Program with nknew]], [[Lite XL Workflow]]

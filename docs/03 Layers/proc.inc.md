@@ -30,7 +30,7 @@ It includes [[ccall.inc]] (and so [[syscalls.inc]]) and [[io.inc]], so [[jerr]],
 | [[break\|.break]] `[COND]` | leave the innermost loop |
 | [[continue\|.continue]] `[COND]` | next pass of the innermost loop |
 
-Conditions (`COND`) are described in full in [[if|.if]]: `LEFT OP RIGHT` with spaces around the operator; `== !=`; **signed** `< <= > >=`; **unsigned** `u< u<= u> u>=`; flag names (`zero`, `!carry`…); a single operand (true if non-zero); parts joined with `&&` or with `||`.
+Conditions (`COND`) are described in full in [[if|.if]]: `LEFT OP RIGHT` with spaces around the operator; `== !=`; **signed** `< <= > >=`; **unsigned** `u< u<= u> u>=`; **doubles** `f< f<= f> f>= f== f!=` (left side an `xmm` register, NaN handled as in C); flag names (`zero`, `!carry`…); a single operand (true if non-zero); parts joined with `&&` or with `||`.
 
 ## A complete program
 
@@ -82,6 +82,7 @@ _start:
 - **Print macros and calls change `rax`.** `print_lit` is a `write` system call: afterwards `rax` holds the byte count. So `.if rax` or `.while rcx < 10` right after printing tests the wrong thing. Keep values that must survive in `rbx`, `r12`–`r15` (declared with [[uses]]) or in [[local]] variables. See [[Clobbered Registers]].
 - **A proc that changes `rbx`, `r12`–`r15` must list them in [[uses]].** Otherwise it breaks its *caller*, which expects those registers unchanged after [[invoke]] (a loop counter in `rbx` suddenly changes; C code calling the proc can crash).
 - **Signed versus unsigned.** `<` treats `-1` as less than `1`; `u<` treats it as the largest number. Use `u`-operators for sizes, counts, addresses and bytes.
+- **Double comparisons need an `xmm` register on the left** (`.if xmm0 f< qword [x]`); there is no immediate form, so keep constants in memory. The `xmm` registers are not preserved by library calls or C functions: reload doubles after a [[print]] or [[invoke]].
 - **Memory on the left of a condition needs a size** (`qword [count]`), and operators need spaces (`rax > 10`). Both are checked.
 - **[[break|.break]] and [[continue|.continue]] act on the innermost loop**, even from inside `.if` blocks. There is no labelled break.
 - **No nested procs.** One [[proc]] … [[endproc]] at a time.
@@ -92,6 +93,7 @@ _start:
 
 - [[proc]] emits the label, `push rbp`, `mov rbp, rsp`, `sub rsp, FRAME` and stores the argument registers at `[rbp-8]`, `[rbp-16]`, …; [[endproc]] emits `pop` for the [[uses]] registers, `leave`, `ret`, and fixes `FRAME`.
 - `.if` blocks use NASM's context stack (`%push`/`%pop`) to pair `.if` with `.endif` and to name their labels (`..@12.end`). Loops get file-wide numbers (`..@nkloop3_end`) so `.break` can find the innermost loop through any number of `.if` blocks. Labels starting with `..@` never disturb your `.local` labels. See [[Context Stack]].
+- Double conditions become `ucomisd` plus one or two jumps; the extra `jp` makes a NaN count as false (true for `f!=`), as in C.
 - Conditions are parsed as text by the preprocessor (`%defstr`, `%substr`, `%deftok`), which is why operators need spaces around them.
 
 ## See also

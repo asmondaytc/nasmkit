@@ -22,7 +22,7 @@ The output is one line per check, grouped, then a summary. The exit status is 0 
 == documentation
   PASS  docs: every macro has a note, links resolve
 
-70 passed, 0 failed, 0 skipped
+75 passed, 0 failed, 0 skipped
 ```
 
 A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
@@ -39,6 +39,7 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | or_die exit status | `or_die` exits with status 1 |
 | | ccallf double arguments | `tests/ccallf_test` (linked with `-lm`) passes doubles in every accepted form (xmm register, `qword [mem]`, literal, negated `%define`) to `printf` and `pow`: [[ccallf]] |
 | **proc and control flow** | proc/local/uses/.if/.while/.repeat | `tests/proc_test` output equals `tests/proc_test.expected`: six arguments, recursion, `.if`/`.elseif`/`.else` with signed and unsigned operators, `&&`, `\|\|`, flag names, nested `.repeat`/`.while` with `.break`, buffers and their alignment, [[uses]] keeping `rbx`/`r15`, and names removed at `endproc` (a global `count` and a label named like an argument work afterwards). See [[proc.inc]]. |
+| | float conditions (216 cases incl. NaN, -0.0, inf) | `tests/fcond_test` evaluates `f<` `f<=` `f>` `f>=` `f==` `f!=` in `.if` and `.while` for every pair of 1, 2, -0.0, 0.0, NaN and infinity; the output must match IEEE rules (`tests/fcond_test.expected`, made with Python) |
 | | proc as a C callback (qsort) | `tests/proc_c_test` sorts an array with libc's `qsort`, calling a [[proc]] as the comparator |
 | **formatting and strings** | print/sprint conversions, widths, flags | `tests/print_test` output equals `tests/print_test.expected`: every [[print]] conversion, width/flag/precision, `%S`, the `(missing arg)` marker, [[sprint]] with and without truncation, arguments in the registers the macro itself uses |
 | | print matches C formatting on N random cases | `tests/fmt_compare.py` generates about 2000 random integer and double cases with a fresh seed, `nkbuild` assembles them, and the output must equal Python's `%` formatting (C's rules) byte for byte; N is the number of cases |
@@ -85,10 +86,13 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **graphics** | sdl2 runs (dummy video) | `examples/sdl_demo` with `SDL_VIDEODRIVER=dummy` must still be running after 1 s (no window appears) |
 | | gtk callback | `examples/gtk_hello` under gdb: stops at `gtk_main`, calls the `on_click` callback by hand, checks the label text `Clicked 1 time(s)` |
 | | paint: events + cairo render | `examples/paint` under gdb: fakes a button press and a motion event, checks that 2 points were recorded, renders `on_draw` into a 100×60 PNG |
-| **applications** | apps/todo builds, apps/notes builds | `nkbuild apps/todo` and `nkbuild apps/notes` |
+| **applications** | apps/todo builds, apps/notes builds, apps/snake builds | `nkbuild apps/todo`, `nkbuild apps/notes`, `nkbuild apps/snake` |
 | | todo -a / -l | three items added from the command line, then listed |
 | | todo full-screen: move, toggle, add, reorder, delete | a scripted key session in a pseudo-terminal (Down, Space, `a` + text, `KK`, Home, `d`, `q`); the saved file must contain exactly the expected three lines (see [[Application - todo]]) |
 | | notes: load, edit (title *), save | `apps/notes` under gdb: loads a file, inserts text, checks the window title shows `*`, calls `doc_save`, checks the new title and the saved file (needs a display; see [[Application - notes]]) |
+| | snake rules match an independent model (8 seeds) | `apps/snake/build/snake --test SEED 3000` and `tests/snake_model.py SEED 3000` (a Python re-implementation of the rules, generator and autopilot) must print the same line for 8 seeds (see [[Application - snake]]) |
+| | snake draws a frame without a window | `snake --shot FILE 7 400` must write a 768×576 BMP, drawn through a software renderer (no display needed) |
+| | snake game loop runs (dummy video) | the windowed game with `SDL_VIDEODRIVER=dummy` must still be running after 1 s |
 | **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
 
 The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.

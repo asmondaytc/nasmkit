@@ -49,6 +49,7 @@ _start:
 `.continue rbx == 3` skips printing 3.
 
 ## Notes
+- The condition can compare doubles: `.continue xmm0 f== qword [skip]` (see [[if|.if]]).
 - **Update the loop variable before `.continue`**, as the example does with `inc rbx` at the top of the body. A `.continue` placed before the increment loops forever.
 - It targets the innermost loop, also from inside nested `.if` blocks.
 - Outside any loop the build stops: `fatal: .continue outside a .while/.repeat loop`.

@@ -47,6 +47,7 @@ _start:
 ```
 
 ## Notes
+- The condition can compare doubles: `.break xmm0 f> qword [limit]` (see [[if|.if]]).
 - `.break CONDITION` is one `cmp` and one jump, cheaper and clearer than `.if CONDITION` / `.break` / `.endif`.
 - It always targets the **innermost** loop, also from inside nested `.if` blocks. To leave an outer loop, set a flag variable and test it, or jump to a label of your own after the outer loop.
 - Outside any loop the build stops: `fatal: .break outside a .while/.repeat loop`.
