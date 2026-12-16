@@ -23,9 +23,9 @@
 ;                                arbitrary. Do not add keys while walking.
 ;    map_free M                  release everything
 ;  [M + Map.count] = number of keys. Keys are copied, so the caller's string
-;  can change afterwards. A value address from map_slot is valid until the
-;  next key is added. Memory comes from heap.inc; out of memory stops the
-;  program. Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11.
+;  can change afterwards. A value address from map_slot is valid until a
+;  NEW key is added (setting or reading existing keys never moves anything).
+;  Memory comes from heap.inc; out of memory stops the program. Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11.
 ; =============================================================================
 
 %ifndef NASMKIT_MAP_INC

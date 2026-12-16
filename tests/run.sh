@@ -126,8 +126,9 @@ n=$("$ROOT/tools/nkbuild" "$TMP/proj/demo" | grep -c '^+ nasm')
 sleep 1.1; touch "$TMP/proj/demo/include/greet.inc"
 n=$("$ROOT/tools/nkbuild" "$TMP/proj/demo" | grep -c '^+ nasm')
 [[ $n -eq 2 ]] && ok "project: changed header reassembles its users" || bad "project: changed header" "reassembled $n"
-out=$("$ROOT/tools/nkbuild" --single "$TMP/proj/demo/src/greet.asm" 2>&1)
-[[ "$out" != *"built:"* ]] && ok "--single builds one file (greet.asm alone has no _start: link fails)" || bad "--single" "$out"
+out=$("$ROOT/tools/nkbuild" --single -f "$TMP/proj/demo/src/greet.asm" 2>&1)
+[[ $(echo "$out" | grep -c '^+ nasm') -eq 1 && "$out" == *"-I $TMP/proj/demo/include/"* && "$out" != *"error"* ]] \
+  && ok "--single assembles one file, with the project's include dirs" || bad "--single" "$out"
 
 check "hello" bash -c "$B/hello x | grep -q 'given 1 argument'"
 

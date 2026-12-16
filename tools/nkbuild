@@ -59,13 +59,16 @@ target="$(readlink -f "$1")"
 
 # ---- find a project ---------------------------------------------------------
 project=""
-if (( ! single )); then
-    d="$target"; [[ -d "$d" ]] || d="$(dirname "$d")"
-    while :; do
-        if [[ -f "$d/nkproject" ]]; then project="$d"; break; fi
-        [[ "$d" == "/" ]] && break
-        d="$(dirname "$d")"
-    done
+d="$target"; [[ -d "$d" ]] || d="$(dirname "$d")"
+while :; do
+    if [[ -f "$d/nkproject" ]]; then project="$d"; break; fi
+    [[ "$d" == "/" ]] && break
+    d="$(dirname "$d")"
+done
+single_project=""
+if (( single )) && [[ -n "$project" ]]; then
+    single_project="$project"           # --single: one file, but with the
+    project=""                          # project's include directories
 fi
 if [[ -d "$target" && -z "$project" ]]; then
     echo "nkbuild: $1 is a directory without an nkproject file" >&2; exit 2
@@ -105,6 +108,12 @@ else
     [[ -f "$target" ]] || { echo "nkbuild: $1 is not a file" >&2; exit 2; }
     sources=("$target")
     name="$(basename "$target" .asm)"
+    if [[ -n "$single_project" ]]; then
+        inc="$(sed -nE 's/^[[:space:]]*include[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$single_project/nkproject" | tail -1)"
+        [[ -z "$inc" && -d "$single_project/include" ]] && inc="include"
+        read -r -a incs <<< "$inc"
+        for i in "${incs[@]}"; do incdirs+=(-I "$single_project/$i/"); done
+    fi
     outdir="$(dirname "$target")/build"
     objdir="$outdir"
     basedir="$(dirname "$target")"

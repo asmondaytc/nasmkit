@@ -196,7 +196,21 @@ nk_map_slotn:
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
-    ; make sure there is room: used + 1 <= 3/4 cap
+    mov rsi, r12
+    mov rdx, r13
+    call hash
+    mov r14, rax
+    ; an existing key: return its slot without touching the table
+    cmp qword [rbx + Map.cap], 0
+    je .check_room
+    call find
+    test rax, rax
+    jz .check_room
+    lea rax, [rax + Slot.value]
+    xor edx, edx
+    jmp .ret
+.check_room:
+    ; a new key: make sure there is room: used + 1 <= 3/4 cap
     mov rax, [rbx + Map.used]
     inc rax
     shl rax, 2
@@ -212,16 +226,7 @@ nk_map_slotn:
 .newcap:
     call rehash
 .room:
-    mov rsi, r12
-    mov rdx, r13
-    call hash
-    mov r14, rax
-    call find
-    test rax, rax
-    jz .insert
-    lea rax, [rax + Slot.value]
-    xor edx, edx
-    jmp .ret
+    call find                           ; (not there) rdx = where to insert
 .insert:
     ; rdx = slot to use; copy the key (with a NUL after it)
     push rdx
