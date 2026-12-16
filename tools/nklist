@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""nklist - the machine code of every source line, from NASM's listing.
+
+    nklist FILE.asm             each line that makes bytes: its section, offset
+                                in that section, size, the first bytes, the line
+    nklist -e LINE FILE.asm     what line LINE becomes: every instruction and
+                                data line its macros expand to (nested macros
+                                flattened), with section, offset and bytes
+    nklist --tsv FILE.asm       the same facts as tab-separated records (for
+                                the Lite XL plugin and scripts; format below)
+  options:
+    --text BUF                  assemble the text in BUF as if it were FILE
+                                (same directory, same include paths): an
+                                editor buffer that is not saved yet
+    -o OBJ                      keep the object file (default: thrown away)
+
+FILE is assembled the way tools/nkbuild assembles it (nasm -f elf64, from
+FILE's directory, -I for the kit's include/, the project's include
+directories when an nkproject file is above FILE, and FILE's directory),
+with a listing that shows every macro expansion (-Lfe: also .nolist ones).
+Each listing line is charged to the line of FILE it came from: a macro
+call, %include or %rep gets everything it expanded to.
+
+Bytes the linker fills in (addresses of symbols in other sections or
+files) are shown as ??. "res" lines (resb, resq) reserve space and have no
+bytes; their size is still given.
+
+--tsv records (fields separated by tabs; offsets in hex):
+  S line kind section offset size others first-bytes
+      one per line of FILE that makes bytes or reserves space.
+      kind: insn, data, res, macro (a macro call, proc, .if ...), include,
+      rep; section/offset: where its first byte is (its own section, the
+      one in force when the line starts); size: bytes in that section;
+      others: bytes it put in other sections ("-" or ".rodata:3,.data:8");
+      first-bytes: up to 16 bytes in hex (?? = filled in by the linker)
+  R line depth section offset size bytes text
+      one per instruction, data or label line the line expands to (depth 0:
+      the line itself); offset/bytes "-" when it makes none (labels,
+      section switches); bytes is the full hex (up to 4096 bytes)
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MAX_BYTES = 4096
+
+
+def project_of(path):
+    d = os.path.dirname(path)
+    while True:
+        if os.path.isfile(os.path.join(d, "nkproject")):
+            return d
+        up = os.path.dirname(d)
+        if up == d:
+            return None
+        d = up
+
+
+def project_includes(project):
+    inc = ""
+    with open(os.path.join(project, "nkproject"), encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = re.match(r"^\s*include\s*=\s*(.*\S)\s*$", line)
+            if m:
+                inc = m.group(1)
+    if not inc and os.path.isdir(os.path.join(project, "include")):
+        inc = "include"
+    return [os.path.join(project, i) + "/" for i in inc.split()]
+
+
+def assemble(src, text_file, obj, lst):
+    """Run nasm like nkbuild does, with a full listing. Returns (ok, messages)."""
+    srcdir = os.path.dirname(src)
+    cmd = ["nasm", "-f", "elf64", "-Lfe", "-l", lst, "-o", obj, "-I", ROOT + "/include/"]
+    project = project_of(src)
+    if project:
+        for i in project_includes(project):
+            cmd += ["-I", i]
+    cmd += ["-I", srcdir + "/", text_file or src]
+    p = subprocess.run(cmd, cwd=srcdir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors="replace")
+    msgs = p.stdout
+    if text_file:                            # name the real file in messages
+        msgs = msgs.replace(text_file, src)
+    return p.returncode == 0, msgs
+
+
+# ---- reading the listing ----------------------------------------------------
+ROW_BYTES = re.compile(r"^\s*(\d+) ([0-9A-F]{8}) ((?:[0-9A-F?]{2}|[()\[\]]|<(?:rep|res|bin) [0-9A-F]+h>)+-?)\s*(?:<(\d+)>)?(.*)$")
+ROW_PLAIN = re.compile(r"^\s*(\d+)\s+(?:<(\d+)>)?(.*)$")
+TOKEN = re.compile(r"[0-9A-F]{2}|\?\?|[()\[\]]|<(rep|res|bin) ([0-9A-F]+)h>")
+SECTION = re.compile(r"^\[?\s*(?:section|segment)\s+([^\s\]]+)", re.I)
+ABSOLUTE = re.compile(r"^\[?\s*absolute\b", re.I)
+
+
+def parse_bytes(field):
+    """-> (data, size, reserved). data: list of ints, None for bytes the
+    linker fills in (or incbin's), at most MAX_BYTES long."""
+    data, size, reserved, reloc = [], 0, False, False
+    for m in TOKEN.finditer(field):
+        t = m.group(0)
+        if t in "([":
+            reloc = True
+        elif t in ")]":
+            reloc = False
+        elif t == "??":
+            size += 1; reserved = True
+        elif m.group(1) == "rep":
+            n = int(m.group(2), 16)
+            base = list(data)
+            more = size * (n - 1)
+            while len(data) < MAX_BYTES and n > 1 and base:
+                data.extend(base); n -= 1
+            size += more
+        elif m.group(1) == "res":
+            size += int(m.group(2), 16); reserved = True
+        elif m.group(1) == "bin":
+            n = int(m.group(2), 16)
+            data.extend([None] * min(n, MAX_BYTES)); size += n
+        else:
+            data.append(None if reloc else int(t, 16)); size += 1
+    return data[:MAX_BYTES], size, reserved
+
+
+class Row:
+    __slots__ = ("depth", "section", "offset", "data", "size", "reserved", "text", "cont")
+
+    def __init__(self, depth, section, offset, text):
+        self.depth, self.section, self.offset, self.text = depth, section, offset, text
+        self.data, self.size, self.reserved, self.cont = [], 0, False, False
+
+
+class Line:
+    __slots__ = ("num", "source", "rows", "section")
+
+    def __init__(self, num, source, section):
+        self.num, self.source, self.section, self.rows = num, source, section, []
+
+
+def read_listing(lst):
+    """-> {line number: Line} for the main file."""
+    lines = {}
+    section = ".text"
+    cur = None                   # the Line of the main file being expanded
+    rep_line = None              # the main file's %endrep line, while its body is listed
+    rep_owner = None             # the body line being listed
+    last = None                  # the last Row (for continued byte fields)
+
+    def line_for(num, source=None):
+        ln = lines.get(num)
+        if ln is None:
+            ln = lines[num] = Line(num, source, section)
+        elif source is not None and ln.source is None:
+            ln.source = source
+        return ln
+
+    with open(lst, encoding="utf-8", errors="replace") as f:
+        for raw in f:
+            raw = raw.rstrip("\n")
+            m = ROW_BYTES.match(raw)
+            if m:
+                num, off, field, depth, text = int(m.group(1)), int(m.group(2), 16), m.group(3), m.group(4), m.group(5)
+            else:
+                m = ROW_PLAIN.match(raw)
+                if not m:
+                    continue
+                num, off, field, depth, text = int(m.group(1)), None, "", m.group(2), m.group(3)
+            depth = int(depth) if depth else 0
+            text = text.strip()
+            # the rest of a byte field that did not fit on the row above
+            if last is not None and last.cont and field and not text:
+                data, size, res = parse_bytes(field)
+                room = MAX_BYTES - len(last.data)
+                last.data.extend(data[:max(room, 0)])
+                last.size += size
+                last.cont = field.endswith("-")
+                continue
+            last = None
+            pre = text.startswith(";;;")
+            if pre:
+                text = text[3:].strip()
+            if depth == 0:
+                if not pre:                   # a line of the main file, as written
+                    cur = line_for(num, text)
+                    cur.section = section if not cur.rows else cur.section
+                    rep_line = rep_owner = None
+                    if re.match(r"%endrep\b", text, re.I):
+                        rep_line = cur        # its body comes next, marked <1>
+                    continue
+                owner = line_for(num)
+            elif rep_line is not None:
+                if depth == 1:               # a %rep body line: charged to itself
+                    rep_owner = line_for(num)
+                owner = rep_owner or rep_line
+            else:
+                if cur is None:
+                    continue
+                owner = cur
+            if not (pre or field):
+                continue
+            if rep_line is not None and owner is not rep_line and depth == 1:
+                depth = 0                    # %rep body: the line's own code
+            row = Row(depth, section, off, text if pre else "")
+            if field:
+                row.data, row.size, row.reserved = parse_bytes(field)
+                row.cont = field.endswith("-")
+            if pre:
+                sm = SECTION.match(text)
+                if sm:
+                    section = sm.group(1)
+                    row.section = section
+                elif ABSOLUTE.match(text):
+                    section = "absolute"
+                    row.section = section
+            owner.rows.append(row)
+            last = row
+    return lines
+
+
+# ---- what a line is -------------------------------------------------------------
+DATA = re.compile(r"^(?:[\w.$@?]+:?\s+)?(?:times\s+\S+\s+)?(?:d[bwdqtoyz]|incbin)\b", re.I)
+RES = re.compile(r"^(?:[\w.$@?]+:?\s+)?res[bwdqtoyz]\b", re.I)
+
+
+def summary(ln):
+    """-> (kind, section, offset, size, others, first) or None when the
+    line makes no bytes and reserves nothing."""
+    home = ln.section
+    sizes, first_off, first_any, data = {}, None, None, []
+    deep = False
+    for r in ln.rows:
+        if r.size == 0 or (r.section == "absolute" and r.depth > 0):
+            continue            # (a struc inside an included file or macro)
+        sizes[r.section] = sizes.get(r.section, 0) + r.size
+        if r.depth > 0:
+            deep = True
+        if first_any is None:
+            first_any = (r.section, r.offset)
+        if r.section == home:
+            if first_off is None:
+                first_off = r.offset
+            if len(data) < 16:
+                data.extend(r.data[:16 - len(data)])
+    if not sizes:
+        return None
+    src = ln.source or ""
+    if re.match(r"%include\b", src, re.I):
+        kind = "include"
+    elif re.match(r"%endrep\b", src, re.I):
+        kind = "rep"
+    elif RES.match(src) or all(r.reserved for r in ln.rows if r.size and r.section in sizes):
+        kind = "res"
+    elif DATA.match(src):
+        kind = "data"
+    elif deep:
+        kind = "macro"
+    else:
+        kind = "insn"
+    if first_off is None:                     # nothing in its own section
+        home, first_off = first_any
+        data = []
+        for r in ln.rows:
+            if r.section == home and len(data) < 16:
+                data.extend(r.data[:16 - len(data)])
+    size = sizes.pop(home, 0)
+    others = ",".join("%s:%d" % kv for kv in sorted(sizes.items()))
+    return kind, home, first_off, size, others or "-", data
+
+
+def hexs(data, sep=""):
+    return sep.join("??" if b is None else "%02X" % b for b in data)
+
+
+# ---- output -----------------------------------------------------------------------
+def print_tsv(src, lines, out):
+    out.write("F\t%s\n" % src)
+    for num in sorted(lines):
+        ln = lines[num]
+        s = summary(ln)
+        if s:
+            kind, sec, off, size, others, data = s
+            out.write("S\t%d\t%s\t%s\t%x\t%d\t%s\t%s\n" % (num, kind, sec, off, size, others, hexs(data) or "-"))
+        for r in ln.rows:
+            if r.size == 0 and not r.text:
+                continue
+            out.write("R\t%d\t%d\t%s\t%s\t%d\t%s\t%s\n" % (
+                num, r.depth, r.section, "-" if r.offset is None or (r.size == 0) else "%x" % r.offset,
+                r.size, hexs(r.data) if r.data else "-", r.text.replace("\t", " ")))
+
+
+def short_bytes(data, size, n=8):
+    s = hexs(data[:n], " ")
+    if size > n or len(data) < size and len(data) >= n:
+        s += " …"
+    return s
+
+
+def others_text(others):
+    """ ".rodata:3,.data:8" -> "3 in .rodata, 8 in .data" """
+    return ", ".join("%s in %s" % (o.rsplit(":", 1)[1], o.rsplit(":", 1)[0]) for o in others.split(","))
+
+
+def describe(kind, size, others, data, source):
+    if kind == "res":
+        text = "%d bytes reserved" % size
+    elif kind in ("macro", "include", "rep"):
+        word = (source.split() or ["?"])[0]
+        if kind == "include":
+            word = "%include"
+        text = "%s: %d bytes" % (word, size)
+    else:
+        text = short_bytes(data, size)
+        if size > 8:
+            text += " (%d bytes)" % size
+    if others != "-":
+        text += " (+" + others_text(others) + ")"
+    return text
+
+
+def print_table(src, lines, out):
+    for num in sorted(lines):
+        ln = lines[num]
+        s = summary(ln)
+        if not s:
+            continue
+        kind, sec, off, size, others, data = s
+        out.write("%5d  %-8s %08X  %-37s %s\n" % (num, sec, off, describe(kind, size, others, data, ln.source or ""),
+                                                 ln.source or ""))
+
+
+def print_expansion(src, lines, num, out):
+    ln = lines.get(num)
+    s = summary(ln) if ln else None
+    if not ln or not ln.rows:
+        out.write("line %d: makes no machine code\n" % num)
+        return
+    head = "line %d: %s" % (num, ln.source or "")
+    if s:
+        kind, sec, off, size, others, data = s
+        head += "   (%s, %d byte%s in %s" % (kind, size, "" if size == 1 else "s", sec)
+        if others != "-":
+            head += ", " + others_text(others)
+        head += ")"
+    out.write(head + "\n")
+    for r in ln.rows:
+        if r.size == 0 and not r.text:
+            continue
+        if r.size == 0:
+            if SECTION.match(r.text) or r.text.endswith(":"):
+                out.write("  %-8s %8s  %-24s %s\n" % (r.section, "", "", r.text))
+            continue
+        if r.reserved:
+            b = "(%d reserved)" % r.size
+        else:
+            b = short_bytes(r.data, r.size)
+        out.write("  %-8s %08X  %-24s %s\n" % (r.section, r.offset, b, r.text))
+
+
+def main(argv):
+    tsv, expand, text_file, keep_obj, files = False, None, None, None, []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--tsv":
+            tsv = True
+        elif a in ("-e", "--expand"):
+            i += 1; expand = int(argv[i])
+        elif a == "--text":
+            i += 1; text_file = os.path.abspath(argv[i])
+        elif a == "-o":
+            i += 1; keep_obj = os.path.abspath(argv[i])
+        elif a in ("-h", "--help"):
+            print(__doc__); return 0
+        elif a.startswith("-"):
+            sys.stderr.write("nklist: unknown option %s\n" % a); return 2
+        else:
+            files.append(a)
+        i += 1
+    if len(files) != 1:
+        sys.stderr.write("usage: nklist [--tsv | -e LINE] [--text BUF] [-o OBJ] FILE.asm\n")
+        return 2
+    src = os.path.realpath(files[0])
+    if not os.path.isfile(src):
+        sys.stderr.write("nklist: no such file: %s\n" % files[0]); return 2
+    with tempfile.TemporaryDirectory(prefix="nklist.") as tmp:
+        lst = os.path.join(tmp, "out.lst")
+        obj = keep_obj or os.path.join(tmp, "out.o")
+        ok, msgs = assemble(src, text_file, obj, lst)
+        if not ok:
+            sys.stderr.write(msgs)
+            sys.stderr.write("nklist: %s does not assemble\n" % os.path.basename(src))
+            return 1
+        lines = read_listing(lst)
+    out = sys.stdout
+    if tsv:
+        print_tsv(src, lines, out)
+    elif expand is not None:
+        print_expansion(src, lines, expand, out)
+    else:
+        print_table(src, lines, out)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        sys.exit(0)
