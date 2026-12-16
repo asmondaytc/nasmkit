@@ -1,0 +1,393 @@
+; =============================================================================
+;  syscalls.inc - Linux x86-64 system call macros for NASM          (nasmkit)
+; =============================================================================
+;
+;  Usage:      %include "syscalls.inc"
+;
+;  Every macro takes its arguments in the same order as the C prototype in
+;  man section 2, e.g.   sys_write STDOUT, msg, msg_len
+;
+;  Arguments may be registers (64-bit names: rax, rbx, ... r15), immediates
+;  (32-bit signed range), labels (non-PIE build, which nkbuild does), or
+;  memory operands with an explicit size:   sys_close qword [fd]
+;
+;  Arguments are passed through the stack (push all, pop into rdi, rsi, rdx,
+;  r10, r8, r9), so you never need to care which register holds what: e.g.
+;  "sys_write rsi, rdi, rdx" does the right thing. Do not use rsp-relative
+;  memory operands as arguments: the pushes move rsp.
+;
+;  Result:     rax  (a negative value -4095..-1 is -errno)
+;  Clobbers:   rax, rcx, r11 and the argument registers used
+;
+; =============================================================================
+
+%ifndef NASMKIT_SYSCALLS_INC
+%define NASMKIT_SYSCALLS_INC
+
+; Plain [label] memory operands become RIP-relative (smaller code, and what
+; NASM 3 expects you to choose explicitly). Write "default abs" after the
+; %include if you really want absolute addressing.
+default rel
+
+; ---------------------------------------------------------------- numbers ---
+%define SYS_read             0
+%define SYS_write            1
+%define SYS_open             2
+%define SYS_close            3
+%define SYS_stat             4
+%define SYS_fstat            5
+%define SYS_poll             7
+%define SYS_lseek            8
+%define SYS_mmap             9
+%define SYS_munmap          11
+%define SYS_brk             12
+%define SYS_ioctl           16
+%define SYS_access          21
+%define SYS_pipe            22
+%define SYS_dup             32
+%define SYS_dup2            33
+%define SYS_nanosleep       35
+%define SYS_getpid          39
+%define SYS_socket          41
+%define SYS_connect         42
+%define SYS_accept          43
+%define SYS_sendto          44
+%define SYS_recvfrom        45
+%define SYS_bind            49
+%define SYS_listen          50
+%define SYS_setsockopt      54
+%define SYS_getsockopt      55
+%define SYS_fork            57
+%define SYS_execve          59
+%define SYS_exit            60
+%define SYS_wait4           61
+%define SYS_kill            62
+%define SYS_fcntl           72
+%define SYS_getcwd          79
+%define SYS_chdir           80
+%define SYS_rename          82
+%define SYS_mkdir           83
+%define SYS_rmdir           84
+%define SYS_unlink          87
+%define SYS_gettimeofday    96
+%define SYS_getuid         102
+%define SYS_getgid         104
+%define SYS_geteuid        107
+%define SYS_getegid        108
+%define SYS_clock_gettime  228
+%define SYS_exit_group     231
+%define SYS_openat         257
+%define SYS_unlinkat       263
+%define SYS_pipe2          293
+
+; -------------------------------------------------------------- constants ---
+%define STDIN            0
+%define STDOUT           1
+%define STDERR           2
+
+%define O_RDONLY         0
+%define O_WRONLY         1
+%define O_RDWR           2
+%define O_CREAT       0x40
+%define O_EXCL        0x80
+%define O_TRUNC      0x200
+%define O_APPEND     0x400
+%define O_NONBLOCK   0x800
+%define O_DIRECTORY 0x10000
+%define O_CLOEXEC  0x80000
+%define AT_FDCWD      -100
+
+%define SEEK_SET         0
+%define SEEK_CUR         1
+%define SEEK_END         2
+
+%define PROT_NONE        0
+%define PROT_READ        1
+%define PROT_WRITE       2
+%define PROT_EXEC        4
+%define MAP_SHARED    0x01
+%define MAP_PRIVATE   0x02
+%define MAP_ANONYMOUS 0x20
+
+%define F_GETFL          3
+%define F_SETFL          4
+
+%define AF_UNIX          1
+%define AF_INET          2
+%define SOCK_STREAM      1
+%define SOCK_DGRAM       2
+%define SOL_SOCKET       1
+%define SO_REUSEADDR     2
+
+%define CLOCK_REALTIME   0
+%define CLOCK_MONOTONIC  1
+
+%define POLLIN      0x0001
+%define POLLOUT     0x0004
+
+%define SIGINT           2
+%define SIGKILL          9
+%define SIGTERM         15
+
+; struct stat (x86-64): useful field offsets
+%define STAT_SIZE      144     ; sizeof(struct stat)
+%define st_mode         24
+%define st_size         48
+
+; ------------------------------------------------------------- internals ---
+; __nk_load a1, ..., a6  ->  rdi, rsi, rdx, r10, r8, r9   (syscall order)
+%macro __nk_load_sys 0-6.nolist
+  %rep %0
+    push %1
+    %rotate 1
+  %endrep
+  %if %0 >= 6
+    pop r9
+  %endif
+  %if %0 >= 5
+    pop r8
+  %endif
+  %if %0 >= 4
+    pop r10
+  %endif
+  %if %0 >= 3
+    pop rdx
+  %endif
+  %if %0 >= 2
+    pop rsi
+  %endif
+  %if %0 >= 1
+    pop rdi
+  %endif
+%endmacro
+
+; __nk_load_c a1, ..., a6  ->  rdi, rsi, rdx, rcx, r8, r9   (C ABI order)
+%macro __nk_load_c 0-6.nolist
+  %rep %0
+    push %1
+    %rotate 1
+  %endrep
+  %if %0 >= 6
+    pop r9
+  %endif
+  %if %0 >= 5
+    pop r8
+  %endif
+  %if %0 >= 4
+    pop rcx
+  %endif
+  %if %0 >= 3
+    pop rdx
+  %endif
+  %if %0 >= 2
+    pop rsi
+  %endif
+  %if %0 >= 1
+    pop rdi
+  %endif
+%endmacro
+
+; ----------------------------------------------------------- generic call ---
+; sys NUMBER [, arg1 ... arg6]
+%macro sys 1-7.nolist
+  %if %0 > 1
+    __nk_load_sys %{2:-1}
+  %endif
+  mov eax, %1
+  syscall
+%endmacro
+
+; ---------------------------------------------------------- file / I/O ---
+%macro sys_read 3.nolist
+  sys SYS_read, %1, %2, %3                    ; fd, buf, count
+%endmacro
+%macro sys_write 3.nolist
+  sys SYS_write, %1, %2, %3                   ; fd, buf, count
+%endmacro
+%macro sys_open 2-3.nolist 0
+  sys SYS_open, %1, %2, %3                    ; path, flags [, mode]
+%endmacro
+%macro sys_openat 3-4.nolist 0
+  sys SYS_openat, %1, %2, %3, %4              ; dirfd, path, flags [, mode]
+%endmacro
+%macro sys_close 1.nolist
+  sys SYS_close, %1                           ; fd
+%endmacro
+%macro sys_stat 2.nolist
+  sys SYS_stat, %1, %2                        ; path, statbuf
+%endmacro
+%macro sys_fstat 2.nolist
+  sys SYS_fstat, %1, %2                       ; fd, statbuf
+%endmacro
+%macro sys_lseek 3.nolist
+  sys SYS_lseek, %1, %2, %3                   ; fd, offset, whence
+%endmacro
+%macro sys_ioctl 3.nolist
+  sys SYS_ioctl, %1, %2, %3                   ; fd, request, arg
+%endmacro
+%macro sys_fcntl 3.nolist
+  sys SYS_fcntl, %1, %2, %3                   ; fd, cmd, arg
+%endmacro
+%macro sys_poll 3.nolist
+  sys SYS_poll, %1, %2, %3                    ; fds, nfds, timeout_ms
+%endmacro
+%macro sys_access 2.nolist
+  sys SYS_access, %1, %2                      ; path, mode
+%endmacro
+%macro sys_dup 1.nolist
+  sys SYS_dup, %1                             ; oldfd
+%endmacro
+%macro sys_dup2 2.nolist
+  sys SYS_dup2, %1, %2                        ; oldfd, newfd
+%endmacro
+%macro sys_pipe 1.nolist
+  sys SYS_pipe, %1                            ; int fds[2]
+%endmacro
+%macro sys_pipe2 2.nolist
+  sys SYS_pipe2, %1, %2                       ; int fds[2], flags
+%endmacro
+
+; ---------------------------------------------------------- filesystem ---
+%macro sys_getcwd 2.nolist
+  sys SYS_getcwd, %1, %2                      ; buf, size
+%endmacro
+%macro sys_chdir 1.nolist
+  sys SYS_chdir, %1                           ; path
+%endmacro
+%macro sys_mkdir 2.nolist
+  sys SYS_mkdir, %1, %2                       ; path, mode
+%endmacro
+%macro sys_rmdir 1.nolist
+  sys SYS_rmdir, %1                           ; path
+%endmacro
+%macro sys_unlink 1.nolist
+  sys SYS_unlink, %1                          ; path
+%endmacro
+%macro sys_rename 2.nolist
+  sys SYS_rename, %1, %2                      ; old, new
+%endmacro
+
+; -------------------------------------------------------------- memory ---
+%macro sys_mmap 6.nolist
+  sys SYS_mmap, %1, %2, %3, %4, %5, %6        ; addr, len, prot, flags, fd, off
+%endmacro
+%macro sys_munmap 2.nolist
+  sys SYS_munmap, %1, %2                      ; addr, len
+%endmacro
+%macro sys_brk 1.nolist
+  sys SYS_brk, %1                             ; new break (0 = query)
+%endmacro
+; alloc_pages LEN  -> rax = anonymous private RW mapping (or -errno)
+%macro alloc_pages 1.nolist
+  sys_mmap 0, %1, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0
+%endmacro
+
+; ------------------------------------------------------------- process ---
+%macro sys_exit 1.nolist
+  sys SYS_exit_group, %1                      ; status (ends all threads)
+%endmacro
+%macro sys_getpid 0.nolist
+  sys SYS_getpid
+%endmacro
+%macro sys_fork 0.nolist
+  sys SYS_fork
+%endmacro
+%macro sys_execve 3.nolist
+  sys SYS_execve, %1, %2, %3                  ; path, argv, envp
+%endmacro
+%macro sys_wait4 4.nolist
+  sys SYS_wait4, %1, %2, %3, %4               ; pid, status*, options, rusage*
+%endmacro
+%macro sys_wait 1.nolist
+  sys SYS_wait4, -1, %1, 0, 0                 ; status* : wait for any child
+%endmacro
+%macro sys_kill 2.nolist
+  sys SYS_kill, %1, %2                        ; pid, signal
+%endmacro
+%macro sys_getuid 0.nolist
+  sys SYS_getuid
+%endmacro
+%macro sys_geteuid 0.nolist
+  sys SYS_geteuid
+%endmacro
+%macro sys_getgid 0.nolist
+  sys SYS_getgid
+%endmacro
+%macro sys_getegid 0.nolist
+  sys SYS_getegid
+%endmacro
+
+; ---------------------------------------------------------------- time ---
+%macro sys_nanosleep 2.nolist
+  sys SYS_nanosleep, %1, %2                   ; req*, rem*
+%endmacro
+%macro sys_clock_gettime 2.nolist
+  sys SYS_clock_gettime, %1, %2               ; clock_id, timespec*
+%endmacro
+%macro sys_gettimeofday 2.nolist
+  sys SYS_gettimeofday, %1, %2                ; timeval*, tz* (0)
+%endmacro
+
+; ------------------------------------------------------------- sockets ---
+%macro sys_socket 3.nolist
+  sys SYS_socket, %1, %2, %3                  ; domain, type, protocol
+%endmacro
+%macro sys_connect 3.nolist
+  sys SYS_connect, %1, %2, %3                 ; fd, addr*, addrlen
+%endmacro
+%macro sys_bind 3.nolist
+  sys SYS_bind, %1, %2, %3                    ; fd, addr*, addrlen
+%endmacro
+%macro sys_listen 2.nolist
+  sys SYS_listen, %1, %2                      ; fd, backlog
+%endmacro
+%macro sys_accept 3.nolist
+  sys SYS_accept, %1, %2, %3                  ; fd, addr*, addrlen*
+%endmacro
+%macro sys_sendto 6.nolist
+  sys SYS_sendto, %1, %2, %3, %4, %5, %6      ; fd, buf, len, flags, addr*, alen
+%endmacro
+%macro sys_recvfrom 6.nolist
+  sys SYS_recvfrom, %1, %2, %3, %4, %5, %6    ; fd, buf, len, flags, addr*, alen*
+%endmacro
+%macro sys_send 3.nolist
+  sys SYS_sendto, %1, %2, %3, 0, 0, 0         ; fd, buf, len
+%endmacro
+%macro sys_recv 3.nolist
+  sys SYS_recvfrom, %1, %2, %3, 0, 0, 0       ; fd, buf, len
+%endmacro
+%macro sys_setsockopt 5.nolist
+  sys SYS_setsockopt, %1, %2, %3, %4, %5      ; fd, level, opt, val*, len
+%endmacro
+%macro sys_getsockopt 5.nolist
+  sys SYS_getsockopt, %1, %2, %3, %4, %5      ; fd, level, opt, val*, len*
+%endmacro
+
+; ----------------------------------------------------------- data helpers ---
+; cstr  label, "text" [, more db items]  - NUL-terminated string in .rodata
+;                                           (also defines label_len, w/o NUL)
+%macro cstr 2+.nolist
+  [section .rodata]
+  %1: db %2
+  %1_len equ $ - %1
+  db 0
+  __SECT__
+%endmacro
+
+; print_lit "text", 10   - write a literal to stdout (fd 1)
+; eprint_lit "text", 10  - write a literal to stderr (fd 2)
+%macro __nk_lit 2+.nolist
+  [section .rodata]
+  %%s: db %2
+  %%len equ $ - %%s
+  __SECT__
+  sys_write %1, %%s, %%len
+%endmacro
+%macro print_lit 1+.nolist
+  __nk_lit STDOUT, %1
+%endmacro
+%macro eprint_lit 1+.nolist
+  __nk_lit STDERR, %1
+%endmacro
+
+%endif ; NASMKIT_SYSCALLS_INC

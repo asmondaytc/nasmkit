@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  nkbuild - assemble and link one NASM program                     (nasmkit)
+# =============================================================================
+#  nkbuild FILE.asm            build FILE.asm -> <dir>/build/FILE
+#  nkbuild --out-path FILE.asm print the output binary path and exit
+#
+#  Rules, all decided by reading the source:
+#    * global main                        -> link with gcc (libc, C startup)
+#      otherwise (_start)                 -> link with ld (no libc)
+#    * %include "ncurses.inc"             -> + ncursesw libs (implies gcc)
+#    * %include "gtk.inc"                 -> + gtk+-3.0 libs (implies gcc)
+#    * %include "sdl2.inc"                -> + sdl2 libs     (implies gcc)
+#    * a line  "; nk-libs: -lm -lfoo"     -> extra link flags
+#  libnasmkit.a is always linked (only what is used gets pulled in).
+#  Debug info (DWARF) is always on, for edb and gdb.
+# =============================================================================
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+
+out_only=0
+if [[ "${1:-}" == "--out-path" ]]; then out_only=1; shift; fi
+if [[ $# -ne 1 ]]; then
+    echo "usage: nkbuild [--out-path] FILE.asm" >&2
+    exit 2
+fi
+
+src="$(readlink -f "$1")"
+[[ -f "$src" ]] || { echo "nkbuild: no such file: $1" >&2; exit 2; }
+srcdir="$(dirname "$src")"
+name="$(basename "$src" .asm)"
+outdir="$srcdir/build"
+bin="$outdir/$name"
+obj="$outdir/$name.o"
+
+if (( out_only )); then echo "$bin"; exit 0; fi
+
+has() { grep -Eq "$1" "$src"; }
+
+use_c=0; pkgs=()
+has '^[[:space:]]*global[[:space:]]+([^;]*,[[:space:]]*)?main\b' && use_c=1
+if has '^[[:space:]]*%include[[:space:]]+"ncurses\.inc"'; then use_c=1; pkgs+=(ncursesw); fi
+if has '^[[:space:]]*%include[[:space:]]+"gtk\.inc"';     then use_c=1; pkgs+=(gtk+-3.0); fi
+if has '^[[:space:]]*%include[[:space:]]+"sdl2\.inc"';    then use_c=1; pkgs+=(sdl2); fi
+extra=$(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.*)$/\1/p' "$src" | tr '\n' ' ')
+
+run() { echo "+ $*"; "$@"; }
+
+make -s -C "$ROOT" lib
+mkdir -p "$outdir"
+
+run nasm -f elf64 -g -F dwarf -I "$ROOT/include/" -I "$srcdir/" \
+    -o "$obj" "$src"
+
+lib="$ROOT/build/libnasmkit.a"
+if (( use_c )); then
+    libs=()
+    if (( ${#pkgs[@]} )); then
+        # shellcheck disable=SC2207
+        libs=($(pkg-config --libs "${pkgs[@]}"))
+    fi
+    # shellcheck disable=SC2086
+    run gcc -no-pie -g -o "$bin" "$obj" "$lib" "${libs[@]}" $extra
+else
+    # shellcheck disable=SC2086
+    run ld -o "$bin" "$obj" "$lib" $extra
+fi
+
+echo "built: $bin"
