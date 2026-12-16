@@ -19,7 +19,9 @@
 ;  2. The tree is compiled to a program for a Pike VM (Inst, 16 bytes):
 ;     CHAR, CHARI (letter in either case), CLASS (a 256-bit set), MATCH,
 ;     SPLIT x, y (try x first, then y), JMP, SAVE slot, ASSERT kind. A
-;     counted repeat x{2,4} is written out: x x (x (x)?)?.
+;     counted repeat x{2,4} is written out: x x (x (x)?)?. A loop whose
+;     body can match empty gets the body twice, for Python's rule "an
+;     optional iteration that took no byte is the last one" (see cnode).
 ;  3. The search runs all threads of the program in step over the text
 ;     (Russ Cox, "Regular Expression Matching: the Virtual Machine
 ;     Approach"). A thread list is a sparse set, so each instruction is in
@@ -74,6 +76,7 @@ extern nk_mem_find, nk_mem_find_nocase, nk_mem_chr, nk_mem_rchr, nk_strlen
 %define A_EOL      3                    ; end of a line
 %define A_WORDB    4                    ; \b
 %define A_NWORDB   5                    ; \B
+%define A_EOTNL    6                    ; $: the end, or before a final '\n'
 
 ; tree nodes (32 bytes)
 %define NT_EMPTY   0
@@ -894,7 +897,7 @@ parse_atom:
     jmp .assert
 .dollar:
     inc qword [rbx + RxC.pos]
-    mov edi, A_EOT
+    mov edi, A_EOTNL
     test qword [rbx + RxC.flags], REGEX_MULTILINE
     jz .assert
     mov edi, A_EOL
@@ -934,7 +937,7 @@ parse_atom:
     inc qword [rbx + RxC.pos]
     mov eax, r14d
     cmp r13d, -1
-    je .ret
+    je .nocap
     mov edi, NT_GROUP
     call new_node
     mov [rdx + N_A], r14d
@@ -944,6 +947,18 @@ parse_atom:
     pop r13
     pop r12
     ret
+.nocap:                                 ; (?:^) can be repeated (as in
+    NODE rcx, eax                       ; Python), ^ alone cannot: a CAT
+    cmp dword [rcx + N_TYPE], NT_ASSERT ; of one keeps it apart
+    jne .ret
+    mov edi, NT_CAT
+    call new_node
+    mov r13d, eax
+    mov edi, eax
+    mov esi, r14d
+    call add_child
+    mov eax, r13d
+    jmp .ret
 .missing:
     lea rsi, [e_paren]
     mov rdx, r12
@@ -1421,6 +1436,11 @@ cnode:
     jmp .copies
 .copies_done:
     NODE rax, r12d
+    mov edi, [rax + N_A]
+    call node_nullable
+    test eax, eax
+    jnz .nul
+    NODE rax, r12d
     cmp dword [rax + N_MAX], -1
     jne .bounded
     cmp dword [rax + N_MIN], 0
@@ -1503,11 +1523,292 @@ cnode:
     mov [rcx + I_X], r15d
     mov [rcx + I_Y], r13d
     jmp .opt_p
+
+    ; The body can match the empty string. Python's rule: an optional
+    ; iteration that took no byte is the last one (the loop goes on after
+    ; it, not around again). So the body is there twice: B1 as compiled,
+    ; and B0, a copy (copy_body) for the start of an optional iteration,
+    ; whose byte tests go on in B1 and whose end leaves the loop. The
+    ; program stays a plain NFA (no counters), so the VM and the DFA need
+    ; no change.
+.nul:
+    NODE rax, r12d
+    cmp dword [rax + N_MAX], -1
+    jne .nul_bounded
+    cmp dword [rax + N_MIN], 0
+    jne .nul_plus
+    ; x*:  L: SPLIT B0, out; B1: x; JMP L; B0: copy of B1; out:
+    mov edi, OP_SPLIT
+    xor esi, esi
+    xor edx, edx
+    call emit
+    mov r14d, eax
+    NODE rax, r12d
+    mov edi, [rax + N_A]
+    call cnode
+    mov edi, OP_JMP
+    mov esi, r14d
+    xor edx, edx
+    call emit
+    lea edi, [r14d + 1]
+    mov esi, eax
+    mov edx, -1
+    call copy_body
+    mov r13d, eax                       ; an iteration starts in B0
+    mov r15d, [rbx + RxC.ninst]          ; out
+    INST rcx, r14
+    jmp .set_split
+.nul_plus:
+    ; x+:  B1: x; L: SPLIT B0, out; B0: copy of B1; out:
+    mov r14d, [rbx + RxC.ninst]
+    mov edi, [rax + N_A]
+    call cnode
+    mov edi, OP_SPLIT
+    xor esi, esi
+    xor edx, edx
+    call emit
+    mov r15d, eax                       ; L
+    mov edi, r14d
+    mov esi, eax
+    mov edx, -1
+    call copy_body
+    mov r13d, eax
+    INST rcx, r15
+    mov r15d, [rbx + RxC.ninst]          ; out
+    jmp .set_split
+.nul_bounded:
+    ; x{n,m}: m - n optional copies. Each but the last:
+    ;   S: SPLIT B0, out; B1: x; JMP next; B0: copy of B1; JMP out; next:
+    ; the last one:  S: SPLIT B1, out; B1: x
+    ; (the SPLIT's I_Y keeps where an iteration starts until the patching)
+    mov r13d, [rax + N_MAX]
+    sub r13d, [rax + N_MIN]
+    mov r14d, -1                        ; chain of the SPLITs (I_LINK)
+    mov r15d, -1                        ; chain of the JMPs to out (I_X)
+.nb_loop:
+    test r13d, r13d
+    jz .nb_patch
+    mov edi, OP_SPLIT
+    xor esi, esi
+    xor edx, edx
+    call emit
+    INST rcx, rax
+    mov [rcx + I_LINK], r14d
+    mov r14d, eax
+    inc eax
+    mov [rcx + I_Y], eax                ; B1
+    NODE rax, r12d
+    mov edi, [rax + N_A]
+    call cnode
+    cmp r13d, 1
+    je .nb_next                         ; the last copy: B1 only
+    mov edi, OP_JMP
+    xor esi, esi
+    xor edx, edx
+    call emit
+    push rax                            ; JMP next
+    push rax
+    lea edi, [r14d + 1]
+    mov esi, eax
+    mov edx, -1
+    call copy_body
+    INST rcx, r14
+    mov [rcx + I_Y], eax                ; B0
+    mov edi, OP_JMP
+    mov esi, r15d
+    xor edx, edx
+    call emit
+    mov r15d, eax
+    pop rax
+    pop rax
+    INST rcx, rax
+    mov edx, [rbx + RxC.ninst]
+    mov [rcx + I_X], edx                ; next
+.nb_next:
+    dec r13d
+    jmp .nb_loop
+.nb_patch:
+    mov edx, [rbx + RxC.ninst]           ; out
+.nb_jmps:
+    cmp r15d, -1
+    je .nb_splits
+    INST rcx, r15
+    mov r15d, [rcx + I_X]
+    mov [rcx + I_X], edx
+    jmp .nb_jmps
+.nb_splits:
+    cmp r14d, -1
+    je .ret
+    INST rcx, r14
+    mov r14d, [rcx + I_LINK]
+    mov eax, [rcx + I_Y]                ; where an iteration starts
+    NODE r8, r12d
+    cmp dword [r8 + N_GREEDY], 0
+    je .nb_lazy
+    mov [rcx + I_X], eax
+    mov [rcx + I_Y], edx
+    jmp .nb_splits
+.nb_lazy:
+    mov [rcx + I_X], edx
+    mov [rcx + I_Y], eax
+    jmp .nb_splits
 .ret:
     pop r15
     pop r14
     pop r13
     pop r12
+    ret
+
+; node_nullable(edi = node) -> eax = 1 if it can match the empty string.
+; Clobbers rax, rcx, rdx.
+node_nullable:
+    push r12
+    NODE r12, edi
+    mov ecx, [r12 + N_TYPE]
+    mov eax, 1
+    cmp ecx, NT_EMPTY
+    je .ret
+    cmp ecx, NT_ASSERT
+    je .ret
+    xor eax, eax
+    cmp ecx, NT_CHAR
+    je .ret
+    cmp ecx, NT_CLASS
+    je .ret
+    cmp ecx, NT_GROUP
+    je .child
+    cmp ecx, NT_REPEAT
+    je .rep
+    ; CAT: all children; ALT: any child
+    mov edx, [r12 + N_A]
+.list:
+    cmp edx, -1
+    je .end
+    push rdx
+    mov edi, edx
+    call node_nullable
+    pop rdx
+    cmp dword [r12 + N_TYPE], NT_ALT
+    je .alt
+    test eax, eax
+    jz .ret                             ; CAT: one that is not: no
+    jmp .nextc
+.alt:
+    test eax, eax
+    jnz .ret                            ; ALT: one that is: yes
+.nextc:
+    NODE rcx, edx
+    mov edx, [rcx + N_NEXT]
+    jmp .list
+.end:
+    xor eax, eax                        ; ALT: none; CAT: all (eax = 1 from
+    cmp dword [r12 + N_TYPE], NT_CAT    ; the last), or empty
+    sete al
+    jmp .ret
+.rep:
+    mov eax, 1
+    cmp dword [r12 + N_MIN], 0
+    je .ret
+.child:
+    mov edi, [r12 + N_A]
+    call node_nullable
+.ret:
+    pop r12
+    ret
+
+; copy_body(edi = start, esi = end, edx = exit) -> eax = the first
+; instruction of a copy of start..end-1, appended to the program, for an
+; iteration that has not taken a byte yet: after each byte test the copy
+; jumps back into the original (to i + 1), a jump to end becomes a jump to
+; exit (-1: to the instruction after the copy). Uses the I_LINK fields of
+; start..end-1 (the new numbers).
+copy_body:
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r15d, edi                       ; start
+    mov r13d, esi                       ; end
+    mov r14d, edx                       ; exit
+    mov eax, [rbx + RxC.ninst]
+    push rax                            ; the copy's first instruction
+    push rax
+    mov ecx, edi
+.number:
+    cmp ecx, r13d
+    jae .numbered
+    mov edx, ecx
+    shl rdx, 4
+    add rdx, [rbx + RxC.prog]
+    mov [rdx + I_LINK], eax
+    inc eax
+    cmp dword [rdx + I_OP], OP_CLASS
+    ja .nextn
+    inc eax                             ; a byte test: and a JMP
+.nextn:
+    inc ecx
+    jmp .number
+.numbered:
+    cmp r14d, -1
+    jne .copy_start
+    mov r14d, eax
+.copy_start:
+    mov r12d, r15d
+.copy:
+    cmp r12d, r13d
+    jae .done
+    mov ecx, r12d
+    shl rcx, 4
+    add rcx, [rbx + RxC.prog]
+    mov edi, [rcx + I_OP]
+    mov esi, [rcx + I_X]
+    mov edx, [rcx + I_Y]
+    cmp edi, OP_SPLIT
+    je .split
+    cmp edi, OP_JMP
+    je .jmp
+    call emit
+    cmp edi, OP_CLASS
+    ja .next
+    mov edi, OP_JMP                     ; a byte taken: on in the original
+    lea esi, [r12d + 1]
+    xor edx, edx
+    call emit
+    jmp .next
+.split:
+    mov eax, edx
+    call .map
+    mov edx, eax
+.jmp:
+    mov eax, esi
+    call .map
+    mov esi, eax
+    call emit
+.next:
+    inc r12d
+    jmp .copy
+.done:
+    pop rax
+    pop rax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    ret
+; .map(eax = target) -> eax: its number in the copy
+.map:
+    cmp eax, r13d
+    je .exit
+    ja .same
+    cmp eax, r15d
+    jb .same
+    shl rax, 4
+    add rax, [rbx + RxC.prog]
+    mov eax, [rax + I_LINK]
+.same:
+    ret
+.exit:
+    mov eax, r14d
     ret
 
 ; =============================================================================
@@ -1767,7 +2068,10 @@ make_bclasses:
     cmp eax, OP_ASSERT
     jne .not_assert
     cmp edx, A_WORDB
-    jb .next
+    je .wb
+    cmp edx, A_NWORDB
+    jne .next
+.wb:
     mov qword [rbx + Regex.wordb], 1
     jmp .next
 .not_assert:
@@ -2210,6 +2514,8 @@ add_thread:
 check_assert:
     mov r12, [rbx + Vm.buf]
     mov r13, [rbx + Vm.len]
+    cmp ecx, A_EOTNL
+    je .eotnl
     cmp ecx, A_EOT
     jb .bot
     je .eot
@@ -2265,6 +2571,17 @@ check_assert:
     mov eax, 1
     cmp rdx, r13
     je .ret
+    cmp byte [r12 + rdx], 10
+    sete al
+    ret
+.eotnl:                                 ; the end, or a '\n' that is the last byte
+    mov eax, 1
+    cmp rdx, r13
+    je .ret
+    xor eax, eax
+    lea rcx, [rdx + 1]
+    cmp rcx, r13
+    jne .ret
     cmp byte [r12 + rdx], 10
     sete al
     ret

@@ -183,11 +183,11 @@ A compiled regex is read-only: compile it once in the main thread and let every 
 - Every pattern runs in time proportional to the text: no pattern can make a search hang, also not one typed by a user.
 
 ## Pitfalls
-- `$` is the very end of the text (not before a final `\n`, as in Python); [[regex_find_line]] makes it the end of each line.
+- `$` is the end of the text or the place before a final `\n`, as in Python (`\Z`: only the very end); [[regex_find_line]] makes it the end of each line.
 - After an empty match (`a*`, `\b`), search on one byte further, or the loop never ends.
 - `.` and `[^x]` match one byte: a UTF-8 letter outside ASCII is two to four bytes.
 - `\b` inside `[ ]` is a backspace, as in Python.
 
 ## See also
-- [[regex.inc]] (the syntax table, how a match is chosen, the differences from Python)
+- [[regex.inc]] (the syntax table, how a match is chosen, Python's rules for `$` and for loops around empty matches)
 - [[Recipe - Read a File Line by Line]], [[mem_find]], [[glob_match]]

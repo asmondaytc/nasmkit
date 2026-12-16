@@ -4,8 +4,7 @@
   regex_model.py BINARY TMPDIR SEED random N   N random patterns, each on
                                                several random texts
   regex_model.py BINARY TMPDIR SEED long N     the same on texts of 100 to
-                                               3000 bytes (quantifiers on
-                                               single atoms only)
+                                               3000 bytes
   regex_model.py BINARY TMPDIR SEED fixed      hand-written cases: every
                                                syntax element, every error
 
@@ -15,42 +14,26 @@ results are compared with re.search(text, pos), m.span(i),
 re.fullmatch(text) and re.search on each line. Prints "N cases, M
 matched: ok" or the first differences, exit status 1.
 
-The random grammar leaves out what is known to differ from Python: a
-quantifier on something that can match the empty string, like (a?)* or
-(|a)+ (the VM does not repeat an empty iteration, Python's backtracking
-gives a different answer in some of these). The fixed cases show them.
+The random grammar has everything regex.inc supports, also loops around
+something that can match the empty string, like (a?)*, (|a)+ or
+(?:\b|a){2,3}, and texts that end in a newline (for $). On long texts
+Python's backtracking can take years on such loops: a case Python does
+not finish in PY_LIMIT seconds is not compared with it; those cases must
+still finish quickly here (all of them together in LONG_LIMIT seconds)
+and agree with themselves (the span of regex_search = that of
+regex_exec's group 0; the first matching line = the first line that
+regex_search matches when given that line alone).
 """
 import os
 import random
 import re
+import signal
 import struct
 import subprocess
 import sys
+import time
 
 ICASE, MULTI = 1, 2
-
-
-def to_python(pat, flags):
-    """The same pattern for Python: $ without MULTILINE is \\Z (Python's $
-    also matches before a final newline)."""
-    out, i, n = [], 0, len(pat)
-    while i < n:
-        c = pat[i]
-        if c == '\\':
-            out.append(pat[i:i + 2]); i += 2; continue
-        if c == '[':
-            j = i + 1
-            if j < n and pat[j] == '^':
-                j += 1
-            if j < n and pat[j] == ']':
-                j += 1
-            while j < n and pat[j] != ']':
-                j += 2 if pat[j] == '\\' else 1
-            out.append(pat[i:j + 1]); i = j + 1; continue
-        if c == '$' and not flags & MULTI:
-            out.append('\\Z'); i += 1; continue
-        out.append(c); i += 1
-    return ''.join(out)
 
 
 def py_flags(flags):
@@ -63,7 +46,7 @@ def py_flags(flags):
 
 
 def expected(pat, flags, text, frm):
-    rx = re.compile(to_python(pat, flags).encode('latin-1'), py_flags(flags))
+    rx = re.compile(pat.encode('latin-1'), py_flags(flags))
     m = rx.search(text, frm)
     s = 'S 1 %d %d' % m.span() if m else 'S 0'
     if m:
@@ -90,6 +73,30 @@ def record(pat, flags, text, frm):
     p = pat.encode('latin-1')
     return (struct.pack('<II', flags, len(p)) + p +
             struct.pack('<I', len(text)) + text + struct.pack('<I', frm))
+
+
+class SlowPython(Exception):
+    pass
+
+
+def on_alarm(signum, frame):
+    raise SlowPython()
+
+
+PY_LIMIT = 0.2          # seconds for Python on one long case
+LONG_LIMIT = 10.0       # seconds for regex_test on all the cases Python
+                        # could not do
+
+
+def expected_or_none(pat, flags, text, frm):
+    """expected(), or None if Python backtracks for more than PY_LIMIT"""
+    try:
+        signal.setitimer(signal.ITIMER_REAL, PY_LIMIT)
+        want = expected(pat, flags, text, frm)
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        return want
+    except SlowPython:          # (also if it comes just after: harmless)
+        return None
 
 
 def run(binary, tmp, cases):
@@ -129,12 +136,12 @@ def gen_item(r, depth):
 
 
 def gen_quant(r, item, nul):
-    if nul or r.random() < 0.55 or (LONG and item.endswith(')')):
+    if r.random() < 0.55 or item in ASSERTS:
         return item, nul
     q = r.choice(QUANTS)
     lazy = '?' if r.random() < 0.25 else ''
     zero = q in ('*', '?', '{0,2}', '{,2}', '{0}')
-    return item + q + lazy, zero
+    return item + q + lazy, nul or zero
 
 
 def gen_cat(r, depth):
@@ -159,10 +166,15 @@ def gen_alt(r, depth):
 
 def gen_text(r):
     n = r.choice([0, 1, 2, 3, 5, 8, 12, 20, 40])
-    return bytes(r.choice(ALPHA) for _ in range(n))
+    if LONG:
+        n = r.randint(100, 3000)
+    t = bytes(r.choice(ALPHA) for _ in range(n))
+    if r.random() < 0.2:
+        t += b'\n'                     # $ before a final newline
+    return t
 
 
-LONG = False     # long texts: no quantified groups (Python backtracks)
+LONG = False     # texts of 100-3000 bytes
 
 
 def random_cases(seed, n):
@@ -172,13 +184,11 @@ def random_cases(seed, n):
         pat, _ = gen_alt(r, 0)
         flags = r.choice([0, 0, ICASE, MULTI, ICASE | MULTI])
         try:
-            re.compile(to_python(pat, flags).encode('latin-1'), py_flags(flags))
+            re.compile(pat.encode('latin-1'), py_flags(flags))
         except re.error:
             continue
         for _ in range(4):
             t = gen_text(r)
-            if LONG:
-                t = bytes(r.choice(ALPHA) for _ in range(r.randint(100, 3000)))
             frm = 0 if r.random() < 0.7 else r.randint(0, len(t))
             cases.append((pat, flags, t, frm))
     return cases
@@ -236,18 +246,23 @@ FIXED = [
     ('^$', 0, b'a\n\nb', 0), ('^$', 0, b'a\n', 0),
 ]
 
-# known differences from Python: a loop around something that can match
-# empty (the VM does not repeat an empty iteration). (pattern, text, our
-# line, Python's line) - both are checked, so the docs stay true.
-DIFFER = [
-    ('(|a)*', b'aa', 'S 1 0 2 X 1 0 2 1 2 F 1 L 1 0 2',
-     'S 1 0 0 X 1 0 0 0 0 F 1 L 1 0 2'),
-    ('(a?)*', b'aa', 'S 1 0 2 X 1 0 2 1 2 F 1 L 1 0 2',
-     'S 1 0 2 X 1 0 2 2 2 F 1 L 1 0 2'),
-    ('(a*)*', b'b', 'S 1 0 0 X 1 0 0 -1 -1 F 0 L 1 0 1',
-     'S 1 0 0 X 1 0 0 0 0 F 0 L 1 0 1'),
-    ('(?:a|())*', b'aa', 'S 1 0 2 X 1 0 2 -1 -1 F 1 L 1 0 2',
-     'S 1 0 2 X 1 0 2 2 2 F 1 L 1 0 2'),
+# loops around something that can match the empty string, and $ before a
+# final newline: these were differences from Python before 0.4 (see
+# "Python's rule" in docs/03 Layers/regex.inc.md)
+FIXED += [
+    ('(|a)*', 0, b'aa', 0), ('(a?)*', 0, b'aa', 0), ('(a*)*', 0, b'b', 0),
+    ('(?:a|())*', 0, b'aa', 0), ('(|a)+', 0, b'aa', 0), ('(a|)+', 0, b'aa', 0),
+    ('(|a)*?b', 0, b'aab', 0), ('(a|())+?$', 0, b'aa', 0),
+    ('(a?){2,4}', 0, b'a', 0), ('(a?){2,4}b', 0, b'aab', 0),
+    ('(?:(a)|b?){1,3}c', 0, b'bac', 0), ('(?:()|a){3}', 0, b'aa', 0),
+    ('(a?)+?b', 0, b'aab', 0), ('((a?)*)*', 0, b'aab', 0),
+    ('((a*)|b)*c', 0, b'abbac', 0), ('(?:(a)|(b)|())*', 0, b'abx', 0),
+    ('(^)*', 0, b'a', 0), ('(?:^)*a', 0, b'a', 0), ('(\\b)+', 0, b'a', 0),
+    ('(?:\\b|a){2,3}', 0, b'aa', 0), ('(?:$)?x', 0, b'x', 0),
+    ('c$', 0, b'abc\n', 0), ('c\\Z', 0, b'abc\n', 0), ('$', 0, b'a\n', 0),
+    ('$', 0, b'a\n\n', 0), ('\n$', 0, b'a\n\n', 0), ('a$\n', 0, b'a\n', 0),
+    ('^$', 0, b'\n', 0), ('x$', 0, b'x\n', 1), ('$', 0, b'\n', 1),
+    ('b$', MULTI, b'b\nb\n', 0), ('a\\Z', MULTI, b'a\n', 0),
 ]
 
 # bad patterns: (pattern, offset, message)
@@ -292,10 +307,16 @@ def main():
         cases = random_cases(seed, int(sys.argv[5]))
     else:
         cases = list(FIXED)
+    signal.signal(signal.SIGALRM, on_alarm)
+    wants = [expected_or_none(*c) for c in cases]
+    slow = [c for c, w in zip(cases, wants) if w is None]
+    cases = [c for c, w in zip(cases, wants) if w is not None]
+    wants = [w for w in wants if w is not None]
     got = run(binary, tmp, cases)
     bad, matched = [], 0
-    for (pat, flags, text, frm), line in zip(cases, got):
-        want = expected(pat, flags, text, frm)
+    if slow:
+        bad += check_slow(binary, tmp, slow)
+    for (pat, flags, text, frm), want, line in zip(cases, wants, got):
         if want.startswith('S 1'):
             matched += 1
         if line != want:
@@ -304,25 +325,62 @@ def main():
     if len(got) != len(cases):
         bad.append('%d results for %d cases' % (len(got), len(cases)))
     if what == 'fixed':
-        cases = [(p, 0, t, 0) for p, t, _, _ in DIFFER]
-        cases += [(p, 0, b'', 0) for p, _, _ in ERRORS]
+        cases = [(p, 0, b'', 0) for p, _, _ in ERRORS]
         got = run(binary, tmp, cases)
-        for (p, t, ours, py), line in zip(DIFFER, got):
-            if line != ours or expected(p, 0, t, 0) != py:
-                bad.append('known difference %r on %r: ours %s (want %s), Python %s (want %s)'
-                           % (p, t, line, ours, expected(p, 0, t, 0), py))
-        for (p, off, msg), line in zip(ERRORS, got[len(DIFFER):]):
+        for (p, off, msg), line in zip(ERRORS, got):
             want = 'E %d %s' % (off, msg)
             if line != want:
                 bad.append('bad pattern %r: want %r, got %r' % (p[:40], want, line))
-        matched_n = len(FIXED) + len(DIFFER) + len(ERRORS)
+        matched_n = len(FIXED) + len(ERRORS)
     else:
         matched_n = len(cases)
     if bad:
         print('%d differences:' % len(bad))
         print('\n'.join(bad[:12]))
         sys.exit(1)
-    print('%d cases, %d matched: ok' % (matched_n, matched))
+    print('%d cases, %d matched: ok' % (matched_n, matched) +
+          (' (%d too slow for Python: linear here, consistent)' % len(slow)
+           if slow else ''))
+
+
+def check_slow(binary, tmp, slow):
+    """The cases Python did not finish: quickly done here, and the
+    search, exec and find_line results agree with each other"""
+    t0 = time.monotonic()
+    got = run(binary, tmp, slow)
+    took = time.monotonic() - t0
+    bad = []
+    if took > LONG_LIMIT:
+        bad.append('%d cases too slow for Python took %.1f s here (limit %.0f)'
+                   % (len(slow), took, LONG_LIMIT))
+    # each line alone, for the first matching line
+    lcases, where = [], []
+    for k, (pat, flags, text, frm) in enumerate(slow):
+        lines = text.split(b'\n')
+        if text.endswith(b'\n') or text == b'':
+            lines.pop()
+        off = 0
+        for line in lines:
+            lcases.append((pat, flags, line, 0))
+            where.append((k, off, off + len(line)))
+            off += len(line) + 1
+    lgot = run(binary, tmp, lcases)
+    first = {}
+    for (k, a, b), line in zip(where, lgot):
+        if k not in first and line.startswith('S 1'):
+            first[k] = 'L 1 %d %d' % (a, b)
+    for k, ((pat, flags, text, frm), line) in enumerate(zip(slow, got)):
+        f = line.split()
+        s = f[:f.index('X')]
+        x = f[f.index('X'):f.index('F')]
+        l = ' '.join(f[f.index('L'):])
+        ok = s[1] == x[1] and (s[1] == '0' or s[2:4] == x[2:4])
+        ok = ok and l == first.get(k, 'L 0')
+        if not ok:
+            bad.append('pattern %r flags %d text %r from %d (too slow for Python):'
+                       ' inconsistent\n  got %s\n  lines alone: %s'
+                       % (pat, flags, text[:60], frm, line, first.get(k, 'L 0')))
+    return bad
 
 
 if __name__ == '__main__':

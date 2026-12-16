@@ -49,8 +49,8 @@ All offsets are byte offsets from `BUF`; a match is the bytes from start up to (
 | `\d` `\w` `\s` | digit `[0-9]`, word byte `[A-Za-z0-9_]`, space `[ \t\n\r\f\v]` |
 | `\D` `\W` `\S` | the opposite |
 | `^` | the start of the text (with `REGEX_MULTILINE` also after each `\n`) |
-| `$` | the end of the text (with `REGEX_MULTILINE` also before each `\n`) |
-| `\A` `\Z` | the start / the end of the text, always |
+| `$` | the end of the text, or just before a final `\n` (as in Python); with `REGEX_MULTILINE` also before each `\n` |
+| `\A` `\Z` | the start / the very end of the text, always |
 | `\b` `\B` | a word boundary (a word byte on one side only) / not one |
 | `x*` `x+` `x?` | 0 or more, 1 or more, 0 or 1 of `x` (as many as possible) |
 | `x{n}` `x{n,}` `x{,m}` `x{n,m}` | exactly n, at least n, at most m, n to m (counts up to 1000) |
@@ -70,18 +70,21 @@ All offsets are byte offsets from `BUF`; a match is the bytes from start up to (
 ## How a match is chosen
 **Leftmost-first**, as in Python, Perl, JavaScript and Rust: of all matches, those starting at the leftmost position win; among them the one the pattern prefers: earlier alternatives before later ones, greedy loops taking as much as they can, lazy ones as little. So `a|ab` on `ab` matches `a` (POSIX `grep` would take the longer `ab`; for whole lines, as in [[regex_find_line]], the two rules always agree). A group inside a loop reports its last iteration; a group that took no part reports -1, -1.
 
-The tests check this against Python's `re` on bytes patterns with thousands of random patterns (spans, all groups, whole-string matches, matching lines). The differences from Python:
-- `$` without `REGEX_MULTILINE` is only the very end of the text (Python's `$` also matches before a final `\n`; there use `\Z` to get this meaning).
-- A loop around something that can match the empty string, like `(a?)*` or `(|a)*`: the VM does not repeat an empty iteration, so a group can report a different (equally valid) part, and in a few cases the whole match differs. Checked cases:
+The tests check this against Python's `re` on bytes patterns with tens of thousands of random patterns (spans, all groups, whole-string matches, matching lines), loops around empty matches and texts ending in `\n` included. Two places where a backtracking matcher has rules of its own, and regex.inc follows them:
+- **`$`** (without `REGEX_MULTILINE`) matches at the end of the text and also just before a `\n` that is the last byte: `c$` finds the `c` in `abc\n` (bytes 2 to 3). `\Z` is only the very end. In [[regex_find_line]] a line never contains its `\n`, so `$` is the end of the line, as in `grep`.
+- **Python's rule for loops around something that can match the empty string**, like `(a?)*`, `(|a)+`, `(a*)*`, `(?:\b|a){2,5}`: an iteration of the loop that took no byte is accepted, but it is the last one: the loop does not go around again from there, the rest of the pattern follows. Only the optional iterations count: for `x{2,5}` the first 2 always run, and the first optional one is always tried. The groups are those of the iterations of the path taken, so a group reports the empty last iteration:
 
-| Pattern, text | regex.inc | Python |
-|---|---|---|
-| `(\|a)*` on `aa` | match 0-2, group 1-2 | match 0-0, group 0-0 |
-| `(a?)*` on `aa` | match 0-2, group 1-2 | match 0-2, group 2-2 |
-| `(a*)*` on `b` | match 0-0, group -1 | match 0-0, group 0-0 |
-| `(?:a\|())*` on `aa` | match 0-2, group -1 | match 0-2, group 2-2 |
+| Pattern, text | match | group 1 | why |
+|---|---|---|---|
+| `(\|a)*` on `aa` | 0-0 | 0-0 | the first iteration takes the empty alternative: the loop ends there |
+| `(a?)*` on `aa` | 0-2 | 2-2 | two iterations take an `a`, a third takes nothing and ends the loop |
+| `(a*)*` on `b` | 0-0 | 0-0 | one empty iteration |
+| `(\|a)*?b` on `aab` | 0-3 | 1-2 | lazy: an empty iteration with no `b` after it fails, the `a` is taken |
+| `(a\|())+?$` on `aa` | 0-2 | 1-2 | group 2 is -1, -1: the path that set it failed |
 
-- Counts above 1000 are an error (Python allows more).
+(How: the compiler writes such a loop's body twice, once for an iteration that has not taken a byte yet and whose end leaves the loop, and once for after its first byte. The program stays an automaton without counters, so the VM and the DFA run it unchanged and the time stays linear. The cost: for each such loop nested in another one the body doubles, so `((a?){0,100}){0,100}` is "pattern too big", Python takes it.)
+
+What is left different from Python: counts above 1000 are an error, and the big nested counts above; everything else that Python has and regex.inc does not is a compile error (see "Not supported"), never a different match.
 
 ## How it works
 1. [[regex_compile]] parses the pattern and compiles it to a small program for a **Pike VM** (Rob Pike's design, described by Russ Cox in "Regular Expression Matching: the Virtual Machine Approach"): instructions to test a byte or a byte set, to split into two threads, to jump, to save a position, to check `^ $ \b`, and to report a match. `x{2,4}` is written out as `x x (x (x)?)?`.
@@ -144,7 +147,7 @@ A `grep` with line numbers and colored matches is in [[Recipe - Match Text with 
 
 ## Pitfalls
 - **Write patterns in "double quotes".** NASM's backquote strings turn `\d`, `\b`, `\n` into other bytes before the regex sees them (`` `\b` `` is a backspace!). In `"..."` and `'...'` a backslash stays a backslash.
-- **`$` is the end of the text**, not "before a final newline": a line read with its `\n` needs `\n?$` or the length without the `\n` (or use [[regex_find_line]], which works on lines).
+- **`$` also matches before a final `\n`** (as in Python): `^\d+$` finds `42` in `42\n` (a check of input read with its newline passes), and a match of `x$` in `x\n` ends before the `\n`. To accept only the very end, write `\Z`.
 - **[[regex_find_line]] matches each line alone:** `^` and `$` are the line's ends (with or without `REGEX_MULTILINE`) and a pattern containing `\n` never matches.
 - **Empty matches** (`a*`, `^`, `\b`): when you search again after one, start one byte further, or the same empty match comes back forever (see [[regex_search_from]]).
 - **[[regex_exec]] needs room** for 2 qwords per group plus 2 for the whole match ([[regex_groups]]); on "no match" `CAPS` keeps its old contents.
