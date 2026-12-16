@@ -19,6 +19,9 @@
 ;                           (errno N)" to stderr and exit 1
 ;    die   "message"        same, unconditionally (rax must hold -errno)
 ;    fail  "message"        print "message" to stderr and exit 1
+;    quit  STATUS           end the program, running cleanup first: if
+;                           term_raw is active the terminal is restored
+;  die, or_die and fail also run that cleanup (sys_exit does not).
 ;    eprint_errno           print strerror text for rax = -errno to stderr
 ; =============================================================================
 
@@ -28,7 +31,7 @@
 %include "syscalls.inc"
 
 extern nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex, nk_fput_cstr
-extern nk_parse_udec, nk_errno_str, nk_die_errno
+extern nk_parse_udec, nk_errno_str, nk_die_errno, nk_exit, nk_exit_hook
 
 %macro print_udec 1.nolist
   __nk_load_c STDOUT, %1
@@ -96,7 +99,12 @@ extern nk_parse_udec, nk_errno_str, nk_die_errno
 %endmacro
 %macro fail 1+.nolist
   eprint_lit %1, 10
-  sys_exit 1
+  mov edi, 1
+  call nk_exit
+%endmacro
+%macro quit 1.nolist
+  __nk_load_c %1
+  call nk_exit
 %endmacro
 
 %endif ; NASMKIT_IO_INC

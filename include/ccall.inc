@@ -85,6 +85,14 @@
     movsd [rsp], %1
   %else
     %ifid %1
+      ; must be "qword [...]": a bare label would pass its address
+      %defstr %%text %1
+      %substr %%first %%text 1,5
+      %ifnidni %%first, "qword"
+        %strcat %%msg "ccallf: double argument ", %%text, \
+            " must be a literal with a decimal point, an xmm register or qword [memory]"
+        %error %%msg
+      %endif
       push %1                           ; qword [mem]
     %else
       mov r11, __?float64?__(%1)        ; literal / constant

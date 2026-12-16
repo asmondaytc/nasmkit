@@ -18,6 +18,9 @@
 ;    term_sgr  N          emit ESC[Nm  (any SGR code)
 ;    term_raw             no echo, no line buffering (key at a time)
 ;    term_restore         restore the mode saved by term_raw
+;    term_cleanup         restore everything: mode, colors, cursor, screen
+;                         (automatic on die/fail/quit and on Ctrl+C etc.
+;                         once term_raw has been called)
 ;    read_key             rax = next byte from stdin, or -1 on EOF/error
 ;
 ;  Also includes io.inc (print_udec, print_hex, print_cstr, or_die, ...).
@@ -42,7 +45,7 @@
 %define DEFAULT  9
 
 extern nk_term_goto, nk_term_sgr, nk_term_raw, nk_term_restore
-extern nk_read_key
+extern nk_read_key, nk_term_cleanup, nk_term_cursor_hidden, nk_term_alt
 
 ; ------------------------------------------------------------- literals ---
 %macro term_clear 0.nolist
@@ -59,9 +62,11 @@ extern nk_read_key
 %endmacro
 %macro term_hide_cursor 0.nolist
   print_lit ESC, "[?25l"
+  mov byte [nk_term_cursor_hidden], 1     ; so cleanup shows it again
 %endmacro
 %macro term_show_cursor 0.nolist
   print_lit ESC, "[?25h"
+  mov byte [nk_term_cursor_hidden], 0
 %endmacro
 %macro term_reset 0.nolist
   print_lit ESC, "[0m"
@@ -80,9 +85,11 @@ extern nk_read_key
 %endmacro
 %macro term_alt_screen 0.nolist
   print_lit ESC, "[?1049h"
+  mov byte [nk_term_alt], 1               ; so cleanup leaves it again
 %endmacro
 %macro term_main_screen 0.nolist
   print_lit ESC, "[?1049l"
+  mov byte [nk_term_alt], 0
 %endmacro
 
 ; ESC[<n>m with n computed at assembly time
@@ -118,6 +125,12 @@ extern nk_read_key
 %endmacro
 %macro term_restore 0.nolist
   call nk_term_restore
+%endmacro
+; term_cleanup: restore termios, reset attributes, show the cursor and leave
+; the alternate screen if they were changed. die/fail/quit and the signals
+; SIGINT/SIGTERM/SIGHUP/SIGQUIT do this automatically once term_raw is used.
+%macro term_cleanup 0.nolist
+  call nk_term_cleanup
 %endmacro
 %macro read_key 0.nolist
   call nk_read_key

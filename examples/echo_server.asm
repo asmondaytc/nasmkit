@@ -69,7 +69,9 @@ _start:
     jmp .accept
 
 .accept_failed:
+    push rax                    ; eprint_lit is a write syscall: it overwrites rax
     eprint_lit "accept: "
+    pop rax
     eprint_errno
     eprint_lit 10
     jmp .accept

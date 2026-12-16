@@ -91,9 +91,7 @@ count_fd:
     mov [lines], rax
     mov [words], rax
     mov [bytes], rax
-    mov rsi, rdi
-    lea rdi, [rd]
-    call nk_reader_init
+    reader_init rd, rdi
 .line:
     read_line rd
     test rax, rax

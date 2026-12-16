@@ -125,7 +125,9 @@ default rel
 %define POLLIN      0x0001
 %define POLLOUT     0x0004
 
+%define SIGHUP           1
 %define SIGINT           2
+%define SIGQUIT          3
 %define SIGKILL          9
 %define SIGTERM         15
 %define SIGCHLD         17
@@ -155,6 +157,46 @@ default rel
 %define ECONNRESET     104
 %define ETIMEDOUT      110
 %define ECONNREFUSED   111
+%define ESRCH            3
+%define ENXIO            6
+%define E2BIG            7
+%define ENOEXEC          8
+%define ENOTBLK         15
+%define EBUSY           16
+%define EXDEV           18
+%define ENODEV          19
+%define ENFILE          23
+%define ENOTTY          25
+%define ETXTBSY         26
+%define EFBIG           27
+%define ESPIPE          29
+%define EROFS           30
+%define EMLINK          31
+%define EDOM            33
+%define ERANGE          34
+%define EDEADLK         35
+%define ENAMETOOLONG    36
+%define ENOLCK          37
+%define ENOTEMPTY       39
+%define ELOOP           40
+%define ENOTSOCK        88
+%define EDESTADDRREQ    89
+%define EMSGSIZE        90
+%define EPROTOTYPE      91
+%define ENOPROTOOPT     92
+%define EPROTONOSUPPORT 93
+%define EOPNOTSUPP      95
+%define EAFNOSUPPORT    97
+%define EADDRNOTAVAIL   99
+%define ENETDOWN       100
+%define ENETUNREACH    101
+%define ECONNABORTED   103
+%define ENOBUFS        105
+%define EISCONN        106
+%define ENOTCONN       107
+%define EHOSTUNREACH   113
+%define EALREADY       114
+%define EINPROGRESS    115
 
 ; byte-order helpers for constants (sockaddr_in port / address)
 %define htons(x)  ((((x) >> 8) & 0xFF) | (((x) & 0xFF) << 8))
@@ -398,10 +440,13 @@ default rel
 ; ----------------------------------------------------------- data helpers ---
 ; cstr  label, "text" [, more db items]  - NUL-terminated string in .rodata
 ;                                           (also defines label_len, w/o NUL)
+;   The name is defined with equ, so cstr can sit between a label and its
+;   .local labels without breaking them.
 %macro cstr 2+.nolist
   [section .rodata]
-  %1: db %2
-  %1_len equ $ - %1
+  %%s: db %2
+  %1 equ %%s
+  %1_len equ $ - %%s
   db 0
   __SECT__
 %endmacro

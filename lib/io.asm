@@ -41,6 +41,46 @@ errmsg EADDRINUSE,   "Address already in use"
 errmsg ECONNRESET,   "Connection reset by peer"
 errmsg ETIMEDOUT,    "Connection timed out"
 errmsg ECONNREFUSED, "Connection refused"
+errmsg ESRCH,        "No such process"
+errmsg ENXIO,        "No such device or address"
+errmsg E2BIG,        "Argument list too long"
+errmsg ENOEXEC,      "Exec format error"
+errmsg ENOTBLK,      "Block device required"
+errmsg EBUSY,        "Device or resource busy"
+errmsg EXDEV,        "Invalid cross-device link"
+errmsg ENODEV,       "No such device"
+errmsg ENFILE,       "Too many open files in system"
+errmsg ENOTTY,       "Inappropriate ioctl for device"
+errmsg ETXTBSY,      "Text file busy"
+errmsg EFBIG,        "File too large"
+errmsg ESPIPE,       "Illegal seek"
+errmsg EROFS,        "Read-only file system"
+errmsg EMLINK,       "Too many links"
+errmsg EDOM,         "Numerical argument out of domain"
+errmsg ERANGE,       "Numerical result out of range"
+errmsg EDEADLK,      "Resource deadlock avoided"
+errmsg ENAMETOOLONG, "File name too long"
+errmsg ENOLCK,       "No locks available"
+errmsg ENOTEMPTY,    "Directory not empty"
+errmsg ELOOP,        "Too many levels of symbolic links"
+errmsg ENOTSOCK,     "Socket operation on non-socket"
+errmsg EDESTADDRREQ, "Destination address required"
+errmsg EMSGSIZE,     "Message too long"
+errmsg EPROTOTYPE,   "Protocol wrong type for socket"
+errmsg ENOPROTOOPT,  "Protocol not available"
+errmsg EPROTONOSUPPORT, "Protocol not supported"
+errmsg EOPNOTSUPP,   "Operation not supported"
+errmsg EAFNOSUPPORT, "Address family not supported by protocol"
+errmsg EADDRNOTAVAIL, "Cannot assign requested address"
+errmsg ENETDOWN,     "Network is down"
+errmsg ENETUNREACH,  "Network is unreachable"
+errmsg ECONNABORTED, "Software caused connection abort"
+errmsg ENOBUFS,      "No buffer space available"
+errmsg EISCONN,      "Transport endpoint is already connected"
+errmsg ENOTCONN,     "Transport endpoint is not connected"
+errmsg EHOSTUNREACH, "No route to host"
+errmsg EALREADY,     "Operation already in progress"
+errmsg EINPROGRESS,  "Operation now in progress"
 section .data.rel.ro
 dq 0, unknown_err
 section .rodata
@@ -51,9 +91,15 @@ errno_open_len equ $ - errno_open
 section .bss
 io_buf: resb 48
 
+section .data
+; Called (if non-zero) by nk_exit / die / fail before the process ends.
+; term_raw sets it so the terminal is restored on an error exit.
+nk_exit_hook: dq 0
+
 section .text
 global nk_utoa, nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex
 global nk_fput_cstr, nk_parse_udec, nk_errno_str, nk_die_errno
+global nk_exit, nk_exit_hook
 
 ; -----------------------------------------------------------------------------
 ; nk_utoa - write unsigned decimal of rax at [rdi]   (internal convention)
@@ -256,5 +302,19 @@ nk_die_errno:
     mov eax, SYS_write
     syscall
     mov edi, 1
+    ; fall through into nk_exit
+
+; -----------------------------------------------------------------------------
+; nk_exit(status) - run nk_exit_hook (if set), then exit_group(status)
+; -----------------------------------------------------------------------------
+nk_exit:
+    mov rbx, rdi                ; never returns: rbx need not be preserved
+    mov rax, [nk_exit_hook]
+    test rax, rax
+    jz .exit
+    and rsp, -16
+    call rax
+.exit:
+    mov rdi, rbx
     mov eax, SYS_exit_group
     syscall

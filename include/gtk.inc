@@ -49,7 +49,7 @@ extern gtk_text_buffer_set_text, gtk_scrolled_window_new
 extern gtk_drawing_area_new
 
 extern gtk_widget_add_events, gtk_widget_get_allocated_width
-extern gtk_widget_get_allocated_height, gtk_window_set_title
+extern gtk_widget_get_allocated_height
 
 ; Cairo drawing (the "draw" signal hands you a cairo_t*). Coordinates,
 ; colors and sizes are doubles: call these with ccallf.
