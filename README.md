@@ -103,6 +103,7 @@ tools/nknew         new program from a template
 tools/nkaddr        source line -> code address (breakpoints in edb)
 tools/nktest        build and run test files (nk test)
 tools/nklist        the machine code of every source line (offset, bytes, macro sizes); -e LINE: its expansion
+tools/nkfmt         line up NASM source in columns (labels, .if levels, data, comments) without changing what it assembles
 tools/nklint        warns where a register is read after a macro changed it (nkbuild runs it)
 tools/nkgdb         gdb set up for nasmkit: Intel syntax, -b breakpoints, nk-* commands
                     (nk-regs, nk-macro, nk-next, nk-why, nk-heap, nk-vec, nk-map ...)

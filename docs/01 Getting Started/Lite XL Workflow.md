@@ -31,6 +31,10 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | F10 / Shift+F10 | `nasmkit:debug-step-over` / `-step-into` | during a session: one source line (a macro line is one step) / into a call or invoke |
 | Ctrl+F10 / Shift+F5 | `nasmkit:debug-run-to-caret` / `-continue` | during a session: run to the caret line / to the next breakpoint or the end |
 | Ctrl+F2 | `nasmkit:debug-stop` | kill the debugged program and gdb |
+| Ctrl+Alt+A | `nasmkit:format` | line up the selection or the whole file with [[nkfmt]] (one undo step) ([[Lite XL - Formatting and Snippets]]) |
+| Tab | `nasmkit:expand-snippet` | after `proc`, `.if`, `testcase`, any macro name ...: expand it; Tab/Shift+Tab walk its blanks, Esc leaves |
+| Ctrl+Alt+S | `nasmkit:insert-snippet` | list every snippet (built-in, macros, your `nasmkit_snippets.lua`) and insert one |
+| | `nasmkit:edit-snippets` | open your own snippets file |
 | | `nasmkit:clear-diagnostics` | remove all error and warning marks |
 | | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
@@ -303,6 +307,7 @@ config.plugins.nasmkit = { theme = "dracula" }        -- or any theme in a color
 `make install-editor` also links the theme into `~/.config/lite-xl/colors/`, so it can be picked by name anywhere: `core.reload_module("colors.energy-green")`.
 
 ## See also
+- [[Lite XL - Formatting and Snippets]]
 - [[Lite XL - Debugging in the Editor]]
 - [[Lite XL - Machine Code and Macros]]
 - [[Lite XL - Tests and Output]]
