@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - seek
 
-Search files for a piece of text and print the lines that contain it, like `grep -rnF`, in about 780 lines of assembly in one source file. Folders are read by all CPU cores at once with [[dir_walk_parallel]], and each file is searched with the SIMD routine [[mem_find]] (AVX2: 32 positions per step). On a copy of `/usr/include` and Python's library (about 50,000 files, 1 GB) it is faster than ripgrep and about 20 times faster than GNU grep (45, 61 and 939 ms); see [How fast is it?](#how-fast-is-it).
+Search files for a piece of text and print the lines that contain it, like `grep -rnF`, in about 690 lines of assembly in one source file. Folders are read by all CPU cores at once with [[dir_walk_parallel]], and each file is searched with the SIMD routine [[mem_find]] (AVX2: 32 positions per step). On a copy of `/usr/include` and Python's library (about 50,000 files, 1 GB) it is faster than ripgrep and about 20 times faster than GNU grep (45, 61 and 939 ms); see [How fast is it?](#how-fast-is-it).
 
 ```text
 $ seek -g '*.asm' dir_walk_parallel apps
@@ -22,17 +22,25 @@ seek [options] TEXT [PATH...]
 
 | Option | Meaning |
 |---|---|
-| `-i` | ignore the case of ASCII letters (`seek -i error` finds `Error` and `ERROR`) |
-| `-w` | whole words only: no letter, digit or `_` just before or after the text (bytes from 128 up, the parts of UTF-8 letters, count as letters too) |
-| `-l` | only the names of the files that contain the text |
-| `-c` | only `PATH:COUNT`, the number of matching lines, for the files that have any |
-| `-q` | print nothing; the exit status says whether the text is anywhere (stops at the first match) |
-| `-N` | no line numbers |
-| `-g GLOB` | only files whose name matches `GLOB` (`-g '*.asm'`; up to 16 times, any of them) |
-| `-.` | also hidden files and folders (names starting with `.`), which are skipped by default |
-| `-a` | binary files too, as text |
-| `-j N` | `N` threads (default: one per CPU). `-j 1` searches one file after another in folder order, which gives exactly `grep -r`'s order |
-| `-h` | the help text |
+| `-i`, `--ignore-case` | ignore the case of ASCII letters (`seek -i error` finds `Error` and `ERROR`) |
+| `-w`, `--word` | whole words only: no letter, digit or `_` just before or after the text (bytes from 128 up, the parts of UTF-8 letters, count as letters too) |
+| `-l`, `--files-with-matches` | only the names of the files that contain the text |
+| `-c`, `--count` | only `PATH:COUNT`, the number of matching lines, for the files that have any |
+| `-q`, `--quiet` | print nothing; the exit status says whether the text is anywhere (stops at the first match) |
+| `-N`, `--no-line-number` | no line numbers |
+| `-g GLOB`, `--glob=GLOB` | only files whose name matches `GLOB` (`-g '*.asm'`; up to 16 times, any of them) |
+| `-.`, `--hidden` | also hidden files and folders (names starting with `.`), which are skipped by default |
+| `-a`, `--text` | binary files too, as text |
+| `-j N`, `--jobs=N` | `N` threads (default: one per CPU). `-j 1` searches one file after another in folder order, which gives exactly `grep -r`'s order |
+| `-h`, `--help` | the help text |
+
+The options are read by [[opts.inc]], the GNU way: they can be grouped (`-iw`), stand before or after `TEXT` and the paths (`seek needle src -i`), and long names can be shortened (`--ign`). To search for a text that starts with `-`, put `--` before it: `seek -- -O2`. A mistake gives one line saying what is wrong and the usage line, exit status 2:
+
+```text
+$ seek -j many needle
+seek: option -j: 'many' is not a number
+usage: seek [options] TEXT [PATH...]   (seek -h: help)
+```
 
 Every file's lines come out together, but the files come in whatever order the threads finish them; pipe through `sort` (or use `-j 1`) when the order matters. Symbolic links inside folders are not followed; a link given as `PATH` is, as with grep.
 
@@ -76,7 +84,7 @@ On a Ryzen 5 5600X (6 cores, 12 threads); the tree is 53,960 files, 834 MiB. Med
 ```text
 apps/seek/
   nkproject
-  src/seek.asm     options; on_entry (the walk's callback); search_file (read or
+  src/seek.asm     the options table (opts.inc); on_entry (the walk's callback); search_file (read or
                    map); search (the matches, their lines and line numbers);
                    show_line (colors); out_* (the per-file output buffer)
 ```
@@ -86,9 +94,10 @@ apps/seek/
 - `tests/seek_corpus.py` makes a tree of about 400 text files from a small vocabulary (so `needle`, `Needle`, `NEEDLE`, `_needle` and `eta` inside `beta` occur thousands of times), plus empty files, files without a final newline, a 200 KB line, files of 256 KiB minus one, exactly and plus one (the read/map boundary), a 3 MB file and matches in the very first and last byte.
 - `seek -j 1` must print exactly what GNU grep `-rF` prints, byte for byte and in the same order: 8 texts (a single byte, two words, a long one) times 7 option sets (`-i`, `-w`, `-iw`, `-N`, `-l`, `-c`) = 56 comparisons.
 - With all threads, the sorted output must equal grep's (27 runs), and no file's lines may be split by another file's, also for a file with more than 64 KiB of output.
-- Hidden files, `-g` against grep's `--include`, the current folder, links given as `PATH`, a single file, binary files (`-a`, `-l`), standard input, the exit statuses, `-q`, bad options, an unreadable file and folder and a missing path, and the colors (through `script`, with and without `NO_COLOR`).
+- Hidden files, `-g` against grep's `--include`, the current folder, links given as `PATH`, a single file, binary files (`-a`, `-l`), standard input, the exit statuses, `-q`, bad options, options after `TEXT` and long names (`tests/checks/opts.sh`), an unreadable file and folder and a missing path, and the colors (through `script`, with and without `NO_COLOR`).
 - The search routines themselves are tested on 100,000 random cases against byte loops, on both the AVX2 and the SSE2 code, with every buffer ending at a page that cannot be read ([[mem_find]]).
 
 ## See also
 - [[dir_walk_parallel]], [[mem_find]], [[thread.inc]], [[Recipe - Use All CPU Cores]]
+- [[opts.inc]]: the options
 - [[Application - ff]] (find files by name) and [[Application - dupes]] (the other program that walks folders on all cores)

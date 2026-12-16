@@ -79,4 +79,5 @@ NO_SUCH_VARIABLE -> 0x0
 ## See also
 - [[Program Entry - _start vs main]]: what the stack holds at `_start`
 - [[Recipe - Process Command-Line Arguments]]
+- [[opts.inc]]: options (`-v`, `--jobs=4`, `-h`) from a table, read with one call
 - [[Application - todo]]: uses `arg` and `env_get "HOME"`

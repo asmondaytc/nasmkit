@@ -182,10 +182,17 @@ aliases:
   - nk_mem_chr
   - nk_mem_rchr
   - nk_mem_count
+  - nk_opts_parse
+  - nk_opts_operand
+  - nk_opts_help
+  - nk_opts_fail_begin
+  - nk_opts_fail_end
+  - nk_opts_count
+  - nk_opts_list
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]], [[opts.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
@@ -258,6 +265,10 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_args_init_start`, `nk_args_init_main` | `lib/args.asm` | [[args_init]], [[args_init_main]] | record argc, argv, envp |
 | `nk_arg`, `nk_getenv` | `lib/args.asm` | [[arg]], [[env_get]] | an argument / an environment variable |
 | `nk_argc`, `nk_argv`, `nk_envp` | `lib/args.asm` | none (data) | the recorded values |
+| `nk_opts_parse` | `lib/opts.asm` | [[opts_parse]] | read the arguments with an options table |
+| `nk_opts_operand`, `nk_opts_count`, `nk_opts_list` | `lib/opts.asm` | [[opts_operand]] (and data) | the operands of the last parse |
+| `nk_opts_help` | `lib/opts.asm` | [[opts_help]] | print a table's help text |
+| `nk_opts_fail_begin`, `nk_opts_fail_end` | `lib/opts.asm` | [[opts_fail]] | a usage mistake: `PROGRAM: `, then the usage line and exit |
 | `nk_spawn_io` | `lib/spawn.asm` | [[spawn]], [[spawn_io]] | start a program in the background (the core of the layer) |
 | `nk_wait_pid`, `nk_wait_any`, `nk_kill_pid` | `lib/spawn.asm` | [[wait_pid]], [[wait_any]], [[kill_pid]] | wait for children (with a time limit), send signals |
 | `nk_run`, `nk_run_timeout`, `nk_run_shell`, `nk_run_cmd` | `lib/spawn.asm` | [[run]], [[run_timeout]], [[run_shell]], [[run_cmd]] | run and wait |
@@ -631,6 +642,24 @@ The same with a NUL-terminated key: `(Map *m, const char *key [, long value])`. 
 
 ### nk_argc, nk_argv, nk_envp
 Three qwords in `.bss`, 0 until one of the init routines runs.
+
+## lib/opts.asm
+Command-line options for [[opts.inc]]. The table (`NkOpts`: header, 64-byte `NkOpt` entries, kind 0 at the end) is built by the macros. System calls only; not thread-safe (static state: the table in use, a 4 KiB output buffer). Exits go through [[#nk_exit]].
+
+### nk_opts_parse
+`long nk_opts_parse(NkOpts *table)` → `rax` = number of operands, `rdx` = their array (`char *[]`, 0 after the last). Reads `nk_argv[1..]`; options are found by letter or by long name (exact, else the single one it is a prefix of; with `OPTS_LONG_ONLY` also after one dash, as `getopt_long_only`), applied by kind; the automatic `-h`/`--help` and `--version` entries are added when the table does not use those names. The operand array is one anonymous `mmap` of `8 * (argc + 1)` bytes, kept for the run; the count and array are also stored in the table's header and in `nk_opts_count`, `nk_opts_list`. On `-h`/`--version`: prints, `nk_exit(0)`. On a mistake: one message line and the usage line on stderr, `nk_exit(status)`. An [[opt_call]] function is called with `rsp` 16-byte aligned.
+
+### nk_opts_operand
+`char *nk_opts_operand(long i)` → operand `i` of the last parse, or 0 (unsigned compare). Changes only `rax`.
+
+### nk_opts_help
+`void nk_opts_help(NkOpts *table)`. The help text on stdout. Each left column is measured by printing it in a counting-only mode first.
+
+### nk_opts_fail_begin, nk_opts_fail_end
+The two halves around the [[eprint]] of [[opts_fail]]. `nk_opts_fail_begin` prints `PROGRAM: ` on stderr and **keeps every register** (rax, rcx, rdx, rsi, rdi, r8–r11 too), so the arguments of the `eprint` survive. `nk_opts_fail_end` prints the newline and the usage line and exits with the table's status; it does not return.
+
+### nk_opts_count, nk_opts_list
+Two qwords in `.bss`: the operands of the last [[#nk_opts_parse]].
 
 ## lib/spawn.asm
 Running other programs for [[spawn.inc]]; how a child is started (`clone(CLONE_VM | CLONE_VFORK)`, the error passed back in shared memory) is in [[spawn.inc#How a program is started]]. "Status" below: 0–255 exit status, 128 + N killed by signal N, negative `-errno`. Uses `nk_mem_alloc` and friends, `nk_read_file` and `nk_envp`. Not thread-safe.

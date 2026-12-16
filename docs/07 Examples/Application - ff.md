@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - ff
 
-"Find files": a small `find` in about 350 lines of assembly, in one source file. It walks directory trees with [[dir_walk]] and prints the paths that pass every test given: a name pattern ([[glob_match]]), a type, a size, a depth limit. It is the model program for [[dir.inc]].
+"Find files": a small `find` in about 240 lines of assembly, in one source file. It walks directory trees with [[dir_walk]] and prints the paths that pass every test given: a name pattern ([[glob_match]]), a type, a size, a depth limit. It is the model program for [[dir.inc]], and for `find`-style options with [[opts.inc]].
 
 ```text
 $ ff apps -name '*.inc'
@@ -20,11 +20,12 @@ ff [DIR...] [-name GLOB] [-type f|d|l|p|s|c|b] [-size [+|-]N[c|k|M|G]] [-maxdept
 ```
 | Option | Passes when |
 |---|---|
-| `DIR...` | where to start (default `.`); all of them come before the options |
+| `DIR...` | where to start (default `.`); all of them come before the options (as with `find`) |
 | `-name GLOB` | the last part of the path matches `GLOB`: `*` `?` `[a-z]` `[!a]` `\*` (quote it for the shell) |
 | `-type C` | `f` regular file, `d` directory, `l` symbolic link, `p` fifo, `s` socket, `c` / `b` device |
 | `-size +N` / `-N` / `N` | bigger than / smaller than / exactly `N` bytes; `k`, `M`, `G` multiply by 1024, 1024², 1024³; `c` means bytes |
 | `-maxdepth N` | at most `N` levels below `DIR` (0: only `DIR` itself) |
+| `-h`, `-help` | the help text (on stdout, exit status 0) |
 
 Every test given must pass. The start directories themselves are tested and printed too (at depth 0), as with `find`.
 
@@ -57,7 +58,18 @@ ff: /nonexistent: No such file or directory
 exit status 1
 ```
 
-A wrong option prints a message (and for an unknown one the usage line) and exits with status 1.
+A wrong option prints what is wrong and the usage line, and exits with status 1 (as `find` does):
+
+```text
+$ ff . -type x
+ff: option -type: 'x' is not one of: f, d, l, p, s, c, b
+usage: ff [DIR...] [-name GLOB] [-type f|d|l|p|s|c|b] [-size [+|-]N[c|k|M|G]] [-maxdepth N]   (ff -h: help)
+$ ff -name '*.c' src
+ff: 'src' must come before the options
+usage: ff [DIR...] [-name GLOB] [-type f|d|l|p|s|c|b] [-size [+|-]N[c|k|M|G]] [-maxdepth N]   (ff -h: help)
+```
+
+The option names can be shortened while they stay unambiguous (`-maxd 1`), and `-size=+10k` works as well as `-size +10k`.
 
 ## Building and running
 ```sh
@@ -74,7 +86,7 @@ apps/ff/
 ```
 | Part | What it does |
 |---|---|
-| `main`, `options`, `set_type`, `set_size`, `number` | arguments: start directories first, then options with their values, checked as they are read; the results go into variables in `.data`/`.bss` |
+| `ff_opts` (the table), `main`, `set_size` | arguments: an [[opts.inc]] table in `find` style (`OPTS_OPERANDS_FIRST + OPTS_LONG_ONLY`, exit status 1); `-type` is an [[opt_choice]] turned into a `DT_*` value with the `types` table, `-size` an [[opt_call]] that reads the sign and the unit; the start directories are the operands |
 | `visit` | the [[dir_walk]] callback: reports errors, runs the tests, prints, and returns `WALK_SKIP` for a directory at `-maxdepth` |
 | `matches` | the tests: [[glob_match]] on the name, the `DT_*` type, `sys_fstatat` for the size |
 | `name_of` | the name `-name` looks at: [[path_base]] of the path; for a start directory like `src/`, the trailing slashes are ignored first |
@@ -91,7 +103,7 @@ apps/ff/
 **Speed.** On a warm cache `ff /usr` (800 000 paths) takes about 0.6 s, `find /usr` about 1 s: `dir_walk` opens each directory relative to its parent and reuses one read buffer per level.
 
 ## Things worth copying
-- **Options checked as they are read**, each with a precise message (`ff: -size: bad size: 5x (like +10k, -500, 4096c)`), instead of a generic usage line.
+- **Options from a table** ([[opts.inc]]): four lines instead of a hundred, and every mistake gets a precise message (`ff: option -size: '5x' is not a size (like +10k, -500, 4096c)`). `-size` shows how an [[opt_call]] function handles a value with its own syntax.
 - **A buffered output with a flush before every message to stderr.**
 - **Skip early.** Returning `WALK_SKIP` for what you will not look at is cheaper than filtering afterwards.
 - **`proc` everywhere**, values that must survive macro calls in `uses` registers or in memory, and `.if`/`.elseif` chains for the option values.
@@ -99,5 +111,5 @@ apps/ff/
 ## See also
 - [[dir.inc]], [[dir_walk]], [[glob_match]]
 - [[Recipe - Walk a Directory Tree]]
-- [[Recipe - Process Command-Line Arguments]]
+- [[Recipe - Command-Line Options]], [[opts.inc]]
 - [[Application - view]], [[Application - todo]]: other applications

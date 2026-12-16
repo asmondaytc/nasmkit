@@ -5,6 +5,8 @@ tags: [recipe, layer/io]
 
 **Goal:** read the arguments a program was started with, convert numbers, and print a usage message when they are wrong.
 
+For options (`-v`, `--jobs=4`, `-h` ...) use [[opts.inc]] instead: a table of options and one call ([[Recipe - Command-Line Options]]). This recipe shows the arguments themselves.
+
 Where the arguments are depends on how the program starts ([[Program Entry - _start vs main]]):
 
 | Program | `argc` | `argv` | environment |

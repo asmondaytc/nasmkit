@@ -24,6 +24,7 @@
 %include "dir.inc"
 %include "thread.inc"
 %include "args.inc"
+%include "opts.inc"
 %include "heap.inc"
 %include "debug.inc"
 
@@ -40,27 +41,22 @@ struc Out                       ; one file's output, on the searching
   .data:   resb OUTSZ
 endstruc
 
+opts_begin seek_opts, "seek [options] TEXT [PATH...]", `Print the lines that contain TEXT (plain text) in the files below\neach PATH (default: the current folder, or standard input if it is\na pipe or a file), as PATH:LINE:text.`
+  opts_operands 1, -1                   ; TEXT
+  opts_epilog `Colors when the output is a terminal, unless NO_COLOR is set.\nExit status: 0 found, 1 not found, 2 error.`
+  opt_flag   'i', "ignore-case", opt_nocase, "ignore the case of ASCII letters"
+  opt_flag   'w', "word",        opt_word,   "whole words only (no letter, digit or _ just before or after)"
+  opt_flag   'l', "files-with-matches", opt_names, "only the names of the files with a match"
+  opt_flag   'c', "count",       opt_counts, "only PATH:COUNT, the number of matching lines per file"
+  opt_flag   'q', "quiet",       opt_quiet,  "print nothing; exit status 0 at the first match"
+  opt_flag   'N', "no-line-number", opt_nonum, "no line numbers"
+  opt_list   'g', "glob",        nglobs, globs, MAXGLOBS, "GLOB", `only files whose name matches GLOB, e.g. -g '*.asm'\n(up to 16 times: any of them)`
+  opt_flag   '.', "hidden",      opt_hidden, "also hidden files and folders (names starting with .)"
+  opt_flag   'a', "text",        opt_text,   "binary files too, as text"
+  opt_number 'j', "jobs",        opt_jobs, "N", "N threads (default: one per CPU; -j 1: folder order)"
+opts_end
+
 section .data
-help:
-    db `usage: seek [options] TEXT [PATH...]\n`
-    db `Print the lines that contain TEXT (plain text) in the files below\n`
-    db `each PATH (default: the current folder, or standard input if it is\n`
-    db `a pipe or a file), as PATH:LINE:text.\n`
-    db `  -i         ignore the case of ASCII letters\n`
-    db `  -w         whole words only (no letter, digit or _ just before or after)\n`
-    db `  -l         only the names of the files with a match\n`
-    db `  -c         only PATH:COUNT, the number of matching lines per file\n`
-    db `  -q         print nothing; exit status 0 at the first match\n`
-    db `  -N         no line numbers\n`
-    db `  -g GLOB    only files whose name matches GLOB, e.g. -g '*.asm'\n`
-    db `             (up to 16 times: any of them)\n`
-    db `  -.         also hidden files and folders (names starting with .)\n`
-    db `  -a         binary files too, as text\n`
-    db `  -j N       N threads (default: one per CPU; -j 1: folder order)\n`
-    db `  -h         this help\n`
-    db `Colors when the output is a terminal, unless NO_COLOR is set.\n`
-    db `Exit status: 0 found, 1 not found, 2 error.\n`
-help_len equ $ - help
 c_path:  db 27, "[35m"
 c_num:   db 27, "[32m"
 c_match: db 27, "[1;31m"
@@ -75,8 +71,8 @@ needle:     resq 1
 nlen:       resq 1
 opt_nocase: resq 1
 opt_word:   resq 1
-opt_list:   resq 1
-opt_count:  resq 1
+opt_names:  resq 1
+opt_counts: resq 1
 opt_quiet:  resq 1
 opt_nonum:  resq 1
 opt_hidden: resq 1
@@ -91,6 +87,7 @@ found:      resq 1          ; 1 once anything matched
 stop:       resq 1          ; 1: -q found something, stop everything
 errors:     resq 1
 paths:      resq 1          ; how many PATH arguments
+pathv:      resq 1          ; and where (the operands after TEXT)
 out_lock:   resd 1          ; one file's output at a time on stdout
 err_lock:   resd 1          ; one error line at a time on stderr
 
@@ -338,7 +335,7 @@ proc search, o, name, buf, len
     mov [endp], rax
     mov qword [nmatch], 0
     mov qword [binary], 0
-    .if qword [opt_text] == 0 && qword [opt_list] == 0 && qword [opt_count] == 0 && qword [opt_quiet] == 0
+    .if qword [opt_text] == 0 && qword [opt_names] == 0 && qword [opt_counts] == 0 && qword [opt_quiet] == 0
         mov rcx, [len]
         .if rcx > BINCHECK
             mov rcx, BINCHECK
@@ -365,7 +362,7 @@ proc search, o, name, buf, len
             atomic_store stop, 1
             jmp .done
         .endif
-        .if qword [opt_list] != 0 || qword [binary] != 0
+        .if qword [opt_names] != 0 || qword [binary] != 0
             jmp .done                   ; one match is enough
         .endif
         ; the line around it: [r13, r14)
@@ -385,7 +382,7 @@ proc search, o, name, buf, len
         .else
             mov r14, [endp]
         .endif
-        .if qword [opt_count] == 0
+        .if qword [opt_counts] == 0
             .if qword [opt_nonum] == 0
                 mov rcx, r13
                 sub rcx, [counted]
@@ -405,12 +402,12 @@ proc search, o, name, buf, len
     .if qword [nmatch] == 0 || qword [opt_quiet] != 0
         return
     .endif
-    .if qword [opt_list] != 0
+    .if qword [opt_names] != 0
         invoke out_color, qword [o], c_path, 5
         invoke out_str, qword [o], qword [name]
         invoke out_color, qword [o], c_off, 4
         invoke out_byte, qword [o], 10
-    .elseif qword [opt_count] != 0
+    .elseif qword [opt_counts] != 0
         .if qword [show_path] != 0
             invoke out_color, qword [o], c_path, 5
             invoke out_str, qword [o], qword [name]
@@ -616,108 +613,21 @@ proc search_stdin
     invoke out_end, rax
 endproc
 
-usage_error:
-    eprint "usage: seek [options] TEXT [PATH...]   (seek -h: help)\n"
-    sys_exit 2
-
 _start:
     args_init
     crash_report
-    ; options, then TEXT, then the paths (r14 = index of the first path)
-    mov rbx, 1
-    xor r14d, r14d
-    .while rbx < qword [nk_argc]
-        arg rbx
-        mov r13, rax
-        .if qword [needle] == 0 && byte [r13] == '-' && byte [r13 + 1] != 0
-            str_eq r13, "--"
-            .if rax != 0                ; "--": the next one is TEXT
-                inc rbx
-                arg rbx
-                .if rax == 0
-                    jmp usage_error
-                .endif
-                mov [needle], rax
-                inc rbx
-                .break
-            .endif
-            lea r12, [r13 + 1]          ; letters, e.g. -il
-            .while byte [r12] != 0
-                movzx eax, byte [r12]
-                .if eax == 'i'
-                    mov qword [opt_nocase], 1
-                .elseif eax == 'w'
-                    mov qword [opt_word], 1
-                .elseif eax == 'l'
-                    mov qword [opt_list], 1
-                .elseif eax == 'c'
-                    mov qword [opt_count], 1
-                .elseif eax == 'q'
-                    mov qword [opt_quiet], 1
-                .elseif eax == 'N'
-                    mov qword [opt_nonum], 1
-                .elseif eax == '.'
-                    mov qword [opt_hidden], 1
-                .elseif eax == 'a'
-                    mov qword [opt_text], 1
-                .elseif eax == 'h'
-                    sys_write 1, help, help_len
-                    sys_exit 0
-                .elseif eax == 'g' || eax == 'j'
-                    .if byte [r12 + 1] != 0     ; -gX / -j4: the rest
-                        lea r15, [r12 + 1]
-                    .else
-                        inc rbx
-                        push rax
-                        push rax
-                        arg rbx
-                        mov r15, rax
-                        pop rax
-                        pop rax
-                        .if r15 == 0
-                            jmp usage_error
-                        .endif
-                    .endif
-                    .if eax == 'g'
-                        mov rcx, [nglobs]
-                        .if rcx == MAXGLOBS
-                            jmp usage_error
-                        .endif
-                        mov [globs + rcx*8], r15
-                        inc qword [nglobs]
-                    .else
-                        parse_udec r15
-                        .if byte [rdx] != 0 || rdx == r15
-                            jmp usage_error
-                        .endif
-                        mov [opt_jobs], rax
-                    .endif
-                    .break
-                .else
-                    jmp usage_error
-                .endif
-                inc r12
-            .endw
-            inc rbx
-            .continue
-        .endif
-        mov [needle], r13               ; the first other argument: TEXT
-        inc rbx
-        .break
-    .endw
-    .if qword [needle] == 0
-        jmp usage_error
-    .endif
+    opts_parse seek_opts                ; rax = operands: TEXT [PATH...]
+    dec rax
+    mov [paths], rax
+    mov rax, [rdx]
+    mov [needle], rax
+    add rdx, 8
+    mov [pathv], rdx
     strlen qword [needle]
     mov [nlen], rax
     .if rax == 0
-        eprint "seek: the text to search for is empty\n"
-        sys_exit 2
+        opts_fail "the text to search for is empty"
     .endif
-    mov r14, rbx                        ; the paths
-    mov rax, [nk_argc]
-    sub rax, rbx
-    mov [paths], rax
 
     ; colors: a terminal, and NO_COLOR not set
     sub rsp, 64
@@ -752,19 +662,17 @@ _start:
     .else
         ; PATH: in front unless the one PATH is a file
         mov qword [show_path], 1
+        mov r14, [pathv]
         .if qword [paths] == 1
-            arg r14
-            mov rbx, rax
-            is_dir rbx
+            is_dir qword [r14]
             .if rax == 0
                 mov qword [show_path], 0
             .endif
         .endif
-        .while r14 < qword [nk_argc]
+        .while qword [r14] != 0
             .break qword [stop] != 0
-            arg r14
-            invoke search_path, rax
-            inc r14
+            invoke search_path, qword [r14]
+            add r14, 8
         .endw
     .endif
 
