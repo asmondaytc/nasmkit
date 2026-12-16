@@ -8,6 +8,7 @@ T="$ROOT/templates"
 if [[ "${1:-}" == "--list" || $# -ne 2 ]]; then
     [[ "${1:-}" == "--list" ]] || echo "usage: nknew TEMPLATE FILE.asm" >&2
     for f in "$T"/*.asm; do
+        [[ "$f" == *_test.asm ]] && continue          # a template's tests
         printf '%-10s %s\n' "$(basename "$f" .asm)" "$(head -1 "$f" | sed 's/^; {{NAME}}.asm - //')"
     done
     printf '%-10s %s\n' project "multi-file project: nkproject, src/, include/, Makefile"
@@ -33,3 +34,13 @@ name="$(basename "$out" .asm)"
 esc=$(printf '%s' "$name" | sed 's/[&/\]/\\&/g')   # safe as a sed replacement
 sed "s/{{NAME}}/$esc/g" "$tpl" > "$out"
 echo "created: $(readlink -f "$out")"
+# a template with tests (TEMPLATE_test.asm) also gives NAME_test.asm
+if [[ -f "$T/${1}_test.asm" ]]; then
+    tout="${out%.asm}_test.asm"
+    if [[ -e "$tout" ]]; then
+        echo "nknew: $tout already exists: left as it is" >&2
+    else
+        sed "s/{{NAME}}/$esc/g" "$T/${1}_test.asm" > "$tout"
+        echo "created: $(readlink -f "$tout")  (nk test runs it)"
+    fi
+fi

@@ -18,9 +18,37 @@ if out=$(make -s all 2>&1 && for t in tests/*_test.asm; do tools/nkbuild "$t" ||
 echo "== templates"
 for t in templates/*.asm; do
   n=$(basename "$t" .asm)
+  [[ "$n" == *_test ]] && continue          # a template's tests, made with it
   if tools/nknew "$n" "$TMP/tpl/t_$n.asm" >/dev/null && out=$(tools/nkbuild "$TMP/tpl/t_$n.asm" 2>&1); then ok "template $n builds"; else bad "template $n builds" "$out"; fi
 done
 [[ "$("$TMP/tpl/build/t_plain")" == "Hello from t_plain" ]] && ok "template name substitution" || bad "template name substitution"
+# cli: options, files, and its test file
+printf 'a\nb\nc' > "$TMP/tpl/three.txt"
+out=$("$TMP/tpl/build/t_cli" "$TMP/tpl/three.txt" "$TMP/tpl/nosuch" 2>&1); rc=$?
+[[ $rc -eq 1 && "$out" == *"3 $TMP/tpl/three.txt"*"t_cli: $TMP/tpl/nosuch: No such file or directory"*"3 total"* ]] && ok "template cli: counts lines, reports a missing file, exit 1" || bad "template cli" "rc=$rc $out"
+out=$("$TMP/tpl/build/t_cli" 2>&1); rc=$?; [[ $rc -eq 2 && "$out" == "t_cli: missing operand"* ]] && ok "template cli: options and usage from opts.inc" || bad "template cli usage" "rc=$rc $out"
+out=$(cd "$TMP/tpl" && "$ROOT/tools/nk" test t_cli.asm 2>&1); rc=$?
+[[ $rc -eq 0 && "$out" == *"3 tests: 3 passed, 0 failed"* ]] && ok "template cli comes with a test file that passes (nknew makes NAME_test.asm)" || bad "template cli tests" "rc=$rc $out"
+out=$("$TMP/tpl/build/t_worker" 100000 2>&1)
+[[ "$out" == "9592 primes below 100000, "*" threads, "*" ms" ]] && ok "template worker: parallel_for gives the right count (9592 primes below 100000)" || bad "template worker" "$out"
+"$TMP/tpl/build/t_server" -p 0 -j 2 2>"$TMP/tpl/srv.log" & srv=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q "listening on port" "$TMP/tpl/srv.log" 2>/dev/null && break; sleep 0.2; done
+sport=$(sed -n 's/.*listening on port \([0-9]*\).*/\1/p' "$TMP/tpl/srv.log")
+out=$(python3 -I -c '
+import socket, sys, threading
+port = int(sys.argv[1]); good = []
+def client(i):
+    s = socket.create_connection(("127.0.0.1", port)); f = s.makefile("rwb")
+    ok = True
+    for j in range(20):
+        f.write(b"line %d of %d\n" % (j, i)); f.flush()
+        ok = ok and f.readline() == b"LINE %d OF %d\n" % (j, i)
+    s.close(); good.append(ok)
+ts = [threading.Thread(target=client, args=(i,)) for i in range(5)]
+[t.start() for t in ts]; [t.join(timeout=10) for t in ts]
+print(sum(good))' "$sport" 2>&1)
+kill $srv 2>/dev/null; wait $srv 2>/dev/null
+[[ "$out" == "5" ]] && ok "template server: 5 clients at once, every line back in capitals" || bad "template server" "port=$sport $out"
 
 echo "== io / syscalls"
 out=$(tests/build/fmt_test 2>"$TMP/err"); rc=$?

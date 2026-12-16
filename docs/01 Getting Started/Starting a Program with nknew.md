@@ -15,13 +15,16 @@ nknew project DIR             # create a multi-file project in DIR
 
 ```text
 $ nknew --list
+cli        command-line tool: options, files as operands, a test file
 gtk        GTK 3 window
 libc       uses the C library (linked with gcc)
 ncurses    ncurses program
 plain      pure system calls, no libc (linked with ld)
 sdl2       SDL2 window with a frame loop
+server     a TCP server: worker threads take connections from a queue
 structured structured program: procedures, .if/.while (no libc)
 terminal   full-screen terminal program with ANSI escapes, no libc
+worker     work spread over all CPU cores with parallel_for (no libc)
 project    multi-file project: nkproject, src/, include/, Makefile
 ```
 
@@ -138,9 +141,45 @@ demo: called with arguments
 5 4 3 2 1
 ```
 
+### cli
+
+A command-line tool in the shape most tools have: an options table ([[opts.inc]]: `-q`, `-v`, `-h`/`--help` and `--version` for free, `missing operand` when no FILE is given), files as operands, an error message per file that cannot be read (and exit status 1), and the work in a procedure with arguments and a result, `count_lines`. `nknew` also creates `NAME_test.asm` with three tests of `count_lines` ([[test.inc]]): run them with `nk test NAME.asm`.
+
+```text
+$ nknew cli lines
+created: /home/you/asm/lines.asm
+created: /home/you/asm/lines_test.asm  (nk test runs it)
+$ nk run lines.asm -- f.txt /etc/hostname nosuch
+       3 f.txt
+       1 /etc/hostname
+lines: nosuch: No such file or directory
+       4 total
+```
+
+### worker
+
+Work spread over every CPU core with [[parallel_for]] ([[thread.inc]]): counting the primes below N in pieces of 100,000 numbers. Each piece counts on its own and adds its result to the shared total once, with [[atomic_add]]. Replace `piece` with your own work. See [[Recipe - Use All CPU Cores]].
+
+```text
+$ nk run primes.asm -- 2000000
+148933 primes below 2000000, 12 threads, 28 ms
+```
+
+### server
+
+A TCP server ([[net.inc]]): the main thread accepts connections and puts them into a work queue ([[queue_push]]); a pool of worker threads (`-j`, default 4) takes them ([[queue_pop]]) and serves each client: every line it sends comes back in capitals, with a 60-second idle limit. `-p PORT` (default 7000; 0 lets the system choose). Replace `serve` with your own protocol; [[Application - httpd]] shows a full one.
+
+```text
+$ nk run echoup.asm -- -p 7000 &
+echoup: listening on port 7000 with 4 threads
+$ nc localhost 7000
+hello
+HELLO
+```
+
 ### project
 
-`nknew project DIR` creates a directory instead of a file: `nkproject`, `src/main.asm`, `src/greet.asm`, `include/greet.inc`, a `Makefile` and a `.gitignore`. Its `_start` calls [[crash_report]] first. The project's name is the directory's name. Build it with `nkbuild DIR` (or `make` inside it). Everything about projects is in [[Multi-file Projects]].
+`nknew project DIR` creates a directory instead of a file: `nkproject`, `src/main.asm`, `src/greet.asm`, `include/greet.inc`, `tests/greet_test.asm` (run with `nk test` or `make test`), a `Makefile` and a `.gitignore`. Its `_start` calls [[crash_report]] first. The project's name is the directory's name. Build it with `nkbuild DIR` (or `make` inside it). Everything about projects is in [[Multi-file Projects]].
 
 ## From Lite XL: Ctrl+Alt+N
 
@@ -156,7 +195,7 @@ If `nknew` refuses (the file exists, for example), its message appears in the st
 
 ## Adding your own template
 
-Put a file `templates/NAME.asm` in nasmkit. Its first line must be `; {{NAME}}.asm - DESCRIPTION`, which is what `--list` and the Lite XL prompt show. Use `{{NAME}}` wherever the program's name should appear. `make test` will check that it builds.
+Put a file `templates/NAME.asm` in nasmkit. Its first line must be `; {{NAME}}.asm - DESCRIPTION`, which is what `--list` and the Lite XL prompt show. Use `{{NAME}}` wherever the program's name should appear. `make test` will check that it builds. A file `templates/NAME_test.asm` next to it is copied as `PROGRAM_test.asm` along with it (and is not listed as a template of its own).
 
 ## See also
 - [[Your First Program]]

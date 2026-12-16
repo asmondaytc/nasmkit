@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Templates**: `cli` (options table, files, error per file, and a test file made with it), `worker` (parallel_for over all cores), `server` (TCP, a thread pool fed by the work queue); `nknew` copies a template's `_test` file along; new projects come with `tests/` and `make test`.
 - **Programs installed as commands**: `make install` and the Debian package also install `seek`, `ff`, `dupes` and `nkview` (apps/view), and the new tools `nk`, `nktest`, `nklint`, `nkerrors`.
 - **regex.inc**: regular expressions without libc (grep -E / Python re syntax on bytes: classes, \d \w \s \b, anchors, multiline, case-insensitive, counts, lazy quantifiers, groups). A Pike VM with leftmost-first matching like Python, so no backtracking: `(a*)*b` on 50 KB takes milliseconds. `regex_find_line` jumps to the required text with `mem_find` and tests lines with a lazy DFA. One compiled regex can be used by many threads at once.
 - **Lite XL**: the status bar shows the syntax of the macro on the caret's line (`str_eq A, B`); nklint's warnings are underlined like the others.
