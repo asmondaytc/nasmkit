@@ -195,6 +195,16 @@ core.add_thread(function()
           and (ddoc:get_selection()) == 6, describe())
     command.perform("nasmkit:clear-diagnostics")
     check("diag-clear", #nk.diagnostics() == 0, describe())
+    -- the syntax of the macro on the caret's line, in the status bar
+    ddoc:insert(#ddoc.lines, 1, "    str_eq rax, rbx\n")
+    ddoc:set_selection(#ddoc.lines - 1, 5)
+    coroutine.yield(0.05)
+    local sitem = core.status_view:get_item("nasmkit:syntax")
+    local shown = sitem and sitem.predicate() and sitem.get_item() or {}
+    check("syntax-hint", tostring(shown[2]) == "str_eq A, B", tostring(shown[2]))
+    ddoc:set_selection(1, 1)                    -- "section .text": no macro, no hint
+    check("syntax-hint-none", not sitem.predicate(), "shown on a line without a macro")
+    ddoc:remove(#ddoc.lines - 1, 1, #ddoc.lines, 1)
     -- ---- build on save ------------------------------------------------------------
     config.plugins.nasmkit.build_on_save = true
     ddoc:remove(1, 1, #ddoc.lines, #ddoc.lines[#ddoc.lines])

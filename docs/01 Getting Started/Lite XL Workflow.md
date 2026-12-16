@@ -52,6 +52,7 @@ Warnings are not jumped to, since the build succeeded, but they are marked like 
 After every build (F7, F5, F9, Shift+F9, and [[#Build on save]]) the plugin reads the whole output and marks each error and warning in the code:
 
 - a **wavy underline** under the line's code and a **bar at the left edge of the line numbers**: red for an error, yellow for a warning (the theme's error and warning colours). A line with both gets the error colour.
+- the warnings of [[nklint]] (a register read after a macro changed it) are marked too.
 - with the **caret on a marked line**, the status bar shows the message, for example `` error: instruction expected, found `movv rax' ``. Several messages on one line are joined with `|`.
 - **hovering the line number** of a marked line shows the message in the status bar too.
 
@@ -149,6 +150,16 @@ How the note is found:
 - No note: `nasmkit: no note for 'xyz' (docs: …)`.
 
 After adding or renaming notes, run `nasmkit:reload-docs` (or restart Lite XL).
+
+## The syntax of the macro you are typing
+
+With the caret on a line that starts with a nasmkit macro, the status bar shows the macro's syntax from its note, so the order of the arguments is always in view:
+
+```text
+str_eq A, B   F1: help
+```
+
+A macro with several forms shows them separated by `|` (`sys_open PATH, FLAGS   |   sys_open PATH, FLAGS, MODE`). On a line with an error or warning the status bar shows that message instead. Clicking the hint opens the note (as F1 does).
 
 ## Go to definition (F12)
 

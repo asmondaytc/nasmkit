@@ -19,6 +19,7 @@
 --    Shift+F4    nasmkit:previous-diagnostic  (also nasmkit:clear-diagnostics,
 --                                         nasmkit:toggle-build-on-save)
 --    autocomplete: every nasmkit macro and x86 instruction, with a summary
+--    status bar: the syntax of the macro on the caret's line (str_eq A, B)
 --
 --  On a failed build the cursor jumps to the first error line.
 --  Diagnostics: every error and warning of a build (nasm, nksizecheck, nklint, ld)
@@ -639,6 +640,16 @@ local function build_docs_index()
       local stem = common.basename(path):sub(1, -4)
       local entry = { path = path, summary = note_summary(text), rank = rank(path),
                       shown = stem }
+      -- a macro's syntax lines (for the hint in the status bar)
+      local syn = text:match("\n## Syntax%s*\n```[%w]*\n(.-)\n```")
+      if syn and rank(path) == 1 then
+        local lines = {}
+        for l in syn:gmatch("[^\n]+") do
+          l = l:gsub("^%s+", ""):gsub("%s+$", "")
+          if l ~= "" and not l:match("^;") and #lines < 3 then table.insert(lines, l) end
+        end
+        entry.syntax = table.concat(lines, "   |   ")
+      end
       local names = { stem }
       local fm = text:match("^%-%-%-\n(.-)\n%-%-%-")
       if fm then
@@ -876,6 +887,37 @@ core.add_thread(function()
     end
   end
 end)
+
+-- ---- the syntax of the macro on the caret's line, in the status bar --------
+-- (a line with a diagnostic shows that instead)
+local function caret_macro_syntax()
+  local dv = core.active_view
+  if not (dv and dv:is(DocView) and dv.doc and dv.doc.abs_filename) then return nil end
+  local f = dv.doc.abs_filename
+  if not (f:match("%.asm$") or f:match("%.inc$")) then return nil end
+  local line = dv.doc:get_selection()
+  if line_diagnostics(f, line) then return nil end
+  local text = dv.doc.lines[line] or ""
+  local word = text:match("^%s*[%w_.]+:%s*([%.%w_]+)") or text:match("^%s*([%.%w_]+)")
+  if not word then return nil end
+  if not docs_index then build_docs_index() end
+  local e = docs_index[word:lower()] or docs_index[word:gsub("^%.", ""):lower()]
+  if e and e.syntax and e.syntax ~= "" then return e end
+  return nil
+end
+
+if not core.status_view:get_item("nasmkit:syntax") then core.status_view:add_item({
+  name = "nasmkit:syntax",
+  alignment = StatusView.Item.LEFT,
+  predicate = function() return caret_macro_syntax() ~= nil end,
+  get_item = function()
+    local e = caret_macro_syntax()
+    if not e then return {} end
+    return { style.accent, e.syntax, style.dim, "   F1: help" }
+  end,
+  command = "nasmkit:help",
+  tooltip = "the syntax of this line's macro (F1: its note)",
+}) end
 
 -- ---- autocomplete: every macro and instruction, with its summary -------------
 core.add_thread(function()
