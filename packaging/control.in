@@ -18,4 +18,4 @@ Description: NASM assembly kit for writing real Linux x86-64 programs
  nkgdb, a 14-lesson course with tested programs, an Obsidian documentation vault
  with a note for every macro, and a Lite XL editor plugin. Also installs
  programs written with the kit: seek (text search on all cores), ff
- (find files), dupes (duplicate files) and nkview (a file viewer).
+ (find files), dupes (duplicate files), nkdu (disk usage) and nkview (a file viewer).

@@ -91,6 +91,7 @@ apps/breakout/      Breakout with double-precision ball physics (3 source files)
 apps/view/          a file viewer with search (ncurses, 3 source files)
 apps/httpd/         a static-file web server: fork per connection, keep-alive, safe paths, -c config file
 apps/dupes/         duplicate files: report, delete or hard-link (by a rule or by hand)
+apps/nkdu/          where the disk space went, like ncdu: all cores, browse and delete (nkdu -h)
 apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
 apps/seek/          search files for text on all cores, like grep -rnF (seek -h)
 templates/          starting points for new programs (see nknew)

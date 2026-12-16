@@ -79,7 +79,7 @@ BIN_TOOLS := nk nkbuild nknew nktest nkaddr nkgdb nklint nkerrors nklist nkfmt #
 KIT_FILES := include templates tools docs editor course VERSION README.md LICENSE CHANGELOG.md
 # programs from apps/ installed as commands: APP or APP:COMMAND (view is
 # installed as nkview: Debian's vim already has a view)
-APP_CMDS  := seek ff dupes view:nkview
+APP_CMDS  := seek ff dupes view:nkview nkdu
 
 .PHONY: apps
 apps: lib
