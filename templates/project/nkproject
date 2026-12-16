@@ -1,0 +1,6 @@
+# {{NAME}} - nasmkit project. Build with:  nkbuild .   (or make, or F7 in Lite XL)
+name    = {{NAME}}
+sources = src/*.asm
+include = include
+# libs  = -lm          extra linker flags
+# pkgs  = gtk+-3.0     extra pkg-config packages (usually detected by itself)

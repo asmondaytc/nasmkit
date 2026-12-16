@@ -687,6 +687,7 @@ fmt_double:
     jz .special
     lea rsi, [str_nan]
 .special:
+    and r14d, ~F_ZERO                   ; C pads nan/inf with spaces, not zeros
     mov ax, [rsi]
     mov [r8], ax
     mov al, [rsi + 2]

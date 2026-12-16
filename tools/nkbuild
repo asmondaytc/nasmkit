@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  nkbuild - assemble and link one NASM program                     (nasmkit)
+#  nkbuild - assemble and link a NASM program or project            (nasmkit)
 # =============================================================================
-#  nkbuild FILE.asm            build FILE.asm -> <dir>/build/FILE
-#  nkbuild -f FILE.asm         rebuild even if up to date (also --force)
-#  nkbuild --out-path FILE.asm print the output binary path and exit
+#  nkbuild FILE.asm          build one file -> <dir>/build/FILE
+#  nkbuild DIR | FILE        if DIR (or a directory above FILE) holds an
+#                            "nkproject" file, build that whole project
+#                            -> <project>/build/<name>
+#  options:
+#    -f, --force             rebuild everything even if up to date
+#    --single                build FILE alone even inside a project
+#    --out-path              print the output binary path and exit
 #
-#  Skips the build when the binary is newer than the source, every file it
-#  %includes (tracked with nasm -MD), libnasmkit.a and nkbuild itself.
+#  nkproject (key = value lines, # comments; all optional):
+#    name    = myapp         output name            (default: directory name)
+#    sources = src/*.asm     source globs, ** works (default: src/**/*.asm,
+#                            or *.asm when there is no src/)
+#    include = include       extra %include directories (default: include,
+#                            if it exists)
+#    libs    = -lm           extra linker flags
+#    pkgs    = libpng        extra pkg-config packages
 #
-#  Rules, all decided by reading the source:
+#  Link rules, decided by reading the sources (all of them for a project):
 #    * global main                        -> link with gcc (libc, C startup)
 #      otherwise (_start)                 -> link with ld (no libc)
 #    * %include "ncurses.inc"             -> + ncursesw libs (implies gcc)
@@ -17,79 +28,157 @@
 #    * %include "sdl2.inc"                -> + sdl2 libs     (implies gcc)
 #    * a line  "; nk-libs: -lm -lfoo"     -> extra link flags
 #  libnasmkit.a is always linked (only what is used gets pulled in).
-#  Debug info (DWARF) is always on, for edb and gdb.
+#  Incremental: a source is reassembled only if it, or anything it includes
+#  (tracked with nasm -MD), changed; the program is relinked if any object,
+#  libnasmkit.a, nkproject or nkbuild changed. Debug info (DWARF) always on.
 #  tools/nksizecheck warns about memory operands without a size.
 # =============================================================================
 set -euo pipefail
+shopt -s nullglob globstar
 
 SELF="$(readlink -f "$0")"
 ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+LIB="$ROOT/build/libnasmkit.a"
 
-out_only=0; force=0
+out_only=0; force=0; single=0
 while [[ "${1:-}" == -* ]]; do
     case "$1" in
         --out-path) out_only=1 ;;
         -f|--force) force=1 ;;
+        --single)   single=1 ;;
         *) echo "nkbuild: unknown option $1" >&2; exit 2 ;;
     esac
     shift
 done
 if [[ $# -ne 1 ]]; then
-    echo "usage: nkbuild [-f] [--out-path] FILE.asm" >&2
+    echo "usage: nkbuild [-f] [--single] [--out-path] FILE.asm|PROJECT-DIR" >&2
     exit 2
 fi
+target="$(readlink -f "$1")"
+[[ -e "$target" ]] || { echo "nkbuild: no such file: $1" >&2; exit 2; }
 
-src="$(readlink -f "$1")"
-[[ -f "$src" ]] || { echo "nkbuild: no such file: $1" >&2; exit 2; }
-srcdir="$(dirname "$src")"
-name="$(basename "$src" .asm)"
-outdir="$srcdir/build"
+# ---- find a project ---------------------------------------------------------
+project=""
+if (( ! single )); then
+    d="$target"; [[ -d "$d" ]] || d="$(dirname "$d")"
+    while :; do
+        if [[ -f "$d/nkproject" ]]; then project="$d"; break; fi
+        [[ "$d" == "/" ]] && break
+        d="$(dirname "$d")"
+    done
+fi
+if [[ -d "$target" && -z "$project" ]]; then
+    echo "nkbuild: $1 is a directory without an nkproject file" >&2; exit 2
+fi
+
+# ---- what to build ----------------------------------------------------------
+incdirs=()
+extra_libs=""
+extra_pkgs=""
+if [[ -n "$project" ]]; then
+    cfg() {     # cfg KEY -> value from nkproject (empty if absent)
+        sed -nE "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p" \
+            "$project/nkproject" | tail -1
+    }
+    name="$(cfg name)"; [[ -n "$name" ]] || name="$(basename "$project")"
+    globs="$(cfg sources)"
+    if [[ -z "$globs" ]]; then
+        if [[ -d "$project/src" ]]; then globs="src/**/*.asm"; else globs="*.asm"; fi
+    fi
+    sources=()
+    read -r -a patterns <<< "$globs"      # split without expanding here
+    for g in "${patterns[@]}"; do         # expand relative to the project
+        for f in "$project"/$g; do sources+=("$(readlink -f "$f")"); done
+    done
+    (( ${#sources[@]} )) || { echo "nkbuild: no sources match '$globs' in $project" >&2; exit 2; }
+    inc="$(cfg include)"
+    if [[ -z "$inc" && -d "$project/include" ]]; then inc="include"; fi
+    read -r -a incs <<< "$inc"
+    for i in "${incs[@]}"; do incdirs+=(-I "$project/$i/"); done
+    extra_libs="$(cfg libs)"
+    extra_pkgs="$(cfg pkgs)"
+    outdir="$project/build"
+    objdir="$outdir/obj"
+    basedir="$project"
+    stamp_files=("$project/nkproject")
+else
+    [[ -f "$target" ]] || { echo "nkbuild: $1 is not a file" >&2; exit 2; }
+    sources=("$target")
+    name="$(basename "$target" .asm)"
+    outdir="$(dirname "$target")/build"
+    objdir="$outdir"
+    basedir="$(dirname "$target")"
+    stamp_files=()
+fi
 bin="$outdir/$name"
-obj="$outdir/$name.o"
-dep="$outdir/$name.d"
-
 if (( out_only )); then echo "$bin"; exit 0; fi
 
-has() { grep -Eq "$1" "$src"; }
-
-use_c=0; pkgs=()
+# ---- link mode, from all sources ----------------------------------------------
+use_c=0; pkgs=($extra_pkgs)
+has() { grep -Eq "$1" "${sources[@]}"; }
 has '^[[:space:]]*global[[:space:]]+([^;]*,[[:space:]]*)?main\b' && use_c=1
 if has '^[[:space:]]*%include[[:space:]]+"ncurses\.inc"'; then use_c=1; pkgs+=(ncursesw); fi
 if has '^[[:space:]]*%include[[:space:]]+"gtk\.inc"';     then use_c=1; pkgs+=(gtk+-3.0); fi
 if has '^[[:space:]]*%include[[:space:]]+"sdl2\.inc"';    then use_c=1; pkgs+=(sdl2); fi
-extra=$(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.*)$/\1/p' "$src" | tr '\n' ' ')
+(( ${#pkgs[@]} )) && use_c=1
+extra="$extra_libs $(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.*)$/\1/p' "${sources[@]}" | tr '\n' ' ')"
 
 run() { echo "+ $*"; "$@"; }
 
 make -s -C "$ROOT" lib
 mkdir -p "$outdir"
-# Assemble from the source's own directory: relative %include/incbin paths
-# then mean the same thing wherever nkbuild is started from, and so do the
-# relative paths nasm -MD records for them.
-cd "$srcdir"
-lib="$ROOT/build/libnasmkit.a"
 
-# ---- up to date? ------------------------------------------------------------
-up_to_date() {
-    [[ -x "$bin" && -f "$dep" ]] || return 1
-    local f
-    # dependency file: "obj: src inc1 inc2 \" (make syntax)
-    for f in $(sed -e 's/\\$//' "$dep" | tr -s ' \t' '\n' | grep -v ':$') \
-             "$lib" "$SELF"; do
-        [[ -e "$f" && ! "$f" -nt "$bin" ]] || return 1
-    done
+# object path for a source: mirror its path below basedir
+obj_for() {
+    local rel="${1#$basedir/}"
+    echo "$objdir/${rel%.asm}.o"
 }
-if (( ! force )) && up_to_date; then
+
+# is OBJ older than anything in its .d file (or nkbuild itself)?
+stale() {
+    local obj="$1" dep="${1%.o}.d" f
+    [[ -f "$obj" && -f "$dep" ]] || return 0
+    # dependency file: "obj: src inc1 inc2 \" (make syntax); paths relative
+    # to the source's directory, which is where nasm ran
+    for f in $(sed -e 's/\\$//' "$dep" | tr -s ' \t' '\n' | grep -v ':$') "$SELF"; do
+        [[ "$f" == /* ]] || f="$2/$f"
+        [[ -e "$f" && ! "$f" -nt "$obj" ]] || return 0
+    done
+    return 1
+}
+
+objects=()
+rebuilt=0
+for src in "${sources[@]}"; do
+    obj="$(obj_for "$src")"
+    objects+=("$obj")
+    srcdir="$(dirname "$src")"
+    if (( force )) || stale "$obj" "$srcdir"; then
+        mkdir -p "$(dirname "$obj")"
+        # NASM silently guesses the size of "mov [x], 5": warn about it
+        python3 -I "$ROOT/tools/nksizecheck" "$src" || true
+        # Assemble from the source's own directory: relative %include/incbin
+        # paths then mean the same wherever nkbuild is started from.
+        (cd "$srcdir" && run nasm -f elf64 -g -F dwarf -I "$ROOT/include/" "${incdirs[@]}" \
+            -I "$srcdir/" -MD "${obj%.o}.d" -MT "$obj" -o "$obj" "$src")
+        rebuilt=1
+    fi
+done
+
+# ---- link -------------------------------------------------------------------
+need_link=$(( rebuilt || force ))
+if (( ! need_link )); then
+    [[ -x "$bin" ]] || need_link=1
+    for f in "${objects[@]}" "$LIB" "$SELF" "${stamp_files[@]}"; do
+        [[ "$f" -nt "$bin" ]] && need_link=1
+    done
+fi
+if (( ! need_link )); then
     echo "nkbuild: $name is up to date"
     echo "built: $bin"
     exit 0
 fi
 
-# NASM silently guesses the size of "mov [x], 5": warn about it
-python3 -I "$ROOT/tools/nksizecheck" "$src" || true
-
-run nasm -f elf64 -g -F dwarf -I "$ROOT/include/" -I "$srcdir/" \
-    -MD "$dep" -MT "$obj" -o "$obj" "$src"
 if (( use_c )); then
     libs=()
     if (( ${#pkgs[@]} )); then
@@ -97,10 +186,10 @@ if (( use_c )); then
         libs=($(pkg-config --libs "${pkgs[@]}"))
     fi
     # shellcheck disable=SC2086
-    run gcc -no-pie -g -o "$bin" "$obj" "$lib" "${libs[@]}" $extra
+    run gcc -no-pie -g -o "$bin" "${objects[@]}" "$LIB" "${libs[@]}" $extra
 else
     # shellcheck disable=SC2086
-    run ld -o "$bin" "$obj" "$lib" $extra
+    run ld -o "$bin" "${objects[@]}" "$LIB" $extra
 fi
 
 echo "built: $bin"

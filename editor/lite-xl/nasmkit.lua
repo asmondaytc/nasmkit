@@ -216,13 +216,19 @@ command.add(nil, {
           text = base .. PATHSEP,
           submit = function(path)
             if not path:match("^/") then path = base .. PATHSEP .. path end
-            if not path:match("%.asm$") then path = path .. ".asm" end
+            local is_project = item.text == "project"
+            if is_project then
+              path = path:gsub("/+$", "")
+            elseif not path:match("%.asm$") then
+              path = path .. ".asm"
+            end
             local proc = process.start({ nknew, item.text, path },
                                        { stderr = process.REDIRECT_STDOUT })
             proc:wait(process.WAIT_INFINITE)
             local out = proc:read_stdout() or ""
             if proc:returncode() == 0 then
-              core.root_view:open_doc(core.open_doc(path))
+              local open = is_project and (path .. "/src/main.asm") or path
+              core.root_view:open_doc(core.open_doc(open))
               core.log("nasmkit: created %s", path)
             else
               core.error("nasmkit: %s", (out:gsub("\n$", "")))

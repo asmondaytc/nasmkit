@@ -92,6 +92,20 @@ tools/nkbuild "$TMP/ib/ib.asm" >/dev/null
 sleep 1.1; touch "$TMP/ib/data.txt"
 tools/nkbuild "$TMP/ib/ib.asm" | grep -q "up to date" && bad "changed incbin file rebuilds" || ok "changed incbin file rebuilds"
 
+echo "== projects"
+tools/nknew project "$TMP/proj/demo" >/dev/null
+out=$(cd / && "$ROOT/tools/nkbuild" "$TMP/proj/demo/src/greet.asm" 2>&1)   # from elsewhere, via one file
+[[ "$out" == *"built: $TMP/proj/demo/build/demo"* && "$("$TMP/proj/demo/build/demo")" == *"Hello, world!"* ]] && ok "nknew project builds and runs" || bad "project build" "$out"
+"$ROOT/tools/nkbuild" "$TMP/proj/demo" | grep -q "up to date" && ok "project: up to date" || bad "project: up to date"
+sleep 1.1; touch "$TMP/proj/demo/src/greet.asm"
+n=$("$ROOT/tools/nkbuild" "$TMP/proj/demo" | grep -c '^+ nasm')
+[[ $n -eq 1 ]] && ok "project: one changed source reassembles one file" || bad "project: changed source" "reassembled $n"
+sleep 1.1; touch "$TMP/proj/demo/include/greet.inc"
+n=$("$ROOT/tools/nkbuild" "$TMP/proj/demo" | grep -c '^+ nasm')
+[[ $n -eq 2 ]] && ok "project: changed header reassembles its users" || bad "project: changed header" "reassembled $n"
+out=$("$ROOT/tools/nkbuild" --single "$TMP/proj/demo/src/greet.asm" 2>&1)
+[[ "$out" != *"built:"* ]] && ok "--single builds one file (greet.asm alone has no _start: link fails)" || bad "--single" "$out"
+
 check "hello" bash -c "$B/hello x | grep -q 'given 1 argument'"
 
 echo "== regressions"

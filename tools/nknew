@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # nknew TEMPLATE FILE.asm  - start a new program from a template
+# nknew project DIR        - start a multi-file project in DIR (name = DIR's name)
 # nknew --list             - list templates
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -9,7 +10,19 @@ if [[ "${1:-}" == "--list" || $# -ne 2 ]]; then
     for f in "$T"/*.asm; do
         printf '%-10s %s\n' "$(basename "$f" .asm)" "$(head -1 "$f" | sed 's/^; {{NAME}}.asm - //')"
     done
+    printf '%-10s %s\n' project "multi-file project: nkproject, src/, include/, Makefile"
     [[ "${1:-}" == "--list" ]]; exit
+fi
+if [[ "$1" == project ]]; then
+    dir="$2"
+    [[ -e "$dir" ]] && { echo "nknew: $dir already exists" >&2; exit 1; }
+    name="$(basename "$dir")"
+    [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "nknew: project name '$name': use letters, digits, _ and -" >&2; exit 2; }
+    mkdir -p "$dir"
+    cp -r "$T/project/." "$dir/"
+    find "$dir" -type f -exec sed -i "s/{{NAME}}/$name/g" {} +
+    echo "created: $(readlink -f "$dir")"
+    exit 0
 fi
 tpl="$T/$1.asm"; out="$2"
 [[ -f "$tpl" ]] || { echo "nknew: no template '$1' (try --list)" >&2; exit 2; }

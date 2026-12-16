@@ -309,11 +309,36 @@ default rel
   %endif
 %endmacro
 
+; __nk_push_arg ARG - push one macro argument. A "double-quoted" or
+; `backquoted` string literal becomes a pointer to that text (stored
+; NUL-terminated in .rodata), so  str_eq rbx, "quit"  works; a 'single-quoted'
+; literal stays a character constant (a number), as in NASM:  str_chr s, 'o'
+%macro __nk_push_arg 1.nolist
+  %assign %%isstr 0
+  %ifstr %1
+    %defstr %%t %1
+    %substr %%q %%t 1,1
+    %ifidn %%q, '"'
+      %assign %%isstr 1
+    %elifidn %%q, '`'
+      %assign %%isstr 1
+    %endif
+  %endif
+  %if %%isstr
+    [section .rodata]
+    %%s: db %1, 0
+    __SECT__
+    push %%s
+  %else
+    __nk_check_arg %1
+    push %1
+  %endif
+%endmacro
+
 ; __nk_load a1, ..., a6  ->  rdi, rsi, rdx, r10, r8, r9   (syscall order)
 %macro __nk_load_sys 0-6.nolist
   %rep %0
-    __nk_check_arg %1
-    push %1
+    __nk_push_arg %1
     %rotate 1
   %endrep
   %if %0 >= 6
@@ -339,8 +364,7 @@ default rel
 ; __nk_load_c a1, ..., a6  ->  rdi, rsi, rdx, rcx, r8, r9   (C ABI order)
 %macro __nk_load_c 0-6.nolist
   %rep %0
-    __nk_check_arg %1
-    push %1
+    __nk_push_arg %1
     %rotate 1
   %endrep
   %if %0 >= 6

@@ -30,12 +30,14 @@
 ;  per 512 bytes of output, so output is never held back or reordered).
 ;  sprint: rax = length of the full text; rax >= SIZE means it was cut.
 ;  Clobbers rax, rcx, rdx, rsi, rdi, r8-r11 (like other library calls).
+;  Includes io.inc, so quit, or_die, fail, print_lit ... are available too.
 ; =============================================================================
 
 %ifndef NASMKIT_FMT_INC
 %define NASMKIT_FMT_INC
 
 %include "syscalls.inc"
+%include "io.inc"               ; print_* helpers, quit, or_die, fail ...
 
 extern nk_vfprint, nk_vsprint
 
@@ -43,8 +45,7 @@ extern nk_vfprint, nk_vsprint
 %macro __nk_push_args_rev 0-10.nolist
   %rep %0
     %rotate -1
-    __nk_check_arg %1
-    push %1
+    __nk_push_arg %1
   %endrep
 %endmacro
 
