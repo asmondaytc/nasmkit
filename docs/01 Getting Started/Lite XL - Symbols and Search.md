@@ -9,8 +9,8 @@ Four helpers of the nasmkit plugin for working with the names of a program: a sm
 |---|---|---|
 | (mouse) | | rest the mouse on a word for half a second: what it is, in a box near the mouse |
 | Shift+F12 | `nasmkit:find-references` | every use of the name at the caret, in the panel "nasmkit references" |
-| F2 | `nasmkit:rename-symbol` | rename the name at the caret everywhere in the project |
-| Ctrl+Alt+F | `nasmkit:search-project` | search the project's files with [[Application - seek\|seek]], results in the panel "nasmkit search" |
+| F2 | `nasmkit:rename-symbol` | rename the name at the caret everywhere in the program |
+| Ctrl+Alt+G | `nasmkit:search-project` | search the project's files with [[Application - seek\|seek]], results in the panel "nasmkit search" |
 
 All three commands are also in the command palette (Ctrl+Shift+P, type `nasmkit`).
 
@@ -81,7 +81,9 @@ references to list_toggle: 3 in 3 files (* = definition; double-click or Enter: 
 ```
 
 - Only whole words count, and never words inside strings or comments (the comment on the `extern` line above is not a use; the line is listed for the `extern`).
-- **The project** is the folder with the `nkproject` file above the current file (see [[Multi-file Projects]]), or the file's own folder; `build/` and hidden folders are skipped.
+- **The program** is what the name can belong to:
+  - In a project (a folder with an `nkproject` file above the current file, see [[Multi-file Projects]]): every `.asm` and `.inc` file of the project folder and its include folders; `build/` and hidden folders are skipped.
+  - Without an `nkproject` (a single-file program in a folder of programs): only the current file and the files it `%include`s, at any depth (found next to the including file, next to the current file, or in its `include/` folder; the kit's own `include/` is left out). When the name is defined in one of those included files, the other files in the folder (and below) that include that file count too, since they use the same name. Other programs in the same folder or its subfolders are never searched or changed, even when they use a name that is spelled the same.
 - **Local labels** (`.ret`) count only inside their own label or proc in the same file, together with the long form `list_load.ret`.
 - **Arguments and locals** of a [[proc]] (`proc list_load, path`, `local buf`) count only inside that proc.
 - **A struc's name** also finds `Item.text`, `Item.done` and `Item_size`; `Item.done` finds the field.
@@ -89,17 +91,24 @@ references to list_toggle: 3 in 3 files (* = definition; double-click or Enter: 
 
 ## Rename (F2)
 
-Put the caret on a name and press F2. The prompt says how much will change, `Rename list_toggle (3 places in 3 files) to:`; type the new name and press Enter. Exactly the places Shift+F12 lists change: whole words, never inside strings or comments, local labels only in their scope, arguments only in their proc.
+Put the caret on a name and press F2. The prompt says how much will change, and which files are not open (those are written to disk, with no undo):
+
+```text
+Rename list_toggle (3 places in 3 files; 1 not open, written to disk: include/todo.inc) to:
+Rename buffer (3 places in 1 file) to:
+```
+
+Type the new name and press Enter. Exactly the places Shift+F12 lists change: whole words, never inside strings or comments, local labels only in their scope, arguments only in their proc.
 
 - **Open files** are changed in the editor and not saved: you see the changes, and **one Ctrl+Z** in a file undoes all of that file's changes. F7 saves them as usual.
-- **Files that are not open** are written to disk at once (opening one later shows the new text).
+- **Files that are not open** are written to disk at once (opening one later shows the new text); the prompt names them first (the first three, then `...`), so you can press Escape and open them if you want an undo.
 - The status line reports it: `nasmkit: renamed list_toggle to list_flip: 3 places in 3 files; edited, not saved: src/list.asm, src/ui.asm; written: include/todo.inc`.
 
-A new name is refused (with the reason in the status line, and the prompt stays open) when it is not a name, is already used in the project or defined in the kit's include files (`list_add already exists (src/list.asm:20)`), or is a register, an instruction or directive, or a macro name. Names of the kit itself (`print`, `NkBuf`) and registers or instructions cannot be renamed. A local label's new name must start with a dot.
+A new name is refused (with the reason in the status line, and the prompt stays open) when it is not a name, is already used in the program or defined in the kit's include files (`list_add already exists (src/list.asm:20)`), or is a register, an instruction or directive, or a macro name. Names of the kit itself (`print`, `NkBuf`) and registers or instructions cannot be renamed. A local label's new name must start with a dot.
 
-## Search the project (Ctrl+Alt+F)
+## Search the project (Ctrl+Alt+G)
 
-Ctrl+Alt+F asks for a text (the selected text is filled in) and searches every file of the project (the `nkproject` folder of the current file, else Lite XL's project folder) with the kit's own [[Application - seek|seek]], on all CPU cores. The results are grouped by file in the panel "nasmkit search"; double-click a line (or Enter) to go there with the match selected.
+Ctrl+Alt+G asks for a text (the selected text is filled in) and searches every file of the project (the `nkproject` folder of the current file, else Lite XL's project folder) with the kit's own [[Application - seek|seek]], on all CPU cores. The results are grouped by file in the panel "nasmkit search"; double-click a line (or Enter) to go there with the match selected.
 
 ```text
 search "list_add" in ~/development/nasmkit/apps/todo: 6 lines in 4 files (double-click or Enter: go there)
@@ -117,7 +126,13 @@ src/ui.asm
 
 - Plain text by default. Start with `-i ` to ignore the case of letters, with `re:` (or `-E `) for a regular expression (grep -E syntax): `-i re:list_(add|swap)\b`.
 - Hidden files and folders are skipped and binary files left out, as seek does. It searches the files as saved (save first if you changed them).
-- If `apps/seek/build/seek` is not built yet, the first search builds it with nkbuild (a few seconds); if that fails, a `seek` on your PATH is used.
+- Which seek: the kit's `bin/seek` (an installed kit), else the checkout's `apps/seek/build/seek` (built with nkbuild by the first search if only its sources are there: a few seconds), else `seek` on your PATH. If none is found, the panel says so instead of showing results:
+
+  ```text
+  search list_add: nasmkit: seek not found: tried ~/nasmkit/bin/seek, ~/nasmkit/apps/seek/build/seek, seek on the PATH
+  ```
+
+  A seek that cannot be started (`nasmkit: cannot run ... (exit 126): ... Permission denied`) or that reports an error shows that message too; "0 lines" always means seek ran and found nothing.
 - At most 2000 result lines are shown (`config.plugins.nasmkit.search_max`).
 
 ## Settings
@@ -133,7 +148,7 @@ config.plugins.nasmkit.search_max = 5000    -- result lines shown (default 2000)
 ## Limits
 
 - Names are found by reading the source text, not by assembling it: a name made by a macro of your own (`%define`d names put together, `%%` labels) is not seen, and struc sizes that depend on something the text does not show are given as `?`.
-- References and rename cover the project's own files; the kit's `include/` files are never changed.
+- References and rename cover the program's own files (see "The program" above); the kit's `include/` files are never changed. Without an `nkproject`, a file that includes the current file is only found when the name is defined in a shared include file; to rename across several separate files, make them a project.
 - The register box runs nklint on the file's current text (saved or not), which takes a tenth of a second; it knows what nklint knows (see [[nklint#What it checks]]).
 
 ## See also

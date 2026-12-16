@@ -7,11 +7,17 @@
 --                  at that line; a label or proc: where it is defined; a
 --                  nasmkit macro: its syntax). Moving the mouse hides it.
 --   Shift+F12      nasmkit:find-references  every use of the word at the
---                  caret in the project, in the panel "nasmkit references"
---   F2             nasmkit:rename-symbol    rename it everywhere (whole
---                  words, never in strings or comments)
---   Ctrl+Alt+F     nasmkit:search-project   apps/seek over the project, in
---                  the panel "nasmkit search"
+--                  caret in the program, in the panel "nasmkit references"
+--   F2             nasmkit:rename-symbol    rename it everywhere in the
+--                  program (whole words, never in strings or comments)
+--   Ctrl+Alt+G     nasmkit:search-project   seek over the project, in the
+--                  panel "nasmkit search"
+--
+--   "The program" is the nkproject's sources and include folders when the
+--   file is in an nkproject; otherwise only the file, the files it
+--   %includes (at any depth; not the kit's include/), and, when the name is
+--   defined in one of those, the files next to it that %include that file.
+--   Other programs in the same folder or its subfolders are never touched.
 --
 --   config.plugins.nasmkit.hover       = true   false: no hover box
 --   config.plugins.nasmkit.hover_delay = 0.5    seconds of rest before it
@@ -233,6 +239,91 @@ return function(nk)
     end
     return out
   end
+
+  -- ---- the files that make up the program of a file ------------------------------
+  local function exists(p)
+    local info = p and system.get_file_info(p)
+    return info and info.type == "file"
+  end
+
+  local function norm(p)
+    local ok, r = pcall(common.normalize_path, p)
+    return ok and r or p
+  end
+
+  -- the files PATH %includes, found like nkbuild/nasm find them: next to the
+  -- including file, next to the first file, in the first file's include/
+  -- (the kit's include/ is left out: those are not the program's files)
+  local function included_files(path, start_dir)
+    local out = {}
+    local here = common.dirname(path)
+    local inc = kit_include()
+    for _, l in ipairs(file_lines(path)) do
+      local dir, name = l:match("^%s*(%%%a+)%s+[\"<]([^\">]+)[\">]")
+      if dir and dir:lower() == "%include" then
+        local cands
+        if name:sub(1, 1) == "/" then cands = { name }
+        else cands = { here .. PATHSEP .. name, start_dir .. PATHSEP .. name,
+                       start_dir .. PATHSEP .. "include" .. PATHSEP .. name } end
+        for _, c in ipairs(cands) do
+          c = norm(c)
+          if exists(c) then
+            if common.dirname(c) ~= inc then table.insert(out, c) end
+            break
+          end
+        end
+      end
+    end
+    return out
+  end
+
+  -- PATH and everything it %includes, at any depth: a list, and a set
+  local function include_closure(path)
+    local start_dir = common.dirname(path)
+    local list, set = {}, {}
+    local function add(p)
+      if set[p] then return end
+      set[p] = true
+      table.insert(list, p)
+      for _, q in ipairs(included_files(p, start_dir)) do add(q) end
+    end
+    add(norm(path))
+    return list, set
+  end
+  M.include_closure = include_closure
+
+  -- program_files(path, name, wide) -> files, root, in_project
+  -- with an nkproject: the project's files. Otherwise PATH and what it
+  -- %includes; with WIDE and a NAME defined in one of those files, also the
+  -- files in PATH's folder (and below) that %include the defining file (a
+  -- shared .inc: the programs using it use the name too)
+  local function program_files(path, name, wide)
+    local root = nk.project_root_of(path)
+    if system.get_file_info(root .. PATHSEP .. "nkproject") then
+      return project_files(root), root, true
+    end
+    local list, set = include_closure(path)
+    if wide and name then
+      local def_files = {}
+      for _, h in ipairs(M.find_definitions(name, list)) do def_files[h.path] = true end
+      if next(def_files) then
+        for _, cand in ipairs(project_files(root)) do
+          if not set[cand] then
+            local cl, cs = include_closure(cand)
+            local uses = false
+            for p in pairs(def_files) do if cs[p] then uses = true; break end end
+            if uses then
+              for _, p in ipairs(cl) do
+                if not set[p] then set[p] = true; table.insert(list, p) end
+              end
+            end
+          end
+        end
+      end
+    end
+    return list, root, false
+  end
+  M.program_files = program_files
 
   local function kit_files()
     local out = {}
@@ -487,11 +578,6 @@ return function(nk)
   end
   M.find_definitions = find_definitions
 
-  -- the project root of a document (its nkproject folder, or its own folder)
-  local function root_of(doc)
-    return nk.project_root_of(doc.abs_filename)
-  end
-
   -- ---- names that cannot be used for a symbol ---------------------------------------
   local instr_cache
   local function instructions()
@@ -640,10 +726,10 @@ return function(nk)
       end
       return { s }
     end
-    local root = root_of(doc)
     local lines = file_lines(doc.abs_filename)
     local scope = line_scopes(lines)[line] or ""
     local name = full_name(word, scope)
+    local prog, root = program_files(doc.abs_filename, nil, false)
     -- a nasmkit macro: its syntax
     local e = kit_macro(word)
     if e and e.syntax and e.syntax ~= "" then
@@ -653,7 +739,8 @@ return function(nk)
       return out
     end
     -- structures and constants
-    local files = project_files(root)
+    local files = {}
+    for _, p in ipairs(prog) do table.insert(files, p) end
     for _, p in ipairs(kit_files()) do table.insert(files, p) end
     local info = scan(files)
     local sn, fn = name:match("^([^%.]+)(%..+)$")
@@ -834,12 +921,13 @@ return function(nk)
     local lines = file_lines(doc.abs_filename)
     local scope = line_scopes(lines)[line] or ""
     local word = tok.text
-    local sym = { word = word, name = full_name(word, scope), scope = scope, root = root_of(doc) }
+    local sym = { word = word, name = full_name(word, scope), scope = scope }
+    sym.program, sym.root, sym.in_project = program_files(doc.abs_filename, sym.name, true)
     if word:sub(1, 1) == "." and word:sub(1, 3) ~= "..@" then
       sym.files = { doc.abs_filename }
       sym.is_local = true
     else
-      sym.files = project_files(sym.root)
+      sym.files = sym.program
       local first, last = proc_range(lines, line)
       if first and proc_names(lines, first, last)[word] then
         sym.files = { doc.abs_filename }
@@ -962,7 +1050,8 @@ return function(nk)
   -- ===========================================================================
   --  Rename
   -- ===========================================================================
-  -- plan(doc, line, col) -> sym, refs, nfiles   or nil, reason
+  -- plan(doc, line, col) -> sym, refs, nfiles, closed (the files that are not
+  -- open: they are written to disk)   or nil, reason
   local function rename_plan(doc, line, col)
     local sym = symbol_at(doc, line, col)
     if not sym then return nil, "no name at the caret" end
@@ -983,11 +1072,15 @@ return function(nk)
         end
       end
     end
-    local files, nfiles = {}, 0
+    local files, nfiles, closed = {}, 0, {}
     for _, r in ipairs(refs) do
-      if not files[r.path] then files[r.path] = true; nfiles = nfiles + 1 end
+      if not files[r.path] then
+        files[r.path] = true; nfiles = nfiles + 1
+        if not open_doc_of(r.path) then table.insert(closed, rel(r.path, sym.root)) end
+      end
     end
-    return sym, refs, nfiles
+    table.sort(closed)
+    return sym, refs, nfiles, closed
   end
 
   -- is NEW a good new name for SYM? nil, or the reason it is not
@@ -1005,10 +1098,10 @@ return function(nk)
     local bare = new:gsub("^%.", "")
     if REG[bare:lower()] then return new .. " is a register" end
     if instructions()[bare:lower()] then return new .. " is an instruction or directive" end
-    if is_macro(bare, project_files(sym.root)) then return new .. " is a macro name" end
+    if is_macro(bare, sym.program) then return new .. " is a macro name" end
     -- already a name of the program (or of the kit)?
     local other = { word = new, name = full_name(new, sym.scope), scope = sym.scope, root = sym.root,
-                    files = sym.files, only = sym.only, is_local = sym.is_local, kind = sym.kind }
+                    files = sym.files, program = sym.program, only = sym.only, is_local = sym.is_local, kind = sym.kind }
     local used = references(other)
     if #used > 0 then
       local u = used[1]
@@ -1019,7 +1112,7 @@ return function(nk)
     end
     if sym.only then
       -- an argument must not take the name of a label, proc or constant
-      local all = find_definitions(new, project_files(sym.root))
+      local all = find_definitions(new, sym.program)
       if #all > 0 then
         return string.format("%s already exists (%s:%d)", new, rel(all[1].path, sym.root), all[1].line)
       end
@@ -1089,6 +1182,22 @@ return function(nk)
     return apply_rename(sym, refs, new)
   end
 
+  -- the F2 prompt: how many places in how many files, and which files are
+  -- not open (written to disk: no undo)
+  function M.rename_label(sym, refs, nfiles, closed)
+    local s = string.format("Rename %s (%d place%s in %d file%s", sym.word, #refs, #refs == 1 and "" or "s",
+                            nfiles, nfiles == 1 and "" or "s")
+    if #closed > 0 then
+      local names = {}
+      for i, p in ipairs(closed) do
+        if i > 3 then table.insert(names, "..."); break end
+        table.insert(names, p)
+      end
+      s = s .. string.format("; %d not open, written to disk: %s", #closed, table.concat(names, ", "))
+    end
+    return s .. ") to"
+  end
+
   local function report_rename(sym, res, new)
     local msg = string.format("nasmkit: renamed %s to %s: %d place%s in %d file%s", sym.word, new,
                               res.places, res.places == 1 and "" or "s", res.files, res.files == 1 and "" or "s")
@@ -1113,16 +1222,35 @@ return function(nk)
   end
   M.parse_query = parse_query
 
-  -- the seek program: the kit's (built if missing), or one on the PATH
-  local function seek_program()
-    local p = nk.root() .. "/apps/seek/build/seek"
-    if system.get_file_info(p) then return p end
-    core.log("nasmkit: building apps/seek for the project search ...")
-    local out, rc = nk.run_capture({ nk.root() .. "/tools/nkbuild", nk.root() .. "/apps/seek" },
-                                   { cwd = nk.root() })
-    if rc == 0 and system.get_file_info(p) then return p end
-    core.log_quiet("nasmkit: building seek failed: %s", out)
-    return "seek"
+  -- find_seek(kit, path_env) -> the seek program, or nil and why. In this
+  -- order: an installed kit's bin/seek; a checkout's apps/seek/build/seek
+  -- (built with tools/nkbuild if its sources are there); seek on the PATH.
+  -- (may build: call it from a thread)
+  M.path_env = nil                          -- (tests: a PATH to use instead of $PATH)
+  function M.find_seek(kit, path_env)
+    local tried = {}
+    local p = kit .. "/bin/seek"
+    if exists(p) then return p end
+    table.insert(tried, common.home_encode(p))
+    p = kit .. "/apps/seek/build/seek"
+    if exists(p) then return p end
+    table.insert(tried, common.home_encode(p))
+    local build_err
+    if system.get_file_info(kit .. "/apps/seek/src") and exists(kit .. "/tools/nkbuild") then
+      core.log("nasmkit: building apps/seek for the project search ...")
+      local out, rc = nk.run_capture({ kit .. "/tools/nkbuild", kit .. "/apps/seek" }, { cwd = kit })
+      if rc == 0 and exists(p) then return p end
+      build_err = (tostring(out):gsub("%s+$", ""):match("[^\n]*$"))
+      core.log_quiet("nasmkit: building seek failed: %s", out)
+    end
+    for dir in (path_env or ""):gmatch("[^:]+") do
+      p = dir .. "/seek"
+      if exists(p) then return p end
+    end
+    table.insert(tried, "seek on the PATH")
+    local why = "nasmkit: seek not found: tried " .. table.concat(tried, ", ")
+    if build_err then why = why .. " (building apps/seek failed: " .. build_err .. ")" end
+    return nil, why
   end
 
   -- where the match is in a line: first, last (columns), or nil
@@ -1146,17 +1274,27 @@ return function(nk)
   function M.search(query, root)
     local opts = parse_query(query)
     if opts.text == "" then return nil, "nothing to search for" end
-    local cmd = { seek_program() }
+    local seek, why = M.find_seek(nk.root(), M.path_env or os.getenv("PATH"))
+    if not seek then return nil, why end
+    local cmd = { seek }
     if opts.regex then table.insert(cmd, "-E") end
     if opts.nocase then table.insert(cmd, "-i") end
     table.insert(cmd, "--")
     table.insert(cmd, opts.text)
     table.insert(cmd, root)
     local out, rc = nk.run_capture(cmd, { cwd = root, stdout_only = true })   -- (a pipe: no colors)
-    if rc == nil then return nil, "cannot run seek: " .. tostring(out) end
-    if rc == 2 and out == "" then
+    if rc == nil then return nil, "nasmkit: cannot run " .. seek .. ": " .. tostring(out) end
+    -- seek: 0 found, 1 nothing found, 2 an error (its message on stderr);
+    -- anything else (126/127: the shell could not start it) is an error too
+    if rc ~= 0 and rc ~= 1 and not (rc == 2 and out ~= "") then   -- (2 with results: some files unreadable)
       local err = nk.run_capture(cmd, { cwd = root })
-      return nil, (err:gsub("%s+$", ""))
+      err = tostring(err):gsub("%s+$", "")
+      err = err:gsub("^[^\n]-: %d+: exec: ", "")                 -- (the wrapping shell's prefix)
+      if rc == 126 or rc == 127 then
+        return nil, string.format("nasmkit: cannot run %s (exit %d): %s", seek, rc, err)
+      end
+      if err == "" then err = string.format("%s failed (exit %d)", seek, rc) end
+      return nil, err
     end
     local by, order, count = {}, {}, 0
     for l in out:gmatch("[^\n]+") do
@@ -1251,10 +1389,9 @@ return function(nk)
     ["nasmkit:rename-symbol"] = function()
       local d, line, col = caret()
       if not d then return end
-      local sym, refs, nfiles = rename_plan(d, line, col)
+      local sym, refs, nfiles, closed = rename_plan(d, line, col)
       if not sym then core.error("nasmkit: %s", refs); return end
-      core.command_view:enter(string.format("Rename %s (%d place%s in %d file%s) to", sym.word, #refs,
-                                            #refs == 1 and "" or "s", nfiles, nfiles == 1 and "" or "s"), {
+      core.command_view:enter(M.rename_label(sym, refs, nfiles, closed), {
         text = sym.word,
         select_text = true,
         validate = function(new)
@@ -1290,7 +1427,7 @@ return function(nk)
   keymap.add {
     ["shift+f12"]  = "nasmkit:find-references",
     ["f2"]         = "nasmkit:rename-symbol",
-    ["ctrl+alt+f"] = "nasmkit:search-project",
+    ["ctrl+alt+g"] = "nasmkit:search-project",
   }
 
   M.symbol_at = symbol_at

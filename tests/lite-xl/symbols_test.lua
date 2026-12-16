@@ -38,7 +38,8 @@ core.add_thread(function()
       for _, c in ipairs(keymap.map[key] or {}) do if c == cmd then return true end end
     end
     check("keys", bound("shift+f12", "nasmkit:find-references") and bound("f2", "nasmkit:rename-symbol")
-                  and bound("ctrl+alt+f", "nasmkit:search-project"), "")
+                  and bound("ctrl+alt+g", "nasmkit:search-project")
+                  and not bound("ctrl+alt+f", "nasmkit:search-project"), "")
 
     -- a copy of apps/todo to work on (references, rename, search)
     nk.run_capture({ "rm", "-rf", TMP })
@@ -219,7 +220,7 @@ core.add_thread(function()
     ui:set_selection(ln, c + 10)
     command.perform("nasmkit:rename-symbol")
     local cv = core.command_view
-    check("rename-prompt", cv.label == "Rename list_toggle (3 places in 3 files) to: ", cv.label)
+    check("rename-prompt", cv.label == "Rename list_toggle (3 places in 3 files; 1 not open, written to disk: include/todo.inc) to: ", cv.label)
     cv:set_text("list_flip")
     cv:submit()
     coroutine.yield(0.2)
@@ -295,6 +296,107 @@ core.add_thread(function()
           and ad.lines[(ad:get_selection())]:find("mov [rax + Item.done]", 1, true), tostring(ad and ad.filename))
     local _, stext4 = search("no_such_text_anywhere_42")
     check("search-nothing", stext4:find(": 0 lines in 0 files", 1, true), stext4)
+
+    -- ---- seek: where it is found; a missing seek is an error, not 0 results ----
+    local K1, K2, K3 = TMP .. "/kit1", TMP .. "/kit2", TMP .. "/kit3"
+    nk.run_capture({ "mkdir", "-p", K1, K2 .. "/bin", K3 .. "/bin" })
+    spit(K2 .. "/bin/seek", "#!/bin/sh\necho '/fake/fake.asm:7:hit from the fake seek'\n")
+    nk.run_capture({ "chmod", "+x", K2 .. "/bin/seek" })
+    spit(K3 .. "/bin/seek", "not a program\n")             -- (not executable: exit 126)
+    local sp, swhy = M.find_seek(K1, "")
+    check("seek-not-found", sp == nil and (swhy or ""):find("^nasmkit: seek not found: tried ")
+          and swhy:find("kit1/bin/seek", 1, true) and swhy:find("seek on the PATH", 1, true), swhy)
+    sp = M.find_seek(K1, "/nonexistent:" .. K2 .. "/bin")
+    check("seek-on-path", sp == K2 .. "/bin/seek", sp)
+    sp = M.find_seek(K2, "")
+    check("seek-kit-bin-first", sp == K2 .. "/bin/seek", sp)
+    sp = M.find_seek(ROOT, "")
+    check("seek-checkout", sp == ROOT .. "/apps/seek/build/seek", sp)
+    local C = require("core.config").plugins.nasmkit
+    local real_root = C.root
+    local ok2, e2 = pcall(function()
+      M.path_env = ""
+      C.root = K1
+      local r, why = M.search("list_add", P)
+      check("seek-missing-is-error", r == nil and (why or ""):find("^nasmkit: seek not found"), tostring(why))
+      M.show_search("list_add", P)
+      local pv2
+      for _, v in ipairs(core.root_view.root_node:get_children()) do
+        if v.panel_name == "nasmkit search" then pv2 = v end
+      end
+      local t2 = pv2 and table.concat(pv2.doc.lines) or ""
+      check("seek-missing-panel", t2:find("seek not found", 1, true) and not t2:find("0 lines", 1, true), t2)
+      C.root = K2
+      r, why = M.search("list_add", P)
+      check("seek-kit-bin-used", r and r.count == 1 and r.files[1].path == "/fake/fake.asm"
+            and r.files[1].hits[1].text == "hit from the fake seek", tostring(why))
+      C.root = K3
+      r, why = M.search("list_add", P)
+      check("seek-cannot-start-is-error", r == nil and (why or ""):find("exit 126", 1, true), tostring(why))
+    end)
+    C.root = real_root
+    M.path_env = nil
+    if not ok2 then check("seek-error", false, e2) end
+
+    -- ---- no nkproject: rename and references stay inside the program ------------
+    -- (the review: renaming buffer in one standalone program changed two others)
+    local L = TMP .. "/loose"
+    nk.run_capture({ "mkdir", "-p", L .. "/sub", L .. "/lib" })
+    local function prog(msg)
+      return table.concat({
+        "%include \"nasmkit.inc\"", "section .bss", "buffer: resb 64", "section .text", "global _start",
+        "_start:", "    lea rdi, [buffer]", "    mov byte [buffer], '" .. msg .. "'", "    exit 0", "" }, "\n")
+    end
+    spit(L .. "/one.asm", prog("1"))
+    spit(L .. "/two.asm", prog("2"))
+    spit(L .. "/sub/three.asm", prog("3"))
+    local two0, three0 = slurp(L .. "/two.asm"), slurp(L .. "/sub/three.asm")
+    local one = core.open_doc(L .. "/one.asm")
+    core.root_view:open_doc(one)
+    coroutine.yield(0.1)
+    local bl, bc = line_with(one, "buffer]")
+    local refs1 = M.references(one, bl, bc)
+    local rf = {}
+    for _, r in ipairs(refs1 or {}) do rf[r.path] = true end
+    check("loose-references-one-file", refs1 and #refs1 == 3 and rf[L .. "/one.asm"]
+          and not rf[L .. "/two.asm"] and not rf[L .. "/sub/three.asm"], #(refs1 or {}))
+    local sym, rrefs, rn, closed = M.rename_plan(one, bl, bc)
+    check("loose-rename-label", M.rename_label(sym, rrefs, rn, closed) == "Rename buffer (3 places in 1 file) to",
+          M.rename_label(sym, rrefs, rn, closed))
+    local rr, re_ = M.rename(one, bl, bc, "inbuf")
+    check("loose-rename-own-file", rr and rr.places == 3 and rr.files == 1
+          and table.concat(one.lines):find("lea rdi, [inbuf]", 1, true), tostring(re_))
+    check("loose-rename-others-untouched", slurp(L .. "/two.asm") == two0 and slurp(L .. "/sub/three.asm") == three0, "")
+    -- an existing name in another program does not block the rename
+    check("loose-refuse-ignores-others", M.refuse(one, bl, bc, "buffer") == nil, M.refuse(one, bl, bc, "buffer"))
+
+    -- %include: the rename reaches the included files (at any depth), and the
+    -- other programs using the include that defines the name; not the rest
+    spit(L .. "/main.asm", table.concat({
+      "%include \"nasmkit.inc\"", "%include \"lib/util.inc\"", "section .text", "global _start",
+      "_start:", "    call bump", "    call bump", "    exit 0", "" }, "\n"))
+    spit(L .. "/lib/util.inc", "%include \"deep.inc\"\n")                -- (next to util.inc)
+    spit(L .. "/lib/deep.inc", "section .data\ncounter: dq 0\nsection .text\nbump:\n    inc qword [counter]\n    ret\n")
+    spit(L .. "/user.asm", "%include \"lib/util.inc\"\nsection .text\nglobal go\ngo:\n    call bump\n    ret\n")
+    spit(L .. "/other.asm", "section .text\nbump:\n    ret\nglobal x\nx:\n    call bump\n    ret\n")
+    local other0 = slurp(L .. "/other.asm")
+    local cl = M.include_closure(L .. "/main.asm")
+    local names = {}
+    for _, p in ipairs(cl) do table.insert(names, (p:gsub("^" .. L:gsub("%p", "%%%0") .. "/", ""))) end
+    check("include-closure", join(names) == "main.asm | lib/util.inc | lib/deep.inc", join(names))
+    local md = core.open_doc(L .. "/main.asm")
+    core.root_view:open_doc(md)
+    coroutine.yield(0.1)
+    local ml, mc = line_with(md, "bump")
+    sym, rrefs, rn, closed = M.rename_plan(md, ml, mc + 1)
+    local lab = sym and M.rename_label(sym, rrefs, rn, closed) or tostring(rrefs)
+    check("include-rename-label", lab == "Rename bump (4 places in 3 files; 2 not open, written to disk: lib/deep.inc, user.asm) to", lab)
+    rr, re_ = M.rename(md, ml, mc + 1, "step")
+    check("include-rename", rr and rr.places == 4 and rr.files == 3, tostring(re_))
+    check("include-rename-included-written", slurp(L .. "/lib/deep.inc"):find("\nstep:\n", 1, true)
+          and slurp(L .. "/user.asm"):find("call step", 1, true), slurp(L .. "/lib/deep.inc"))
+    check("include-rename-open-doc", table.concat(md.lines):find("call step\n    call step", 1, true), "")
+    check("include-rename-other-untouched", slurp(L .. "/other.asm") == other0, "")
   end)
   if not ok then check("symbols-error", false, err) end
   f:close()
