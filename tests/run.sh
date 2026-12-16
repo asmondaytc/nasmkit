@@ -80,6 +80,29 @@ check_crash fpe 136 "SIGFPE" "at crash_test.asm:22 in divide" "called from crash
 check_crash stack 139 "in forever" "the same call" "more callers not shown"
 check_crash abort 134 "assertion failed: rbx should be 4" "called from crash_test.asm:47 in run"
 
+echo "== game layer (text, sound)"
+python3 -I -c "
+import wave, struct, math
+w = wave.open('$TMP/tone.wav', 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(22050)
+w.writeframes(b''.join(struct.pack('<hh', int(9000*math.sin(i*2*math.pi*330/22050)), 0) for i in range(11025))); w.close()"
+out=$( cd "$TMP" && SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE="$TMP/audio.raw" "$ROOT/tests/build/game_test" 2>/dev/null )
+[[ "$out" == *"width of GAME OVER at scale 6: 318"* && "$out" == *"at scale 1: 23"* ]] && ok "text_width / text_center measure correctly" || bad "text width" "$out"
+[[ "$out" == *"queued ms: 450"* && "$out" == *"sound_init -> 0"* ]] && ok "sound_init and queued lengths" || bad "sound queue" "$out"
+python3 -I - "$TMP/audio.raw" <<'PY' && ok "generated audio: 440 Hz tone, falling slide, fading noise" || bad "generated audio"
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+s = struct.unpack('<%dh' % (len(d) // 2), d)[0::2]
+start = next(i for i, v in enumerate(s) if v != 0)
+def seg(a, b):
+    x = s[start + int(a * 44.1): start + int(b * 44.1)]
+    zc = sum(1 for i in range(1, len(x)) if (x[i-1] < 0) != (x[i] < 0))
+    return zc / 2 / ((b - a) / 1000), max(abs(v) for v in x)
+t, tp = seg(10, 90); a, _ = seg(105, 125); b, _ = seg(270, 295); n1, p1 = seg(305, 330); n2, p2 = seg(420, 445)
+sys.exit(0 if 420 < t < 460 and tp == 15000 and a > b and p1 > 3 * p2 else 1)
+PY
+[[ -s "$TMP/game_test_text.bmp" ]] && ok "text drawn into a picture" || bad "text picture"
+[[ "$out" == *"wav samples: 22050"* && "$out" == *"missing wav -> 0"* ]] && ok "sound_load converts a WAV (22050 Hz stereo -> 44100 Hz mono)" || bad "sound_load" "$out"
+
 echo "== heap and collections"
 out=$(tests/build/collections_test 2>&1)
 if diff <(echo "$out") tests/collections_test.expected >"$TMP/d"; then ok "heap/vec/map basics"; else bad "heap/vec/map basics" "$(cat "$TMP/d")"; fi
@@ -259,7 +282,7 @@ import struct,sys
 d=open(sys.argv[1],'rb').read()
 w,h=struct.unpack('<ii',d[18:26]); sys.exit(0 if d[:2]==b'BM' and (w,abs(h))==(768,576) else 1)" "$TMP/snake.bmp" 2>/dev/null \
   && ok "snake draws a frame without a window (768x576 BMP)" || bad "snake --shot" "$out"
-SDL_VIDEODRIVER=dummy HOME="$TMP" timeout 1 apps/snake/build/snake >/dev/null 2>&1; rc=$?
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy HOME="$TMP" timeout 1 apps/snake/build/snake >/dev/null 2>&1; rc=$?
 [[ $rc -eq 124 ]] && ok "snake game loop runs (dummy video)" || bad "snake game loop" "rc=$rc"
 
 fails=0
@@ -271,7 +294,10 @@ python3 -I -c "
 import struct,sys
 d=open(sys.argv[1],'rb').read(); w,h=struct.unpack('<ii',d[18:26]); sys.exit(0 if d[:2]==b'BM' and (w,abs(h))==(800,600) else 1)" "$TMP/bo.bmp" 2>/dev/null \
   && ok "breakout draws a frame without a window" || bad "breakout --shot"
-SDL_VIDEODRIVER=dummy timeout 1 apps/breakout/build/breakout >/dev/null 2>&1; [[ $? -eq 124 ]] && ok "breakout game loop runs (dummy video)" || bad "breakout game loop"
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 1 apps/breakout/build/breakout >/dev/null 2>&1; [[ $? -eq 124 ]] && ok "breakout game loop runs (dummy video)" || bad "breakout game loop"
+for g in snake breakout; do
+  apps/$g/build/$g --title-shot "$TMP/$g-title.bmp" >/dev/null 2>&1 && [[ -s "$TMP/$g-title.bmp" ]] && ok "$g title screen draws" || bad "$g title screen"
+done
 
 echo "== install"
 make -s install PREFIX="$TMP/prefix" >/dev/null 2>&1

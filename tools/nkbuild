@@ -25,7 +25,7 @@
 #      otherwise (_start)                 -> link with ld (no libc)
 #    * %include "ncurses.inc"             -> + ncursesw libs (implies gcc)
 #    * %include "gtk.inc"                 -> + gtk+-3.0 libs (implies gcc)
-#    * %include "sdl2.inc"                -> + sdl2 libs     (implies gcc)
+#    * %include "sdl2.inc" / "game.inc"   -> + sdl2 libs     (implies gcc)
 #    * a line  "; nk-libs: -lm -lfoo"     -> extra link flags
 #  libnasmkit.a is always linked (only what is used gets pulled in).
 #  Incremental: a source is reassembled only if it, or anything it includes
@@ -128,7 +128,7 @@ has() { grep -Eq "$1" "${sources[@]}"; }
 has '^[[:space:]]*global[[:space:]]+([^;]*,[[:space:]]*)?main\b' && use_c=1
 if has '^[[:space:]]*%include[[:space:]]+"ncurses\.inc"'; then use_c=1; pkgs+=(ncursesw); fi
 if has '^[[:space:]]*%include[[:space:]]+"gtk\.inc"';     then use_c=1; pkgs+=(gtk+-3.0); fi
-if has '^[[:space:]]*%include[[:space:]]+"sdl2\.inc"';    then use_c=1; pkgs+=(sdl2); fi
+if has '^[[:space:]]*%include[[:space:]]+"(sdl2|game)\.inc"'; then use_c=1; pkgs+=(sdl2); fi
 (( ${#pkgs[@]} )) && use_c=1
 extra="$extra_libs $(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.*)$/\1/p' "${sources[@]}" | tr '\n' ' ')"
 

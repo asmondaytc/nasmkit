@@ -3,6 +3,7 @@
 ;   snake                         play
 ;   snake --test SEED STEPS       run the rules with the autopilot, no
 ;                                 window; print the result (for tests)
+;   snake --title-shot FILE       the title screen into FILE (BMP)
 ;   snake --shot FILE SEED STEPS  the same, then draw one frame into FILE
 ;                                 (a BMP picture), still without a window
 ;
@@ -19,6 +20,7 @@
 %include "time.inc"
 %include "file.inc"
 %include "snake.inc"
+%include "game.inc"
 %include "debug.inc"
 
 %define MAX_CATCH_UP 5          ; steps run at most per frame after a stall
@@ -33,6 +35,10 @@ event:      resb SDL_EVENT_SIZE
 best:       resq 1
 autopilot:  resq 1
 quit_now:   resq 1
+on_title:   resq 1                      ; 1 = showing the title screen
+last_score: resq 1                      ; to notice when the snake eats
+last_state: resq 1                      ; to notice the crash
+text:       resb 64
 title:      resb 160
 lasttitle:  resb 160
 bestpath:   resb 4096
@@ -108,6 +114,16 @@ proc handle_key, sym, repeat
         mov qword [quit_now], 1
     .elseif qword [repeat] != 0
         return 0                        ; held keys: only the arrows repeat
+    .elseif qword [on_title]
+        .if rax == SDLK_SPACE || rax == SDLK_RETURN
+            mov qword [on_title], 0
+            invoke game_reset
+            sound_slide 300, 900, 150, 40
+        .elseif rax == 'o'
+            xor qword [autopilot], 1
+            mov qword [on_title], 0
+            invoke game_reset
+        .endif
     .elseif rax == 'o'
         xor qword [autopilot], 1
     .elseif rax == 'p' || rax == SDLK_SPACE || rax == SDLK_RETURN
@@ -115,6 +131,7 @@ proc handle_key, sym, repeat
         .if rcx == ST_OVER
             .if rax != 'p'
                 invoke game_reset
+                sound_slide 300, 900, 150, 40
             .endif
         .elseif rcx == ST_PLAY
             mov qword [state], ST_PAUSE
@@ -154,6 +171,7 @@ endproc
 
 proc run_shot, file, seed, steps
     uses rbx, r12
+    mov qword [best], 42                ; (something to show)
     invoke SDL_Init, 0
     rand_seed qword [seed]
     invoke game_reset
@@ -162,7 +180,9 @@ proc run_shot, file, seed, steps
     mov rbx, rax
     invoke SDL_CreateSoftwareRenderer, rbx
     mov r12, rax
+    mov [renderer], r12
     invoke draw_frame, r12
+    invoke draw_overlay
     invoke SDL_RenderPresent, r12
     invoke SDL_RWFromFile, qword [file], "wb"
     invoke SDL_SaveBMP_RW, rbx, rax, 1
@@ -176,6 +196,73 @@ proc run_shot, file, seed, steps
     invoke SDL_Quit
     print "saved %s (score %d)\n", qword [file], qword [score]
     return 0
+endproc
+
+; ---- on-screen text and sound effects -------------------------------------------
+; text in a colour: color(r, g, b, a)
+proc ink, r, g, b, a
+    invoke SDL_SetRenderDrawColor, qword [renderer], qword [r], qword [g], qword [b], qword [a]
+endproc
+
+; draw_overlay() - score at the top; title, pause and game-over screens
+proc draw_overlay
+    .if qword [on_title] == 0
+        sprint text, 64, "SCORE %d", qword [score]
+        invoke ink, 200, 230, 190, 200
+        text_draw qword [renderer], 10, 8, 2, text
+        sprint text, 64, "BEST %d", qword [best]
+        text_width text, 2
+        mov rcx, WIN_W - 10
+        sub rcx, rax
+        text_draw qword [renderer], rcx, 8, 2, text
+    .endif
+    .if qword [on_title]
+        invoke ink, 10, 11, 9, 240              ; (the board barely shows)
+        invoke SDL_RenderFillRect, qword [renderer], 0
+        invoke ink, 143, 212, 0, 255
+        text_center qword [renderer], WIN_W / 2, 130, 12, "SNAKE"
+        invoke ink, 230, 240, 220, 255
+        text_center qword [renderer], WIN_W / 2, 290, 3, "press SPACE to play"
+        invoke ink, 140, 160, 130, 255
+        text_center qword [renderer], WIN_W / 2, 350, 2, `arrows or WASD steer    P pause\nO autopilot    Esc quit`
+        sprint text, 64, "best score %d", qword [best]
+        text_center qword [renderer], WIN_W / 2, 430, 2, text
+    .elseif qword [state] == ST_PAUSE
+        invoke ink, 230, 240, 220, 255
+        text_center qword [renderer], WIN_W / 2, 240, 8, "PAUSED"
+        invoke ink, 140, 160, 130, 255
+        text_center qword [renderer], WIN_W / 2, 330, 2, "P to continue"
+    .elseif qword [state] == ST_OVER
+        invoke ink, 255, 90, 70, 255
+        text_center qword [renderer], WIN_W / 2, 200, 8, "GAME OVER"
+        invoke ink, 230, 240, 220, 255
+        sprint text, 64, "score %d", qword [score]
+        text_center qword [renderer], WIN_W / 2, 290, 4, text
+        invoke ink, 140, 160, 130, 255
+        text_center qword [renderer], WIN_W / 2, 350, 2, "SPACE to play again    Esc to quit"
+    .endif
+endproc
+
+; sounds() - play an effect when something happened since the last frame
+proc sounds
+    mov rax, [score]
+    .if rax > [last_score]
+        sound_slide 520, 880, 70, 40            ; ate: a rising blip
+    .endif
+    mov [last_score], rax
+    mov rax, [state]
+    .if rax == ST_OVER && qword [last_state] != ST_OVER
+        sound_noise 250, 60                     ; crash
+        sound_slide_then 300, 80, 350, 40
+        mov rcx, [score]
+        .if rcx > 0 && rcx >= [best]            ; (best already updated)
+            sound_tone_then 523, 110, 40        ; a new record: C E G C
+            sound_tone_then 659, 110, 40
+            sound_tone_then 784, 110, 40
+            sound_tone_then 1047, 250, 40
+        .endif
+    .endif
+    mov [last_state], rax
 endproc
 
 ; ---- the game --------------------------------------------------------------------
@@ -203,6 +290,8 @@ proc run_window
     rand_seed                           ; a different game every time
     invoke game_reset
     invoke load_best
+    sound_init                          ; (no audio device: silent game)
+    mov qword [on_title], 1
     time_mono
     mov r12, rax                        ; r12 = time of the last step (ns)
     .while qword [quit_now] == 0
@@ -222,7 +311,7 @@ proc run_window
         ; steps: one per interval, catching up after a slow frame
         time_mono
         mov r13, rax                    ; now
-        .if qword [state] == ST_PLAY
+        .if qword [state] == ST_PLAY && qword [on_title] == 0
             movsd xmm0, [interval]      ; ms -> ns
             mulsd xmm0, [ns_per_ms]
             cvttsd2si r14, xmm0
@@ -251,6 +340,8 @@ proc run_window
             mov r12, r13                ; paused or over: time stands still
         .endif
         invoke draw_frame, qword [renderer]
+        invoke draw_overlay
+        invoke sounds
         invoke SDL_RenderPresent, qword [renderer]
         invoke update_title
         invoke SDL_Delay, 1
@@ -277,6 +368,13 @@ proc main
             arg 3
             parse_udec rax
             invoke run_test, rbx, rax
+            return rax
+        .endif
+        str_eq rbx, "--title-shot"
+        .if rax
+            mov qword [on_title], 1
+            arg 2
+            invoke run_shot, rax, 1, 0
             return rax
         .endif
         str_eq rbx, "--shot"

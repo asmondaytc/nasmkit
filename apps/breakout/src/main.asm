@@ -7,6 +7,7 @@
 ;   breakout --idle SEED STEPS        the paddle never moves (tests losing
 ;                                     balls and the end of the game)
 ;   breakout --shot FILE SEED STEPS   autopilot, then one frame into FILE (BMP)
+;   breakout --title-shot FILE        the title screen into FILE
 ;
 ; Keys: left/right or A/D (or the mouse) move the paddle, Space serves (and
 ; starts a new game when it is over), P pauses, O toggles the autopilot,
@@ -21,6 +22,7 @@
 %include "time.inc"
 %include "debug.inc"
 %include "breakout.inc"
+%include "game.inc"
 
 %define SCAN_A      4               ; SDL scancodes for held keys
 %define SCAN_D      7
@@ -39,6 +41,14 @@ event:     resb SDL_EVENT_SIZE
 autopilot: resq 1
 quit_now:  resq 1
 idle:      resq 1
+on_title:  resq 1
+seen_paddle: resq 1                     ; event counters already played
+seen_wall:   resq 1
+seen_brick:  resq 1
+seen_lives:  resq 1
+seen_level:  resq 1
+seen_state:  resq 1
+msg:       resb 64
 title:     resb 200
 lasttitle: resb 200
 
@@ -72,6 +82,16 @@ proc handle_key, sym, repeat
         mov qword [quit_now], 1
     .elseif qword [repeat] != 0
         return 0
+    .elseif qword [on_title]
+        .if rax == SDLK_SPACE || rax == SDLK_RETURN || rax == 'o'
+            .if rax == 'o'
+                mov qword [autopilot], 1
+            .endif
+            mov qword [on_title], 0
+            invoke game_new
+            invoke sync_events
+            sound_slide 300, 900, 150, 40
+        .endif
     .elseif rax == SDLK_SPACE
         .if qword [state] == ST_SERVE
             invoke game_launch
@@ -102,6 +122,97 @@ proc keyboard_paddle
     .if byte [rbx + SCAN_RIGHT] != 0 || byte [rbx + SCAN_D] != 0
         invoke game_paddle_by, qword [paddle_speed]
     .endif
+endproc
+
+; ---- messages and sound effects ----------------------------------------------------
+proc ink, r, g, b, a
+    invoke SDL_SetRenderDrawColor, qword [renderer], qword [r], qword [g], qword [b], qword [a]
+endproc
+
+proc draw_overlay
+    .if qword [on_title]
+        invoke ink, 16, 18, 28, 235
+        invoke SDL_RenderFillRect, qword [renderer], 0
+        invoke ink, 240, 200, 70, 255
+        text_center qword [renderer], WIN_W / 2, 150, 11, "BREAKOUT"
+        invoke ink, 230, 230, 240, 255
+        text_center qword [renderer], WIN_W / 2, 300, 3, "press SPACE to play"
+        invoke ink, 130, 140, 170, 255
+        text_center qword [renderer], WIN_W / 2, 360, 2, `mouse, arrows or A/D move the paddle\nSPACE serves    P pause    O autopilot    Esc quit`
+    .elseif qword [state] == ST_SERVE
+        invoke ink, 230, 230, 240, 255
+        sprint msg, 64, "LEVEL %d", qword [level]
+        text_center qword [renderer], WIN_W / 2, 330, 6, msg
+        invoke ink, 130, 140, 170, 255
+        text_center qword [renderer], WIN_W / 2, 400, 2, "SPACE or click to serve"
+    .elseif qword [state] == ST_PAUSE
+        invoke ink, 230, 230, 240, 255
+        text_center qword [renderer], WIN_W / 2, 300, 8, "PAUSED"
+    .elseif qword [state] == ST_OVER
+        invoke ink, 255, 90, 70, 255
+        text_center qword [renderer], WIN_W / 2, 260, 8, "GAME OVER"
+        invoke ink, 230, 230, 240, 255
+        sprint msg, 64, "score %d", qword [score]
+        text_center qword [renderer], WIN_W / 2, 350, 4, msg
+        invoke ink, 130, 140, 170, 255
+        text_center qword [renderer], WIN_W / 2, 410, 2, "SPACE for a new game    Esc to quit"
+    .endif
+endproc
+
+; sync_events() - take the current counters as already heard
+proc sync_events
+    mov rax, [paddle_hits]
+    mov [seen_paddle], rax
+    mov rax, [wall_hits]
+    mov [seen_wall], rax
+    mov rax, [brick_hits]
+    mov [seen_brick], rax
+    mov rax, [lives]
+    mov [seen_lives], rax
+    mov rax, [level]
+    mov [seen_level], rax
+    mov rax, [state]
+    mov [seen_state], rax
+endproc
+
+; sounds() - one effect for what happened since the last frame (the most
+; important one wins: game over, lost ball, new level, brick, paddle, wall)
+proc sounds
+    mov rax, [state]
+    mov rcx, [lives]
+    mov rdx, [level]
+    .if rax == ST_OVER && qword [seen_state] != ST_OVER
+        sound_noise 300, 60
+        sound_slide_then 400, 60, 600, 40
+    .elseif rcx < [seen_lives]
+        sound_slide 500, 90, 400, 45                ; the ball is lost
+    .elseif rdx > [seen_level]
+        sound_tone 523, 90, 40                      ; level cleared
+        sound_tone_then 659, 90, 40
+        sound_tone_then 784, 90, 40
+        sound_tone_then 1047, 200, 40
+    .else
+        mov rax, [brick_hits]
+        .if rax != [seen_brick]
+            mov rcx, [brick_row]                    ; higher rows ring higher
+            mov rax, 5
+            sub rax, rcx
+            imul rax, rax, 90
+            add rax, 440
+            sound_tone rax, 45, 35
+        .else
+            mov rax, [paddle_hits]
+            .if rax != [seen_paddle]
+                sound_tone 262, 40, 40
+            .else
+                mov rax, [wall_hits]
+                .if rax != [seen_wall]
+                    sound_tone 196, 25, 25
+                .endif
+            .endif
+        .endif
+    .endif
+    invoke sync_events
 endproc
 
 ; ---- test modes -----------------------------------------------------------------
@@ -151,7 +262,9 @@ proc run_shot, file, seed, steps
     mov rbx, rax
     invoke SDL_CreateSoftwareRenderer, rbx
     mov r12, rax
+    mov [renderer], r12
     invoke draw_frame, r12
+    invoke draw_overlay
     invoke SDL_RenderPresent, r12
     invoke SDL_RWFromFile, qword [file], "wb"
     invoke SDL_SaveBMP_RW, rbx, rax, 1
@@ -186,6 +299,9 @@ proc run_window
 
     rand_seed
     invoke game_new
+    sound_init                          ; (no audio device: silent game)
+    mov qword [on_title], 1
+    invoke sync_events
     time_mono
     mov r12, rax                        ; time of the last physics step
     mov r14, 1000000000 / STEPS_PER_S   ; ns per step
@@ -221,18 +337,22 @@ proc run_window
                 mov r12, r13
                 .break
             .endif
-            .if qword [state] == ST_PLAY || qword [state] == ST_SERVE
+            .if qword [on_title] == 0
+              .if qword [state] == ST_PLAY || qword [state] == ST_SERVE
                 .if qword [autopilot]
                     invoke game_autopilot
                 .else
                     invoke keyboard_paddle
                 .endif
+              .endif
+              invoke game_step
             .endif
-            invoke game_step
             add r12, r14
             inc rbx
         .endw
         invoke draw_frame, qword [renderer]
+        invoke draw_overlay
+        invoke sounds
         invoke SDL_RenderPresent, qword [renderer]
         invoke update_title
         invoke SDL_Delay, 1
@@ -275,6 +395,13 @@ proc main
             mov r12, rax
             invoke num_arg, 3
             invoke run_test, r12, rax, 1
+            return rax
+        .endif
+        str_eq rbx, "--title-shot"
+        .if rax
+            mov qword [on_title], 1
+            arg 2
+            invoke run_shot, rax, 1, 0
             return rax
         .endif
         str_eq rbx, "--shot"

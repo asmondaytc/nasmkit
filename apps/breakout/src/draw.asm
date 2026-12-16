@@ -1,20 +1,21 @@
 ; draw.asm - one frame of breakout with SDL2 rectangles
 ;   bricks (a colour per row), paddle, ball, and the score, level and lives
-;   at the top in a 3x5 pixel font drawn with rectangles (SDL has no text)
+;   at the top (text from game.inc)
 
 %include "proc.inc"
 %include "sdl2.inc"
 %include "breakout.inc"
+%include "game.inc"
+%include "fmt.inc"
 
 section .rodata
-; digits 0-9: 15 bits, row by row from the top-left (bit 14) to bottom-right
-font3x5: dw 0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef, 0x7bcf
 ; row colours: r, g, b (bytes)
 row_rgb: db 230,72,72,  240,140,60,  240,200,70,  110,210,90,  80,160,240,  170,110,230
 
 section .bss
 ren:   resq 1
 rect:  resb SDL_Rect_size
+line:  resb 64
 
 section .text
 
@@ -34,55 +35,6 @@ proc box, x, y, w, h
     invoke SDL_RenderFillRect, qword [ren], rect
 endproc
 
-; digit(d, x, y, scale) - one digit, each pixel a scale x scale square
-proc digit, d, x, y, scale
-    uses rbx, r12, r13
-    mov rax, [d]
-    movzx r12d, word [font3x5 + rax*2]
-    mov ebx, 14                         ; bit for the top-left pixel
-    xor r13d, r13d                      ; pixel number 0..14
-    .while r13 < 15
-        bt r12d, ebx
-        .if carry
-            mov rax, r13                ; column = n % 3, row = n / 3
-            xor edx, edx
-            mov ecx, 3
-            div rcx
-            imul rdx, [scale]
-            add rdx, [x]
-            imul rax, [scale]
-            add rax, [y]
-            invoke box, rdx, rax, qword [scale], qword [scale]
-        .endif
-        dec ebx
-        inc r13
-    .endw
-endproc
-
-; number(value, x, y, scale) - a non-negative number, left-aligned at x
-proc number, value, x, y, scale
-    uses rbx, r12, r13
-    local digits:24
-    mov rax, [value]
-    xor ebx, ebx                        ; digit count, built backwards
-    .repeat
-        xor edx, edx
-        mov ecx, 10
-        div rcx
-        mov [digits + rbx], dl
-        inc rbx
-    .until rax == 0
-    mov r12, [x]
-    mov r13, [scale]
-    imul r13, r13, 4                    ; advance: 3 pixels + 1 space
-    .while rbx > 0
-        dec rbx
-        movzx eax, byte [digits + rbx]
-        invoke digit, rax, r12, qword [y], qword [scale]
-        add r12, r13
-    .endw
-endproc
-
 proc draw_frame, renderer
     uses rbx, r12, r13, r14
     mov rax, [renderer]
@@ -93,9 +45,11 @@ proc draw_frame, renderer
 
     ; top bar: score (left), level (middle), lives (right)
     invoke color, 230, 230, 240, 255
-    invoke number, qword [score], 18, 16, 6
+    sprint line, 64, "SCORE %d", qword [score]
+    text_draw qword [ren], 18, 20, 3, line
     invoke color, 120, 130, 160, 255
-    invoke number, qword [level], 392, 16, 6
+    sprint line, 64, "LEVEL %d", qword [level]
+    text_center qword [ren], WIN_W / 2, 20, 3, line
     mov rbx, [lives]
     mov r12, WIN_W - 30
     .while rbx > 0

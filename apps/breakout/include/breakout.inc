@@ -36,6 +36,7 @@ extern game_paddle_by       ; game_paddle_by(dx double bits)
 extern game_autopilot       ; game_autopilot() - steer the paddle to the ball
 extern game_check           ; game_check() -> rax = 0 ok, else a problem code
 extern row_points           ; points per row (qwords)
+extern paddle_hits, wall_hits, brick_hits, brick_row    ; event counters
 
 ; ---- draw.asm ---------------------------------------------------------------
 extern draw_frame           ; draw_frame(renderer)

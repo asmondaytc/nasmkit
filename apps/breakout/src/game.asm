@@ -49,6 +49,9 @@ level:       resq 1
 state:       resq 1
 expected:    resq 1                     ; for game_check: score from bricks
 paddle_hits: resq 1
+wall_hits:   resq 1                     ; event counters, for sound effects
+brick_hits:  resq 1
+brick_row:   resq 1                     ; row of the last brick hit
 aim_hits:    resq 1
 rel_tmp:     resq 1
 
@@ -269,6 +272,8 @@ proc hit_bricks
                         mov [hit_row], rax
                     .endif
                     inc qword [hits]
+                    inc qword [brick_hits]
+                    mov [brick_row], rax
                 .endif
             .endif
         .endif
@@ -378,12 +383,14 @@ proc half_step
         movsd xmm2, [ball_vx]
         orpd xmm2, [sign_mask]          ; move left
         movsd [ball_vx], xmm2
+        inc qword [wall_hits]
     .endif
     .if xmm1 f< qword [f_r]
         movsd xmm1, [f_r]
         movsd xmm2, [ball_vy]
         andpd xmm2, [abs_mask]          ; move down
         movsd [ball_vy], xmm2
+        inc qword [wall_hits]
     .endif
     movsd [ball_x], xmm0
     movsd [ball_y], xmm1
