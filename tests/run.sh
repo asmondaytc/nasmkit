@@ -32,6 +32,11 @@ err=$(cat "$TMP/err")
 out=$(tests/build/ccallf_test 2>&1)
 [[ "$out" == "$(cat tests/ccallf_test.expected)" ]] && ok "ccallf double arguments" || bad "ccallf double arguments" "$out"
 
+echo "== proc and control flow"
+out=$(tests/build/proc_test 2>&1)
+if diff <(echo "$out") tests/proc_test.expected >"$TMP/d"; then ok "proc/local/uses/.if/.while/.repeat"; else bad "proc/local/uses/.if/.while/.repeat" "$(cat "$TMP/d")"; fi
+[[ "$(tests/build/proc_c_test)" == "-7 -7 0 5 13 42 1000 " ]] && ok "proc as a C callback (qsort)" || bad "proc as a C callback" "$(tests/build/proc_c_test)"
+
 echo "== files"
 head -c 400000 /dev/urandom | tr -d '\0' | head -c 300001 > "$TMP/big2"
 out=$(tests/build/file_test "$TMP/f.txt" "$TMP/big2" 2>"$TMP/err")
@@ -70,6 +75,8 @@ printf 'section .bss\nx: resq 1\nsection .text\nglobal _start\n_start:\n    mov 
 out=$(tools/nkbuild "$TMP/unsized.asm" 2>&1)
 [[ "$out" == *"unsized.asm:6: warning: memory operand has no size"* && "$out" != *"unsized.asm:7:"* ]] && ok "nksizecheck flags unsized memory operands" || bad "nksizecheck" "$out"
 out=$(tools/nkbuild tests/should_fail/rsp_argument.asm 2>&1) && bad "macros reject rsp arguments" "it assembled" || { [[ "$out" == *"uses rsp"* ]] && ok "macros reject rsp arguments" || bad "macros reject rsp arguments" "$out"; }
+out=$(tools/nkbuild tests/should_fail/unsized_condition.asm 2>&1) && bad ".if rejects unsized memory" "it assembled" || { [[ "$out" == *"needs a size"* ]] && ok ".if rejects unsized memory" || bad ".if rejects unsized memory" "$out"; }
+out=$(tools/nkbuild tests/should_fail/condition_spaces.asm 2>&1) && bad ".if requires spaces around operators" "it assembled" || { [[ "$out" == *"put spaces around the operator"* ]] && ok ".if requires spaces around operators" || bad ".if requires spaces around operators" "$out"; }
 rm -rf tests/should_fail/build
 out=$(script -qfec "bash -c 'tests/build/rawtwice_test; stty -a'" /dev/null)
 [[ "$out" == *" icanon "* && "$out" == *" echo "* ]] && ok "term_raw twice then term_restore" || bad "term_raw twice then term_restore"

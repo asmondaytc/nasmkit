@@ -76,12 +76,18 @@ macro_dir = DOCS / "04 Macros"
 macro_notes = {p.stem: p for p in macro_dir.rglob("*.md")} if macro_dir.exists() else {}
 macros = []
 for inc in sorted((ROOT / "include").glob("*.inc")):
-    for name in re.findall(r"^%macro\s+([A-Za-z_]\w*)", inc.read_text(), re.M):
+    for name in re.findall(r"^%macro\s+(\.?[A-Za-z_]\w*)", inc.read_text(), re.M):
         if not name.startswith("__"):
             macros.append((name, inc.name))
 for name, inc in macros:
-    if name not in macro_notes:
-        errors.append(f"macro '{name}' ({inc}) has no note in docs/04 Macros/")
+    # ".if" is documented in a note named "if" (file names starting with a
+    # dot are hidden), which must list ".if" in its aliases
+    note = name.lstrip(".")
+    if note not in macro_notes:
+        errors.append(f"macro '{name}' ({inc}) has no note in docs/04 Macros/"
+                      + (f" (expected a note named '{note}')" if note != name else ""))
+    elif note != name and name.lower() not in by_name:
+        errors.append(f"note '{note}' must have '{name}' in its aliases")
 
 # 3. required sections in macro notes
 for name, p in macro_notes.items():

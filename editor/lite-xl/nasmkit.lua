@@ -94,14 +94,17 @@ local function in_terminal(shell_cmd, cwd)
 end
 
 local function jump_to_first_error(output)
-  for file, line in output:gmatch("([^%s:]+%.%a+):(%d+): error:") do
-    local ok, doc = pcall(core.open_doc, file)
-    if ok then
-      local dv = core.root_view:open_doc(doc)
-      local l = tonumber(line)
-      doc:set_selection(l, 1)
-      dv:scroll_to_line(l, true, true)
-      return
+  -- "file.asm:12: error: ..." or "...: fatal: ..." (warnings are skipped)
+  for file, line, kind in output:gmatch("([^%s:]+%.%a+):(%d+): (%a+):") do
+    if kind == "error" or kind == "fatal" then
+      local ok, doc = pcall(core.open_doc, file)
+      if ok then
+        local dv = core.root_view:open_doc(doc)
+        local l = tonumber(line)
+        doc:set_selection(l, 1)
+        dv:scroll_to_line(l, true, true)
+        return
+      end
     end
   end
 end
@@ -151,7 +154,7 @@ local function build(on_ok)
       core.log("nasmkit: built %s", bin or "?")
       if on_ok and bin then on_ok(bin, dir) end
     else
-      local first = output:match("[^\n]*error:[^\n]*")
+      local first = output:match("[^\n]*error:[^\n]*") or output:match("[^\n]*fatal:[^\n]*")
                  or output:match("[^\n]*undefined reference[^\n]*")
       if not first then             -- last line that is not an echoed command
         for line in output:gmatch("[^\n]+") do
