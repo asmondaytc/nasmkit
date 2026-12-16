@@ -40,7 +40,8 @@ a=$("$S" -l needle "$C" | /usr/bin/grep -c '/\.'); b=$("$S" -l -. needle "$C" | 
 [[ $a -eq 0 && $b -eq 2 ]] && ok "seek skips hidden files and folders, -. searches them" || bad "seek hidden" "$a $b"
 a=$("$S" -j 1 -. -g 'f1*' -g 'exact*' needle "$C"); g=$($GREP -r -F -n --include='f1*' --include='exact*' needle "$C")
 [[ "$a" == "$g" && -n "$a" ]] && ok "seek -g GLOB (twice) = grep --include" || bad "seek -g" "$(diff <(echo "$a") <(echo "$g") | head -3)"
-a=$(cd "$C" && "$S" -j 1 -. needle | head -3); g=$(cd "$C" && $GREP -r -F -n needle | head -3)
+# (stdin from /dev/null: with a pipe or a file as stdin, seek reads that instead)
+a=$(cd "$C" && "$S" -j 1 -. needle < /dev/null | head -3); g=$(cd "$C" && $GREP -r -F -n needle | head -3)
 [[ "$a" == "$g" && "$a" != ./* ]] && ok "seek with no PATH: the current folder, paths without ./ (like grep -r)" || bad "seek no path" "$a"
 ln -s "$C" "$TMP/seeklink"; ln -s "$C/only.txt" "$TMP/seekfile"
 a=$("$S" -j 1 -. needle "$TMP/seeklink" "$TMP/seekfile"); g=$($GREP -r -F -n needle "$TMP/seeklink" "$TMP/seekfile")
