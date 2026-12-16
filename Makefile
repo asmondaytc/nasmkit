@@ -92,7 +92,7 @@ dist:
 	  git archive --format=tar.gz --prefix=nasmkit-$(VERSION)/ -o nasmkit-$(VERSION).tar.gz HEAD; \
 	else \
 	  tmp=$$(mktemp); \
-	  tar -czf "$$tmp" --exclude=build --exclude='nasmkit-*.tar.gz' \
+	  tar -czf "$$tmp" --exclude=build --exclude=.claude --exclude='nasmkit-*.tar.gz' \
 	      --transform 's,^\.,nasmkit-$(VERSION),' . && mv "$$tmp" nasmkit-$(VERSION).tar.gz; \
 	fi
 	@echo "wrote nasmkit-$(VERSION).tar.gz"
