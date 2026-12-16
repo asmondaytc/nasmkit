@@ -35,6 +35,10 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Tab | `nasmkit:expand-snippet` | after `proc`, `.if`, `testcase`, any macro name ...: expand it; Tab/Shift+Tab walk its blanks, Esc leaves |
 | Ctrl+Alt+S | `nasmkit:insert-snippet` | list every snippet (built-in, macros, your `nasmkit_snippets.lua`) and insert one |
 | | `nasmkit:edit-snippets` | open your own snippets file |
+| (mouse) | | rest the mouse on a word: number in dec/hex/bin/char, Struct.field offset and size, what nklint knows about a register here, where a label/proc is defined, a macro's syntax ([[Lite XL - Symbols and Search]]) |
+| Shift+F12 | `nasmkit:find-references` | every use of the name at the caret in the project, in a panel (definition marked) |
+| F2 | `nasmkit:rename-symbol` | rename the name at the caret everywhere (whole words, not in strings/comments; one Ctrl+Z per open file) |
+| Ctrl+Alt+F | `nasmkit:search-project` | search the project with seek (`-i`, `re:`); results by file in a panel |
 | | `nasmkit:clear-diagnostics` | remove all error and warning marks |
 | | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
@@ -307,6 +311,7 @@ config.plugins.nasmkit = { theme = "dracula" }        -- or any theme in a color
 `make install-editor` also links the theme into `~/.config/lite-xl/colors/`, so it can be picked by name anywhere: `core.reload_module("colors.energy-green")`.
 
 ## See also
+- [[Lite XL - Symbols and Search]]
 - [[Lite XL - Formatting and Snippets]]
 - [[Lite XL - Debugging in the Editor]]
 - [[Lite XL - Machine Code and Macros]]
