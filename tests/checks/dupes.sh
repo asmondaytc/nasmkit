@@ -52,3 +52,15 @@ got=$(cd "$TMP/dupes/td" && setsid "$D" -D < /dev/null 2>&1); sum3=$(cd "$TMP/du
 out=$(timeout 60 python3 -I tests/dupes/race.py "$D" apps/dupes/make-testdir.py "$TMP/dupes/race" 2>&1)
 [[ $? -eq 0 ]] && ok "dupes -D: files changed while it asks are left alone (bytes, a new file, the kept file); the rest is done" || bad "dupes race" "$out"
 got=$("$D" -D -p . 2>&1); rc=$?; [[ $rc -eq 2 ]] && ok "dupes: -D with -p is refused" || bad "dupes -D -p" "rc=$rc"
+# the full-screen chooser (-i), through tmux
+if command -v tmux >/dev/null; then
+  while IFS= read -r line; do
+    case "$line" in
+      "ok "*)   ok "dupes ${line#ok }" ;;
+      "FAIL "*) bad "dupes ${line#FAIL }" ;;
+      *)        echo "        $line" ;;
+    esac
+  done < <(tests/dupes/ui_check.sh "$D" "$ROOT/apps/dupes/make-testdir.py" "$TMP/dupes/ui" 2>&1)
+else
+  skp "dupes -i" "no tmux"
+fi

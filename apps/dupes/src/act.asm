@@ -12,10 +12,11 @@ opt_mode:   resq 1                      ; MODE_*
 opt_rule:   resq 1                      ; RULE_*
 opt_prefer: resq MAX_PREFER             ; -K folders
 nprefer:    resq 1
-keepers:    resb Vec_size               ; per group: index of the file kept
 plan_files: resq 1                      ; copies to remove
 plan_names: resq 1                      ; their names (hard links included)
 plan_bytes: resq 1                      ; space that will be freed
+plan_del:   resq 1                      ; of plan_files: to delete
+plan_lnk:   resq 1                      ;                to link
 done_files: resq 1
 done_names: resq 1
 done_bytes: resq 1
@@ -184,97 +185,161 @@ proc names_of, g, j
     mov rax, rcx
 endproc
 
-; ---- the plan -----------------------------------------------------------------
+; ---- choosing what happens ---------------------------------------------------
 
-proc act_plan
+; act_rule_group(group, action) - keep one file of the group by the -k/-K
+;   rule; every other copy gets ACTION (ACT_DELETE or ACT_LINK)
+proc act_rule_group, g, action
     uses rbx, r12, r13, r14, r15
-    vec_init keepers, 8
-    mov rax, [opt_rule]
-    print "Keeping %s", qword [rule_names + rax*8]
-    .if qword [nprefer] != 0
-        print ", preferring copies in the -K folders"
-    .endif
-    print ".\n\n"
+    mov r12, [g]
+    mov r14, -1                         ; the best so far (an item index)
+    xor r13d, r13d
+    .while r13 < qword [r12 + Group.total]
+        file_of r12, r13
+        mov r15, rax
+        .if qword [r15 + File.state] != FS_LINK
+            .if r14 < 0
+                mov r14, r13
+            .else
+                file_of r12, r14
+                invoke better, r15, rax
+                .if rax != 0
+                    mov r14, r13
+                .endif
+            .endif
+        .endif
+        inc r13
+    .endw
+    xor r13d, r13d
+    .while r13 < qword [r12 + Group.total]
+        file_of r12, r13
+        mov rcx, [action]
+        .if r13 == r14
+            mov rcx, ACT_KEEP
+        .endif
+        mov [rax + File.action], rcx
+        inc r13
+    .endw
+endproc
+
+; act_choose(action) - the rule for every group (-D, -L), or, with
+;   ACT_KEEP, nothing marked at all (the start of -i)
+proc act_choose, action
+    uses rbx, r12
     xor ebx, ebx
     .while rbx < qword [groups + Vec.len]
         vec_at groups, rbx
         mov r12, rax
-        ; choose the copy to keep
-        mov r14, [r12 + Group.first]    ; best so far (an index in files)
+        .if qword [action] == ACT_KEEP
+            xor ecx, ecx
+            .while rcx < qword [r12 + Group.total]
+                file_of r12, rcx
+                mov qword [rax + File.action], ACT_KEEP
+                inc rcx
+            .endw
+        .else
+            invoke act_rule_group, r12, qword [action]
+        .endif
+        inc rbx
+    .endw
+endproc
+
+; keep_ref(group) -> rax = address of the group's first kept file (the copy
+;   others are compared with and linked to), or 0 if none is kept
+proc keep_ref, g
+    uses rbx, r12
+    mov r12, [g]
+    xor ebx, ebx
+    .while rbx < qword [r12 + Group.total]
+        file_of r12, rbx
+        .if qword [rax + File.state] != FS_LINK
+            .if qword [rax + File.action] == ACT_KEEP
+                return
+            .endif
+        .endif
+        inc rbx
+    .endw
+    return 0
+endproc
+
+; ---- the plan -----------------------------------------------------------------
+
+; act_plan() -> rax = copies to remove (also in plan_files)
+proc act_plan
+    uses rbx, r12, r13, r14, r15
+    local ndel, nlnk
+    mov qword [ndel], 0
+    mov qword [nlnk], 0
+    mov qword [plan_files], 0
+    mov qword [plan_names], 0
+    mov qword [plan_bytes], 0
+    .if qword [opt_mode] != MODE_CHOOSE
+        mov rax, [opt_rule]
+        print "Keeping %s", qword [rule_names + rax*8]
+        .if qword [nprefer] != 0
+            print ", preferring copies in the -K folders"
+        .endif
+        print ".\n\n"
+    .endif
+    xor ebx, ebx
+    .while rbx < qword [groups + Vec.len]
+        vec_at groups, rbx
+        mov r12, rax
+        ; groups where nothing changes are not shown (the chooser)
         xor r13d, r13d
+        xor ecx, ecx
         .while r13 < qword [r12 + Group.total]
             file_of r12, r13
-            .if qword [rax + File.state] != FS_LINK
-                mov r15, rax
-                mov rcx, r14
-                imul rcx, File_size
-                add rcx, [files + Vec.data]
-                invoke better, r15, rcx
-                .if rax != 0
-                    mov r14, [r12 + Group.first]
-                    add r14, r13
-                .endif
+            .if qword [rax + File.action] != ACT_KEEP
+                inc rcx
             .endif
             inc r13
         .endw
-        vec_push keepers, r14
-        ; show it
+        .if rcx == 0
+            inc rbx
+            .continue
+        .endif
         invoke human2, qword [r12 + Group.size], sizebuf
         print "%d identical files, %s each:\n", qword [r12 + Group.count], sizebuf
         xor r13d, r13d
-        xor r15d, r15d                  ; 1 while showing the kept file's names
+        xor r15d, r15d                  ; the action of the file whose names these are
         .while r13 < qword [r12 + Group.total]
             file_of r12, r13
-            mov rcx, [r12 + Group.first]
-            add rcx, r13
-            .if qword [rax + File.state] != FS_LINK
-                xor r15d, r15d
-                .if rcx == r14
-                    mov r15, 1
-                    print "  keep    %s\n", qword [rax + File.path]
+            mov r14, rax
+            .if qword [r14 + File.state] != FS_LINK
+                mov r15, [r14 + File.action]
+                .if r15 == ACT_KEEP
+                    print "  keep    %s\n", qword [r14 + File.path]
                 .else
-                    push rax
-                    push rax
                     invoke names_of, r12, r13
-                    mov rcx, rax
-                    pop rax
-                    pop rax
-                    add [plan_names], rcx
+                    add [plan_names], rax
                     inc qword [plan_files]
-                    push rax
-                    push rax
-                    .if rcx == qword [rax + File.nlink]
-                        mov rdx, [r12 + Group.size]
-                        add [plan_bytes], rdx
+                    .if rax == qword [r14 + File.nlink]
+                        mov rcx, [r12 + Group.size]
+                        add [plan_bytes], rcx
                     .endif
-                    pop rax
-                    pop rax
-                    .if qword [opt_mode] == MODE_DELETE
-                        print "  delete  %s\n", qword [rax + File.path]
+                    .if r15 == ACT_DELETE
+                        inc qword [ndel]
+                        print "  delete  %s\n", qword [r14 + File.path]
                     .else
-                        print "  link    %s\n", qword [rax + File.path]
+                        inc qword [nlnk]
+                        print "  link    %s\n", qword [r14 + File.path]
                     .endif
                     ; names outside the folders searched keep the data alive
-                    file_of r12, r13
-                    push rax
-                    push rax
                     invoke names_of, r12, r13
-                    mov rcx, rax
-                    pop rax
-                    pop rax
-                    mov rdx, [rax + File.nlink]
-                    .if rdx > rcx
-                        sub rdx, rcx
+                    mov rdx, [r14 + File.nlink]
+                    .if rdx > rax
+                        sub rdx, rax
                         print "          (it has %d more names outside the folders searched: no space is freed)\n", rdx
                     .endif
                 .endif
             .else
-                .if r15 != 0
-                    print "          also named %s (kept)\n", qword [rax + File.path]
-                .elseif qword [opt_mode] == MODE_DELETE
-                    print "  delete  %s (another name of the file above)\n", qword [rax + File.path]
+                .if r15 == ACT_KEEP
+                    print "          also named %s (kept)\n", qword [r14 + File.path]
+                .elseif r15 == ACT_DELETE
+                    print "  delete  %s (another name of the file above)\n", qword [r14 + File.path]
                 .else
-                    print "  link    %s (another name of the file above)\n", qword [rax + File.path]
+                    print "  link    %s (another name of the file above)\n", qword [r14 + File.path]
                 .endif
             .endif
             inc r13
@@ -283,11 +348,17 @@ proc act_plan
         inc rbx
     .endw
     invoke human2, qword [plan_bytes], sizebuf
-    .if qword [opt_mode] == MODE_DELETE
+    .if qword [nlnk] == 0
         print "Plan: delete %d files (%d names), freeing %s.\n", qword [plan_files], qword [plan_names], sizebuf
-    .else
+    .elseif qword [ndel] == 0
         print "Plan: replace %d files with hard links to the copy kept (%d names), freeing %s.\n", qword [plan_files], qword [plan_names], sizebuf
+    .else
+        print "Plan: delete %d files and replace %d with hard links to the copy kept (%d names), freeing %s.\n", qword [ndel], qword [nlnk], qword [plan_names], sizebuf
     .endif
+    mov rax, [ndel]
+    mov [plan_del], rax
+    mov rax, [nlnk]
+    mov [plan_lnk], rax
     mov rax, [plan_files]
 endproc
 
@@ -302,10 +373,12 @@ proc confirm
         return 0
     .endif
     mov rbx, rax
-    .if qword [opt_mode] == MODE_DELETE
+    .if qword [plan_lnk] == 0
         fprint rbx, "Delete these %d files? Type yes to go ahead: ", qword [plan_files]
-    .else
+    .elseif qword [plan_del] == 0
         fprint rbx, "Replace these %d files with hard links? Type yes to go ahead: ", qword [plan_files]
+    .else
+        fprint rbx, "Delete %d files and hard-link %d? Type yes to go ahead: ", qword [plan_del], qword [plan_lnk]
     .endif
     mem_set answer, 0, 16
     sys_read rbx, answer, 15
@@ -392,16 +465,33 @@ proc act_apply
     .while rbx < qword [groups + Vec.len]
         vec_at groups, rbx
         mov r12, rax
-        vec_at keepers, rbx
-        mov r14, [rax]
-        imul r14, File_size
-        add r14, [files + Vec.data]     ; the file kept
+        ; anything to do in this group?
+        xor ecx, ecx
+        xor r13d, r13d
+        .while r13 < qword [r12 + Group.total]
+            file_of r12, r13
+            .if qword [rax + File.state] != FS_LINK
+                .if qword [rax + File.action] != ACT_KEEP
+                    inc rcx
+                .endif
+            .endif
+            inc r13
+        .endw
+        .if rcx == 0
+            inc rbx
+            .continue
+        .endif
+        mov r13, rcx                    ; copies to change in this group
+        invoke keep_ref, r12
+        mov r14, rax                    ; the file kept (the reference)
+        .if r14 == 0
+            inc rbx                     ; (never: one copy is always kept)
+            .continue
+        .endif
         invoke same_as_scan, r14
         .if rax == 0
             eprint "dupes: %s changed since the scan; its group is left alone\n", qword [r14 + File.path]
-            mov rax, [r12 + Group.count]
-            dec rax
-            add [skipped], rax
+            add [skipped], r13
             inc rbx
             .continue
         .endif
@@ -411,8 +501,8 @@ proc act_apply
             mov r15, rax
             .if qword [r15 + File.state] != FS_LINK
                 invoke finish_current
-                .if r15 == r14
-                    inc r13                 ; the kept file (and its names)
+                .if qword [r15 + File.action] == ACT_KEEP
+                    inc r13                 ; a kept file (and its names)
                     .continue
                 .endif
                 mov [cur_file], r15
@@ -432,7 +522,7 @@ proc act_apply
                     inc r13
                     .continue
                 .endif
-                .if qword [opt_mode] == MODE_LINK
+                .if qword [r15 + File.action] == ACT_LINK
                     mov rax, [r15 + File.dev]
                     .if rax != qword [r14 + File.dev]
                         invoke warn, qword [r15 + File.path], why_fs
@@ -463,7 +553,8 @@ proc act_apply
                 mov qword [cur_ok], 0
                 invoke warn, qword [r15 + File.path], why_changed
             .else
-                .if qword [opt_mode] == MODE_DELETE
+                mov rax, [cur_file]
+                .if qword [rax + File.action] == ACT_DELETE
                     sys_unlink qword [r15 + File.path]
                 .else
                     invoke replace_name, qword [r15 + File.path], qword [r14 + File.path]
@@ -485,10 +576,12 @@ proc act_apply
         inc rbx
     .endw
     invoke human2, qword [done_bytes], sizebuf
-    .if qword [opt_mode] == MODE_DELETE
+    .if qword [plan_lnk] == 0
         print "Deleted %d files (%d names), freed %s.\n", qword [done_files], qword [done_names], sizebuf
-    .else
+    .elseif qword [plan_del] == 0
         print "Replaced %d files with hard links (%d names), freed %s.\n", qword [done_files], qword [done_names], sizebuf
+    .else
+        print "Deleted or hard-linked %d files (%d names), freed %s.\n", qword [done_files], qword [done_names], sizebuf
     .endif
     .if qword [skipped] != 0
         print "%d files were left alone: see the messages above.\n", qword [skipped]

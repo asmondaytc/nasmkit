@@ -82,7 +82,7 @@ apps/snake/         a Snake game with SDL2 (3 source files)
 apps/breakout/      Breakout with double-precision ball physics (3 source files)
 apps/view/          a file viewer with search (ncurses, 3 source files)
 apps/httpd/         a static-file web server: fork per connection, keep-alive, safe paths
-apps/dupes/         find files with identical contents (report only, for now)
+apps/dupes/         duplicate files: report, delete or hard-link (by a rule or by hand)
 apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
 templates/          starting points for new programs (see nknew)
 tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)

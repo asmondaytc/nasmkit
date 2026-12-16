@@ -32,6 +32,7 @@ usage_text:
     db `\n`
     db `Removing copies (the plan is always shown first, then you are asked):\n`
     db `  -D         delete the extra copies, keeping one file of each group\n`
+    db `  -i         choose on a full screen which copies to delete or link\n`
     db `  -L         replace the extra copies with hard links to the one kept\n`
     db `             (frees the space, every name stays; same file system only)\n`
     db `  -k RULE    which copy to keep: oldest (default), newest, shortest, first\n`
@@ -292,6 +293,11 @@ _start:
                             .endif
                             mov [opt_prefer + rcx*8], rax
                             inc qword [nprefer]
+                        .elseif r14 == 'i'
+                            .if qword [opt_mode] != MODE_REPORT
+                                jmp usage_error
+                            .endif
+                            mov qword [opt_mode], MODE_CHOOSE
                         .elseif r14 == 'D'
                             .if qword [opt_mode] != MODE_REPORT
                                 jmp usage_error
@@ -380,7 +386,23 @@ _start:
     .elseif qword [groups + Vec.len] == 0
         invoke report                   ; "No duplicate files ..."
     .else
+        .if qword [opt_mode] == MODE_CHOOSE
+            invoke act_choose, ACT_KEEP     ; nothing marked at first
+            invoke choose_ui
+            .if rax == 0
+                print "Nothing was changed.\n"
+                jmp .end
+            .endif
+        .elseif qword [opt_mode] == MODE_DELETE
+            invoke act_choose, ACT_DELETE
+        .else
+            invoke act_choose, ACT_LINK
+        .endif
         invoke act_plan
+        .if rax == 0
+            print "Nothing was marked: nothing was changed.\n"
+            jmp .end
+        .endif
         .if qword [opt_dry] != 0
             print "Dry run: nothing was changed.\n"
         .else
@@ -398,6 +420,7 @@ _start:
             .endif
         .endif
     .endif
+.end:
     .if qword [opt_verbose] != 0
         mov rax, [files + Vec.len]
         sub rax, [repeats]

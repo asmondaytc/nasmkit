@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - dupes
 
-A duplicate-file finder in about 1300 lines over four source files: it walks folders, finds files with identical contents, reports them with the space they waste, and, if you ask, removes the extra copies by deleting them or by replacing them with hard links. It shows how the layers fit together on a real job: [[dir_walk]] to collect files, [[vec_sort]] to narrow them down, [[xxh64_file]] to hash them, and [[mem_eq]] (SIMD) to compare them byte by byte.
+A duplicate-file finder in about 2100 lines over five source files and a header: it walks folders, finds files with identical contents, reports them with the space they waste, and, if you ask, removes the extra copies by deleting them or by replacing them with hard links, by a rule or chosen by hand on a full screen. It shows how the layers fit together on a real job: [[dir_walk]] to collect files, [[vec_sort]] to narrow them down, [[xxh64_file]] to hash them, and [[mem_eq]] (SIMD) to compare them byte by byte.
 
 ```text
 $ dupes ~/Pictures
@@ -20,7 +20,7 @@ $ dupes ~/Pictures
 2 groups of identical files: 3 extra copies, 8.5 MiB wasted (1874 files compared).
 ```
 
-Without `-D` or `-L` it only **reports**: nothing is changed on disk. A full-screen chooser (pick the copies to remove by hand) is planned next.
+Without `-D`, `-L` or `-i` it only **reports**: nothing is changed on disk.
 
 ## Using it
 ```text
@@ -36,6 +36,7 @@ dupes [options] [DIR|FILE ...]       (default: the current folder)
 | `-p` | machine-readable output: one line per file, `GROUP SIZE PATH` (no hard-link names, no summary) |
 | `-q` | only the summary line |
 | `-v` | also statistics on stderr: files, hard links, bytes read, errors |
+| `-i` | choose on a full screen which copies to delete or link (see *Choosing by hand*) |
 | `-D` | delete the extra copies, keeping one file of each group (see *Removing copies*) |
 | `-L` | replace the extra copies with hard links to the file kept: the space is freed and every name stays |
 | `-k RULE` | which copy to keep: `oldest` (default: earliest modification time), `newest`, `shortest` (path), `first` (in path order) |
@@ -81,6 +82,37 @@ Deleted 4 files (4 names), freed 477.4 KiB.
 
 Symbolic links that pointed to a deleted copy are left as they are (they then point to nothing); `dupes` never follows or changes them.
 
+## Choosing by hand (-i)
+
+`dupes -i` shows one group at a time:
+
+```text
+ dupes   group 2 of 5   3 identical files, 293.0 KiB each
+
+  keep    ./Backup/Photos/2024/IMG_0412.jpg
+> DELETE  ./Photos/2024/IMG_0412.jpg
+  keep    ./Photos/phone/IMG_0412 (1).jpg
+
+
+
+Marked: 1 to delete, 0 to link, about 293.0 KiB freed
+↑↓ file  ←→ group  Space/u/d/l mark  a/A rule  o open  q done  Esc cancel
+```
+
+| Key | Action |
+|---|---|
+| ↑ ↓, `j` `k` | choose a file of the group |
+| ← →, `n` `p`, PgUp PgDn | the previous / next group; `g` `G` the first / last |
+| Space | keep → DELETE → LINK → keep |
+| `u` `d` `l` | mark keep / delete / link |
+| `a` | this group by the `-k`/`-K` rule: one copy kept, the others to delete |
+| `A` | every group by the rule |
+| `o` | open the file in its usual program (`xdg-open`), to look before deciding |
+| `q`, Enter | done: on to the plan and the question |
+| Esc | cancel: nothing is changed |
+
+**Nothing is marked at the start**, so no key press can delete anything by accident, and one copy of each group always stays `keep`: marking the last one is refused with a message. Hard-link names (`also named`) follow their file. After `q` the screen closes and the same plan, question and last check as `-D`/`-L` follow; `--dry-run` and `--yes` work with `-i` too. A path too long for the window is shortened in the middle (`./Backu…24/IMG_0412.jpg`), so both the folder and the file name stay visible. After the window is resized, the next key press redraws it at the new size.
+
 ## Trying it on the test folder
 
 `apps/dupes/make-testdir.py` builds `apps/dupes/testdir`, always with the same files and time stamps: three copies of a photo, a photo edited in its last byte (not a copy), a song with a hard link and a copy in Downloads, a report under three names, notes in a hidden folder, two files whose first 4 KiB are equal, empty files and a symbolic link:
@@ -92,6 +124,7 @@ cd apps/dupes/testdir
 ../build/dupes -D --dry-run          # what -D would do (keeps the oldest)
 ../build/dupes -D -K Backup -k newest --dry-run
 ../build/dupes -L                    # asks, then links the copies
+../build/dupes -i                    # choose by hand
 python3 ../make-testdir.py           # back to the start
 ```
 
@@ -116,6 +149,8 @@ apps/dupes/
   src/match.asm        hard links, the four steps, groups; sort comparisons
   src/act.asm          -D / -L: choosing the copy to keep, the plan, asking, the
                        last check and the removal
+  src/ui.asm           -i: the full-screen chooser (term_ansi.inc: raw keys, the
+                       alternate screen; drawn into a buffer, one write per screen)
   src/main.asm         options, the report, sizes like "4.2 MiB"
 ```
 The result of `match_files` is kept apart from the report: a list of groups, each pointing at its files (sorted by group, then path). The delete mode and the chooser will work on that list.
@@ -124,6 +159,7 @@ The result of `match_files` is kept apart from the report: a list of groups, eac
 - `tests/dupes/model.py` builds random trees full of traps: files of equal size that differ only in their last byte, files whose first 4 KiB are equal, empty files, hard links, symbolic links, hidden files, an unreadable file, names with spaces, `*` and UTF-8, and random options. Python computes the groups from the files' bytes and their order; `dupes -p` must print exactly the same. `make test` runs 30 such trees; a finder that prints nothing is rejected on every tree that has duplicates.
 - The same model runs `-D --yes` and `-L --yes` with a random keep rule on 20 trees each: in every group the right file must still be there with all its names, every name of the other copies must be gone (or, for `-L`, be the same file as the one kept), and every other file must be unchanged.
 - `tests/dupes/race.py` runs `dupes -D` in a pseudo-terminal and, while it waits for `yes`, changes the bytes of a copy (keeping its size and time stamps), replaces another copy with a new file, and changes a file that was to be kept: those three must be left alone, the rest done, exit status 1.
+- `tests/dupes/ui_check.sh` drives `dupes -i` through tmux on fresh copies of the test folder: marking, the rule (`a`, `A`), the refusal to un-keep the last copy, linking (`l`: the two names become one file), deleting a hard-linked file (all its names go), Esc (nothing changed), `--dry-run`, a 34-column window (no line wider than the window, paths shortened) and no terminal.
 - The test folder's report and `--dry-run` plan are compared word for word, the dry run must change no byte, and without a terminal `-D` must change nothing.
 - A fixed tree checks the human report word for word, overlapping folders, `-z`, the no-duplicates message, an unreadable folder (reported, exit 1, the rest still found) and bad options.
 - On `/usr/share/doc` of the development machine (59799 files) it found the same 2340 groups as a Python script using SHA-256.
