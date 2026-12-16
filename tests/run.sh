@@ -389,6 +389,9 @@ grep -q "prefix/share/nasmkit/include" <("$TMP/prefix/bin/nkbuild" -f "$TMP/else
 printf 'a needle here\n' > "$TMP/elsewhere/n.txt"
 [[ "$("$TMP/prefix/bin/seek" needle "$TMP/elsewhere/n.txt")" == "1:a needle here" && -x "$TMP/prefix/bin/ff" && -x "$TMP/prefix/bin/dupes" && ( -n "$(have ncursesw || echo no)" || -x "$TMP/prefix/bin/nkview" ) && -x "$TMP/prefix/bin/nk" ]] \
   && ok "make install: the programs seek, ff, dupes, nkview and the nk command are installed" || bad "make install: programs"
+printf 'section .data\nx: dd 1\nsection .text\nglobal _start\n_start:\n    mov rax, [x]\n' > "$TMP/elsewhere/sz.asm"
+out=$("$TMP/prefix/bin/nklint" "$TMP/elsewhere/sz.asm" 2>&1)
+[[ "$out" == *"reads 8 bytes at x, which has 4"* ]] && ok "make install: the installed nklint finds the kit through its link" || bad "installed nklint" "$out"
 make -s uninstall PREFIX="$TMP/prefix" >/dev/null && [[ ! -e "$TMP/prefix/bin/nkbuild" && ! -e "$TMP/prefix/bin/seek" ]] && ok "make uninstall" || bad "make uninstall"
 tools/nkcheck >/dev/null && ok "nkcheck: requirements present" || bad "nkcheck"
 

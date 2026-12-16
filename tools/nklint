@@ -37,7 +37,7 @@ import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 GPR = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp"] + ["r%d" % i for i in range(8, 16)]
 VOLATILE = ["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"]
 DEFAULT_CLOBBER = set(VOLATILE)
@@ -728,7 +728,7 @@ def main(argv):
 
 def size_warnings(path, text, table):
     """the struct-field and data-size checks (tools/nklint_sizes.py)"""
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
     import nklint_sizes
     return ["%s:%d: warning: %s [nklint]" % (path, ln, msg)
             for ln, msg in nklint_sizes.check(path, text, ROOT, set(table))]

@@ -33,6 +33,9 @@ The plugin now loads feature files (`editor/lite-xl/nasmkit/*.lua`) from the kit
 - **dupes**: options from an opts.inc table, long names for everything.
 - **seek**: output through buf.inc.
 
+### Fixes
+- `nklint`, `nkerrors` and `nklist` run as installed commands (`make install`, the Debian package) did not find the kit: they did not follow their link (since 0.3.0). The package and install checks now run them that way.
+
 ### Building and testing
 - **ncurses, GTK 3 and SDL2 are optional**: without one, `make` and `make test` skip the programs that need it, with the reason.
 - **GitHub** runs the editor tests too (the official Lite XL 2.1.8 AppImage, pinned and checksum-verified).
