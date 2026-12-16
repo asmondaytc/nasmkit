@@ -48,6 +48,44 @@ extern gtk_text_view_new, gtk_text_view_get_buffer
 extern gtk_text_buffer_set_text, gtk_scrolled_window_new
 extern gtk_drawing_area_new
 
+extern gtk_widget_add_events, gtk_widget_get_allocated_width
+extern gtk_widget_get_allocated_height, gtk_window_set_title
+
+; Cairo drawing (the "draw" signal hands you a cairo_t*). Coordinates,
+; colors and sizes are doubles: call these with ccallf.
+extern cairo_set_source_rgb, cairo_set_source_rgba, cairo_paint
+extern cairo_move_to, cairo_line_to, cairo_rel_line_to, cairo_close_path
+extern cairo_rectangle, cairo_arc, cairo_stroke, cairo_fill
+extern cairo_stroke_preserve, cairo_fill_preserve, cairo_new_path
+extern cairo_set_line_width, cairo_set_line_cap, cairo_set_line_join
+extern cairo_save, cairo_restore, cairo_translate, cairo_scale, cairo_rotate
+extern cairo_select_font_face, cairo_set_font_size, cairo_show_text
+extern cairo_image_surface_create, cairo_create, cairo_destroy
+extern cairo_surface_write_to_png, cairo_surface_destroy
+
+%define CAIRO_LINE_CAP_BUTT    0
+%define CAIRO_LINE_CAP_ROUND   1
+%define CAIRO_LINE_JOIN_ROUND  1
+%define CAIRO_FORMAT_ARGB32    0
+%define M_PI                   3.14159265358979323846
+%define M_TWO_PI               6.28318530717958647692
+
+; GDK event masks for gtk_widget_add_events
+%define GDK_POINTER_MOTION_MASK  (1 << 2)
+%define GDK_BUTTON_MOTION_MASK   (1 << 4)
+%define GDK_BUTTON1_MOTION_MASK  (1 << 5)
+%define GDK_BUTTON_PRESS_MASK    (1 << 8)
+%define GDK_BUTTON_RELEASE_MASK  (1 << 9)
+%define GDK_KEY_PRESS_MASK       (1 << 10)
+%define GDK_SCROLL_MASK          (1 << 21)
+
+; GdkEventButton / GdkEventMotion field offsets (x86-64, GTK 3)
+%define gdk_ev_type      0      ; dword
+%define gdk_ev_x        24      ; double, widget coordinates
+%define gdk_ev_y        32      ; double
+%define gdk_ev_state    48      ; dword: modifier / button mask
+%define gdk_ev_button   52      ; dword: 1 left, 2 middle, 3 right (button events)
+
 %define GTK_WINDOW_TOPLEVEL        0
 %define GTK_ORIENTATION_HORIZONTAL 0
 %define GTK_ORIENTATION_VERTICAL   1
