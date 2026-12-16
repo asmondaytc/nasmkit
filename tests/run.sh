@@ -485,6 +485,14 @@ out=$(tools/nksizecheck "$TMP/blue.asm" 2>&1); [[ "$out" == *"no size"* ]] && ok
 mkdir -p "$TMP/sp ace" && cp examples/hello.asm "$TMP/sp ace/h i.asm" && tools/nkbuild "$TMP/sp ace/h i.asm" >/dev/null 2>&1
 out=$(tools/nkbuild "$TMP/sp ace/h i.asm" 2>&1); [[ "$out" == *"up to date"* ]] && ok "incremental build in a path with spaces" || bad "path with spaces" "$out"
 
+# more groups: every tests/checks/NAME.sh is sourced here; it can use ok,
+# bad, skp, check, $ROOT, $TMP and the programs built above
+for c in tests/checks/*.sh; do
+  [[ -e "$c" ]] || continue
+  # shellcheck disable=SC1090
+  source "$c"
+done
+
 echo "== random inputs and the docs programs (tests/audit/run.sh)"
 while IFS= read -r line; do
   case "$line" in

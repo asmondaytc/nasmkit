@@ -49,7 +49,9 @@ def summary(text):
 def build():
     entries = []
     for p in sorted(MACROS.rglob("*.md")):
-        layer = LAYER_FILE.get(p.parent.name, p.parent.name)
+        layer = LAYER_FILE.get(p.parent.name)
+        if layer is None:   # a new layer: folder NAME holds the macros of NAME.inc
+            layer = p.parent.name + ".inc"
         if p.stem == "g_signal_connect":
             layer = "gtk.inc"
         text = p.read_text(encoding="utf-8")
