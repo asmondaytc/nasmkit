@@ -64,7 +64,8 @@ include/            %include these from your programs
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
   random.inc        seeded or OS-seeded random numbers, unbiased ranges
   debug.inc         dump_regs (changes nothing), assert COND
-  ncurses.inc       ncurses externs, colors, attributes, KEY_* codes
+  simd.inc          cpu_has / cpu_require / cpu_name: SSE4.2, AVX2, AVX-512 ... present?
+  ncurses.inc       ncurses externs and helpers: curses_start, mvprint, curses_key ...
   gtk.inc           GTK 3 + Cairo externs, GDK event offsets, g_signal_connect
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
 lib/                runtime routines behind io.inc / term_ansi.inc -> build/libnasmkit.a

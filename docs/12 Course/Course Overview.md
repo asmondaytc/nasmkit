@@ -3,7 +3,7 @@ tags: [course, moc]
 ---
 # Course Overview
 
-**Learn x86-64 assembly with nasmkit**: thirteen lessons from the first system call to a small game. Each lesson explains a few ideas with real programs, then gives exercises; every example and every solution is a program in `course/` that `make test` builds and checks, so nothing here is untested.
+**Learn x86-64 assembly with nasmkit**: fourteen lessons from the first system call to a small game. Each lesson explains a few ideas with real programs, then gives exercises; every example and every solution is a program in `course/` that `make test` builds and checks, so nothing here is untested.
 
 The lessons build on each other. Early lessons work close to the machine on purpose (raw registers, `syscall`, hand-written loops) and then show the nasmkit macro that does the same job, so you know what the macros expand to before you rely on them.
 
@@ -24,6 +24,7 @@ The lessons build on each other. Early lessons work close to the machine on purp
 | 11 | [[Lesson 11 - Calling C and Floating Point]] | `ccall`/`ccallf`, libc and libm, `xmm` registers, double comparisons | a table of square roots and sines, a quadratic solver |
 | 12 | [[Lesson 12 - A Game with SDL2]] | a window, the frame loop, fixed time steps, input, `game.inc` text and sound | a complete "catch the falling blocks" game |
 | 13 | [[Lesson 13 - Full-screen Programs with ncurses]] | `ncurses.inc`: drawing anywhere, keys, menus, colors, scrolling lists; testing screens with tmux | a menu, a counter, a progress bar, a scrolling list |
+| 14 | [[Lesson 14 - SIMD, Many Numbers at Once]] | `xmm`/`ymm` lanes, packed vs scalar, `pcmpeqb`/`pmovmskb`, vector loop + tail + horizontal sum, `cpuid` and `cpu_has`, timing, reading past the end safely | a vector sum and dot product, a byte counter 25× faster than a loop, an AVX2/SSE2 dispatcher, a page-safe `memchr` |
 
 ## How each lesson is laid out
 

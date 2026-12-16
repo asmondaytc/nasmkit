@@ -16,7 +16,7 @@ You write plain assembly. The macros remove boilerplate; they never hide what th
 
 ## Learn assembly: the course
 
-New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the first system call to a small game and full-screen terminal programs in thirteen lessons, each with exercises whose solutions are tested programs in `course/`.
+New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the first system call to a small game and full-screen terminal programs and SIMD in fourteen lessons, each with exercises whose solutions are tested programs in `course/`.
 
 ## Start here
 
@@ -81,6 +81,7 @@ Each include file is a layer. Include only what a program needs.
 | [[time.inc]] | clocks, `sleep_ms`, dates (`time_format`, UTC) | nothing |
 | [[random.inc]] | random numbers: seeded or from the OS, unbiased ranges, doubles | nothing |
 | [[debug.inc]] | `dump_regs` (changes nothing) and `assert` | nothing |
+| [[simd.inc]] | which SIMD extensions the CPU and OS support (`cpu_has`, `cpu_require`) | nothing |
 | [[ccall.inc]] | calling any C function, callbacks, `main` | libc (gcc) |
 | [[proc.inc]] | functions with named arguments and locals (`proc`, `invoke`), `.if`/`.while`/`.repeat` | nothing |
 | [[ncurses.inc]] | curses terminal UIs | ncursesw |
