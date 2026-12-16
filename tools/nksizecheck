@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""nksizecheck - warn about memory operands without a size (nasmkit)
+
+NASM 3.01 does not report "operation size not specified": for
+`mov [rax], 5` it silently picks a size (often byte), so the program
+writes 1 byte where you meant 8. nkbuild runs this on every source it
+assembles and prints  file:line: warning: ...  for each suspicious line:
+an instruction whose first operand is unsized memory and whose other
+operand (if any) does not fix the size. Shifts/rotates are always flagged
+(`cl` is the count, not the size).
+
+Usage: tools/nksizecheck FILE.asm...      (exit status is always 0)
+"""
+import re
+import sys
+
+REG = r"(?:[re]?[abcd]x|[abcd][lh]|[re]?(?:si|di|bp|sp)|(?:si|di|bp|sp)l|r(?:[89]|1[0-5])[dwb]?|[xyz]mm\d+)"
+SIZES = r"(?:byte|word|dword|qword|tword|oword|yword|zword)"
+OPS = "mov add sub and or xor cmp test adc sbb inc dec neg not mul imul div idiv pop xchg bt bts btr btc".split()
+SHIFTS = "shl shr sar sal rol ror rcl rcr".split()
+line_re = re.compile(r"^\s*(?:[\w.$?@]+:\s*)?(?:lock\s+)?([a-z]+)\s+\[[^\]]*\](.*)$", re.I)
+def check(path):
+    out = []
+    for n, raw in enumerate(open(path, encoding="utf-8", errors="replace"), 1):
+        code = raw.split(";", 1)[0].rstrip()
+        m = line_re.match(code)
+        if not m: continue
+        op, rest = m.group(1).lower(), m.group(2).strip()
+        if op in SHIFTS: bad = True
+        elif op in OPS:
+            if not rest: bad = op not in ("push",)
+            else:
+                second = rest.lstrip(",").strip()
+                bad = not re.match(rf"^(?:{REG}|{SIZES}\b)", second, re.I)
+        else: continue
+        if bad:
+            out.append(f"{path}:{n}: warning: memory operand has no size ({op} [..]); NASM guesses one (often byte): add byte/word/dword/qword [nkbuild]")
+    return out
+for p in sys.argv[1:]:
+    for w in check(p): print(w)
