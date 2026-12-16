@@ -3,3 +3,4 @@ build/
 docs/.obsidian/workspace*.json
 docs/.obsidian/cache
 docs/.trash/
+__pycache__/
