@@ -576,7 +576,7 @@ Some details to notice:
 - **`local rect:16`** in `box` reserves 16 bytes on the stack for an `SDL_Rect` (four ints).
 - **[[crash_report]]** at the top of `main`: if the game crashes, it prints the faulting address and registers instead of a bare "Segmentation fault".
 
-To play: `tools/nkbuild course/12-a-game/catch.asm && course/12-a-game/build/catch`. Space starts, the mouse or arrows move, `O` lets the autopilot play, Esc quits.
+To play: `tools/nkbuild course/12-a-game/catch.asm && course/12-a-game/build/catch` (or `nk run course/12-a-game/catch.asm`, which does both). Space starts, the mouse or arrows move, `O` lets the autopilot play, Esc quits.
 
 ## Exercises
 

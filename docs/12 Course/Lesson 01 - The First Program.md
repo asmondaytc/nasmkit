@@ -64,6 +64,8 @@ Hello from assembly!
 
 [[Building with nkbuild|nkbuild]] ran two programs for you: `nasm` (assembly text to machine code in an object file) and `ld` (object file to executable). It prints both command lines, so nothing is hidden.
 
+`nk run hello_raw.asm` does both steps in one command: it builds, then runs. This course mostly writes the two steps out, so you see each one; use whichever you like.
+
 ## 3. The exit status
 
 The number given to exit is what the shell sees in `$?`. Programs use 0 for success and anything else for failure.
@@ -107,6 +109,16 @@ Hello from assembly!
 ```
 
 The program does the same two system calls as `hello_raw`. The instructions differ slightly: nasmkit macros load the registers with `push`/`pop` instead of `mov`, which lets you pass any register as any argument ([[How Macro Arguments Are Passed]]). [[print_lit]] defines the bytes in `.rodata`, works out their length and calls `write`. [[sys_exit]] loads `rax` and `rdi` and makes the system call. Press F1 in Lite XL on any macro to read exactly what it expands to. The rest of the course uses macros once you have seen the raw version.
+
+## 5. Your tools
+
+Besides `nasm` and `ld`, the kit gives you a few tools you will use every day. You do not need them yet; it helps to know they are there:
+
+- **[[nk]]** is one command for all of them: `nk run` (build and run), `nk watch` (build and run again every time you save), `nk test` (run your tests), `nk debug` (step through the program in gdb), and `nk doc print`, which shows the note for any macro or tool in the terminal.
+- **[[nklint]]** runs at every build and warns about the most common mistakes in assembly: a value destroyed by a macro, a field written with the wrong size. Lesson 3 shows the first.
+- **Lite XL**, set up by the kit ([[Lite XL Workflow]]): F7 builds, F5 runs, F1 opens the note for the word under the caret, F6 runs your tests, and Ctrl+Shift+F9 steps through the program right in the editor, with the registers in a panel.
+
+[[Lesson 15 - The Everyday Loop]] puts them together into one way of working; you can take it any time after lesson 9.
 
 ## Exercises
 

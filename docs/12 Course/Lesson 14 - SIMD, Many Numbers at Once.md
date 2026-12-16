@@ -803,7 +803,7 @@ all versions count 4082
 SSE2 at least 3 times faster than the plain loop: yes
 ```
 
-Run with any argument it also shows the times; on the Ryzen 5 5600X this was written on:
+Run with any argument (`nk run speed.asm -- -v` builds it and passes the `-v`) it also shows the times; on the Ryzen 5 5600X this was written on:
 
 ```text
 $ ./build/speed -v
@@ -1304,4 +1304,4 @@ The vector loop runs only while 16 bytes are left (`buf + 16 <= end`), so it nev
 - **Speed:** [[Instruction Performance Basics]]. Measure with the real data size: a loop over 64 KiB runs from the cache, one over 1 GiB waits for memory, and there SSE2 and AVX2 often end up equally fast.
 - **The library:** [[strlen]], [[str_chr]] and [[mem_eq]] use the techniques of this lesson; their tests (`tests/checks/simd.sh`) compare them with Python on thousands of random cases and on strings that end right before an unmapped page.
 
-Back to the start: [[Course Overview]]
+Next: [[Lesson 15 - The Everyday Loop]]

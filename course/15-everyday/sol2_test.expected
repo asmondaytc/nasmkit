@@ -1,0 +1,4 @@
+  PASS  a reading below zero
+  PASS  a minus sign alone is not a reading
+  PASS  readings above zero still work
+3 tests: 3 passed, 0 failed
