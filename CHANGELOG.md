@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **dupes**: options from an opts.inc table (main.asm 469 -> 266 lines); every option has a long name (`--min-size`, `--name`, `--depth`, `--jobs`, `--keep`, `--prefer`, `--delete`, `--link`, `--interactive` ...), `-h` in the standard layout, and mistakes say what is wrong (`dupes: -D, -i and -L do not mix`) before the usage line.
+- **seek**: its output goes through buf.inc (47 lines shorter, 64 KiB less stack per thread).
 ## 0.3.0 - 2026-12-16
 
 ### New layers
