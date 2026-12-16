@@ -36,6 +36,7 @@ dupes [options] [DIR|FILE ...]       (default: the current folder)
 | `-p` | machine-readable output: one line per file, `GROUP SIZE PATH` (no hard-link names, no summary) |
 | `-q` | only the summary line |
 | `-v` | also statistics on stderr: files, hard links, bytes read, errors |
+| `-j N` | hash and compare with N threads (default: one per CPU; `-j 1`: one thread, for a spinning hard disk, where reading many files at once makes the heads jump) |
 | `-i` | choose on a full screen which copies to delete or link (see *Choosing by hand*) |
 | `-D` | delete the extra copies, keeping one file of each group (see *Removing copies*) |
 | `-L` | replace the extra copies with hard links to the file kept: the space is freed and every name stays |
@@ -138,6 +139,12 @@ Reading every byte of every file would be slow, so it rules files out step by st
 4. **Byte by byte.** Files with equal size and equal hashes are compared in 64 KiB blocks with [[mem_eq]]. A hash collision (two different files with the same 64-bit hash) is unlikely, but it can never cause a wrong report, and the delete mode will rely on that.
 
 Each step sorts the whole list by the key so far (state, size, first hash, full hash) and walks runs of equal keys; a file alone in its run is marked unique. It is the same idea as `fdupes` and `jdupes`.
+
+## Using all cores
+
+The hashing and the byte comparisons run on every CPU ([[parallel_for]] from [[thread.inc]]): each step first collects its jobs (one per file to hash, one per run of files to compare), then the threads take them one at a time from a shared counter. Threads print nothing: a file that cannot be read keeps its error code in the file's entry, and the messages are printed in order after the step. Group numbers come from an atomic counter (gaps do not matter: the groups are sorted afterwards). The answer is the same with `-j 1` and `-j 12`; `make test` runs the model on random trees with all cores.
+
+On the 6-core test machine (12 threads) it is about 2.3 times faster on many small files (walking the folders is still one thread), 2.1 times on a mix, and 3.6 times on large files (see [[Benchmark - Assembly, C++ and Python]]).
 
 ## How it is organised
 ```text

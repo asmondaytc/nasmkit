@@ -16,9 +16,8 @@ repeats:      resq 1                    ; paths found twice (ignored)
 bytes_hashed: resq 1
 ngroups:      resq 1
 opt_sha:      resq 1                    ; --hash sha256: SHA-256 instead of xxh64
-digest:       resb 32
-buf_a:        resb BUFSZ
-buf_b:        resb BUFSZ
+opt_jobs:     resq 1                    ; -j: threads (0 = one per CPU)
+work:         resb Vec_size             ; the jobs of one step (parallel_for)
 
 section .text
 
@@ -198,7 +197,7 @@ endproc
 ;   0 if not, -errno if one could not be read (rdx = its path)
 proc same_content, pa, pb
     uses rbx, r12, r13
-    local result, bad
+    local result, bad, bufa:BUFSZ, bufb:BUFSZ  ; its own buffers: threads
     mov qword [result], 1
     sys_open qword [pa], O_RDONLY, 0
     .if rax < 0
@@ -216,7 +215,8 @@ proc same_content, pa, pb
     .endif
     mov r13, rax
     .while 1
-        invoke read_full, r12, buf_a, BUFSZ
+        lea rcx, [bufa]
+        invoke read_full, r12, rcx, BUFSZ
         mov rbx, rax
         .if rax < 0
             mov [result], rax
@@ -224,7 +224,8 @@ proc same_content, pa, pb
             mov [bad], rax
             .break
         .endif
-        invoke read_full, r13, buf_b, BUFSZ
+        lea rcx, [bufb]
+        invoke read_full, r13, rcx, BUFSZ
         .if rax < 0
             mov [result], rax
             mov rax, [pb]
@@ -236,7 +237,9 @@ proc same_content, pa, pb
             .break
         .endif
         .break rbx == 0                 ; both ended together: equal
-        mem_eq buf_a, buf_b, rbx
+        lea rcx, [bufa]
+        lea rdx, [bufb]
+        mem_eq rcx, rdx, rbx
         .if rax == 0
             mov qword [result], 0
             .break
@@ -252,78 +255,107 @@ endproc
 ;   SHA-256 of the file's first HEAD_BYTES (--hash sha256)
 proc sha_head, path
     uses rbx, r12
+    local head:HEAD_BYTES, dg:32
     sys_open qword [path], O_RDONLY, 0
     .if rax < 0
         return
     .endif
     mov rbx, rax
-    invoke read_full, rbx, buf_a, HEAD_BYTES
+    lea rcx, [head]
+    invoke read_full, rbx, rcx, HEAD_BYTES
     mov r12, rax
     sys_close rbx
     .if r12 < 0
         mov rax, r12
         return
     .endif
-    sha256 buf_a, r12, digest
+    lea rcx, [head]
+    lea rdx, [dg]
+    sha256 rcx, r12, rdx
     xor eax, eax
-    mov rdx, [digest]
+    mov rdx, [dg]
 endproc
 
-; hash_run(first, end, which) - h1 (which = 1) or h2 (which = 2) for the
-;   candidates first .. end-1; files that cannot be read are reported and
-;   left out
-proc hash_run, first, last, which
+; hash_one(k, which) - a parallel_for job: hash file work[k]; which = 1:
+;   the first HEAD_BYTES (h1), 2: the whole file (h2). An error is kept in
+;   File.err and reported after the step (threads print nothing)
+proc hash_one, k, which
     uses rbx, r12
-    mov rbx, [first]
-    .while rbx < qword [last]
-        file_ptr rbx
-        mov r12, rax
-        .if qword [which] == 1
-            mov rcx, HEAD_BYTES
-            mov rax, [r12 + File.size]
-            .if rax u< rcx
-                mov rcx, rax
-            .endif
-            add [bytes_hashed], rcx
-            .if qword [opt_sha] != 0
-                invoke sha_head, qword [r12 + File.path]
-            .else
-                xxh64_file qword [r12 + File.path], HEAD_BYTES
-            .endif
-        .else
-            mov rax, [r12 + File.size]
-            .if rax u<= HEAD_BYTES      ; the first hash saw it all
-                mov rax, [r12 + File.h1]
-                mov [r12 + File.h2], rax
-                inc rbx
-                .continue
-            .endif
-            add [bytes_hashed], rax
-            .if qword [opt_sha] != 0
-                sha256_file qword [r12 + File.path], digest
-                mov rdx, [digest]           ; the first 8 bytes stand for it
-            .else
-                xxh64_file qword [r12 + File.path], -1
-            .endif
+    local dg:32
+    mov rax, [k]
+    mov rcx, [work + Vec.data]
+    mov rbx, [rcx + rax*8]              ; the file's index
+    file_ptr rbx
+    mov r12, rax
+    .if qword [which] == 1
+        mov rcx, HEAD_BYTES
+        mov rax, [r12 + File.size]
+        .if rax u< rcx
+            mov rcx, rax
         .endif
-        .if rax < 0
-            invoke complain, qword [r12 + File.path], rax
-            mov qword [r12 + File.state], FS_ERROR
-        .elseif qword [which] == 1
-            mov [r12 + File.h1], rdx
+        atomic_add bytes_hashed, rcx
+        .if qword [opt_sha] != 0
+            invoke sha_head, qword [r12 + File.path]
         .else
-            mov [r12 + File.h2], rdx
+            xxh64_file qword [r12 + File.path], HEAD_BYTES
+        .endif
+    .else
+        atomic_add bytes_hashed, qword [r12 + File.size]
+        .if qword [opt_sha] != 0
+            lea rcx, [dg]
+            sha256_file qword [r12 + File.path], rcx
+            mov rdx, [dg]               ; the first 8 bytes stand for it
+        .else
+            xxh64_file qword [r12 + File.path], -1
+        .endif
+    .endif
+    .if rax < 0
+        mov [r12 + File.err], rax
+        mov qword [r12 + File.state], FS_ERROR
+    .elseif qword [which] == 1
+        mov [r12 + File.h1], rdx
+    .else
+        mov [r12 + File.h2], rdx
+    .endif
+endproc
+
+; verify_job(k, unused) - a parallel_for job: compare the run work[k]
+;   (two qwords: first, end)
+proc verify_job, k, unused
+    mov rax, [k]
+    shl rax, 4
+    add rax, [work + Vec.data]
+    invoke verify_run, qword [rax], qword [rax + 8]
+endproc
+
+; report_errors() - after a step: the files that could not be read
+proc report_errors
+    uses rbx
+    xor ebx, ebx
+    .while rbx < qword [files + Vec.len]
+        file_ptr rbx
+        mov rcx, [rax + File.err]
+        .if rcx != 0
+            mov qword [rax + File.err], 0
+            invoke complain, qword [rax + File.path], rcx
         .endif
         inc rbx
     .endw
 endproc
 
 ; narrow(keyend, which) - sort, then in every run of equal keys: a lone
-;   file is unique; otherwise hash the run (which = 1 or 2), or, for
-;   which = 0, compare the bytes and form the groups
+;   file is unique; the others are hashed (which = 1 or 2: one job per
+;   file) or, for which = 0, compared byte by byte (one job per run); the
+;   jobs run on -j threads with parallel_for
 proc narrow, keyend, which
-    uses rbx, r12
+    uses rbx, r12, r13
     vec_sort files, cmp_key
+    vec_free work                       ; (before setting rax: it clobbers it)
+    mov rax, 8
+    .if qword [which] == 0
+        mov rax, 16                     ; (first, end) per run
+    .endif
+    vec_init work, rax
     xor ebx, ebx
     .while rbx < qword [files + Vec.len]
         file_ptr rbx
@@ -336,12 +368,34 @@ proc narrow, keyend, which
             file_ptr rbx
             mov qword [rax + File.state], FS_UNIQUE
         .elseif qword [which] == 0
-            invoke verify_run, rbx, r12
+            vec_add work
+            mov [rax], rbx
+            mov [rax + 8], r12
         .else
-            invoke hash_run, rbx, r12, qword [which]
+            mov r13, rbx
+            .while r13 < r12
+                file_ptr r13
+                mov rcx, [rax + File.size]
+                .if qword [which] == 2
+                    .if rcx u<= HEAD_BYTES  ; the first hash saw it all
+                        mov rcx, [rax + File.h1]
+                        mov [rax + File.h2], rcx
+                        inc r13
+                        .continue
+                    .endif
+                .endif
+                vec_push work, r13
+                inc r13
+            .endw
         .endif
         mov rbx, r12
     .endw
+    .if qword [which] == 0
+        parallel_for qword [work + Vec.len], verify_job, 0, qword [opt_jobs]
+    .else
+        parallel_for qword [work + Vec.len], hash_one, qword [which], qword [opt_jobs]
+    .endif
+    invoke report_errors
 endproc
 
 ; verify_run(first, end) - files with equal size and hashes: compare their
@@ -361,8 +415,8 @@ proc verify_run, first, last
             inc rbx
             .continue
         .endif
-        inc qword [ngroups]
-        mov r14, [ngroups]
+        atomic_inc ngroups              ; a new group number (threads: atomic;
+        lea r14, [rax + 1]              ; numbers may be skipped, that is fine)
         xor r12d, r12d                  ; matches found
         lea rax, [rbx + 1]
         mov [k], rax
@@ -379,15 +433,17 @@ proc verify_run, first, last
                         inc r12
                     .elseif rax < 0
                         mov [bad], rdx          ; the file that failed
-                        invoke complain, rdx, rax
+                        mov rcx, rax            ; (reported after the step)
                         mov rax, [bad]
                         .if rax == qword [r13 + File.path]
                             ; the reference itself is unreadable: drop it,
                             ; the others are compared again from scratch
                             mov qword [r13 + File.state], FS_ERROR
+                            mov [r13 + File.err], rcx
                             .break
                         .endif
                         mov qword [r15 + File.state], FS_ERROR
+                        mov [r15 + File.err], rcx
                     .endif
                 .endif
             .endif
@@ -406,10 +462,8 @@ proc verify_run, first, last
                 .endif
                 inc qword [k]
             .endw
-            dec qword [ngroups]
         .elseif r12 == 0
-            dec qword [ngroups]         ; no copy after all
-            mov qword [r13 + File.state], FS_UNIQUE
+            mov qword [r13 + File.state], FS_UNIQUE   ; no copy after all
         .else
             mov [r13 + File.group], r14
         .endif

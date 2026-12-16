@@ -29,6 +29,8 @@ usage_text:
     db `  -p         machine-readable: one line per file, "GROUP SIZE PATH"\n`
     db `  -q         only the summary\n`
     db `  -v         also statistics on stderr (files, hard links, bytes read)\n`
+    db `  -j N       hash and compare with N threads (default: one per CPU;\n`
+    db `             -j 1 for a spinning hard disk, where parallel reads seek)\n`
     db `  --hash H   xxh64 (default, fast) or sha256 (for comparison; same results)\n`
     db `\n`
     db `Removing copies (the plan is always shown first, then you are asked):\n`
@@ -309,6 +311,17 @@ _start:
                                 jmp usage_error
                             .endif
                             mov qword [opt_mode], MODE_LINK
+                        .elseif r14 == 'j'
+                            inc rbx
+                            arg rbx
+                            .if rax == 0
+                                jmp usage_error
+                            .endif
+                            invoke parse_size, rax
+                            .if rax < 0
+                                jmp usage_error
+                            .endif
+                            mov [opt_jobs], rax
                         .elseif r14 == 'z'
                             mov qword [opt_min], 0
                         .elseif r14 == 's'

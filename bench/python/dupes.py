@@ -4,11 +4,14 @@ idiomatic Python: os.scandir, sorted(), bytes ==. Same algorithm as the
 assembly version: size, then a hash of the first 4 KiB, then of the whole
 file, then a byte comparison; same output ("GROUP SIZE PATH" lines).
 
-  dupes.py [--hash sha256|xxh64] -p DIR
+  dupes.py [--hash sha256|xxh64] [-j N [--processes]] -p DIR
     sha256: hashlib (C code inside Python: fast)
     xxh64:  XXH64 written in Python (the same hash as the other versions,
             and what pure Python costs)
-Also: --footprint prints the bytes of every file this process has mapped
+-j N: hash and compare with N workers (0 = os.cpu_count()), threads from
+concurrent.futures (the interpreter lock lets only one run Python code at a
+time; hashlib releases it while it hashes), or --processes for separate
+processes (no lock, but starting them costs). Also: --footprint prints the bytes of every file this process has mapped
 or imported (the interpreter, its libraries and modules)."""
 import hashlib, os, stat, sys
 
@@ -86,6 +89,34 @@ def same_content(a, b):
             if not x:
                 return True
 
+JOBS, PROCESSES = 1, False
+
+def compare_run(paths):
+    """Equal files among paths (same size and hashes): lists of indexes."""
+    taken, classes = set(), []
+    for a in range(len(paths)):
+        if a in taken:
+            continue
+        mates = [b for b in range(a + 1, len(paths)) if b not in taken and same_content(paths[a], paths[b])]
+        if mates:
+            classes.append([a] + mates)
+            taken.update(mates)
+    return classes
+
+def run_jobs(func, args):
+    """func(*a) for every a in args, in order; on JOBS workers."""
+    if JOBS <= 1 or len(args) <= 1:
+        return [func(*a) if isinstance(a, tuple) else func(a) for a in args]
+    import concurrent.futures           # only when used: importing it costs ~15 ms
+    pool = concurrent.futures.ProcessPoolExecutor if PROCESSES else concurrent.futures.ThreadPoolExecutor
+    # processes: send work in chunks (each task crosses a pipe), but enough
+    # chunks that every worker gets some; threads: one task at a time
+    chunk = max(1, len(args) // (JOBS * 4)) if PROCESSES else 1
+    with pool(max_workers=JOBS) as ex:
+        if isinstance(args[0], tuple):
+            return list(ex.map(func, *zip(*args), chunksize=chunk))
+        return list(ex.map(func, args, chunksize=chunk))
+
 def walk(top, out):
     stack = [top]
     while stack:
@@ -112,6 +143,12 @@ def main():
     while i < len(args):
         if args[i] == "--hash":
             use_sha = args[i + 1] == "sha256"; i += 1
+        elif args[i] == "-j":
+            global JOBS
+            JOBS = int(args[i + 1]) or os.cpu_count(); i += 1
+        elif args[i] == "--processes":
+            global PROCESSES
+            PROCESSES = True
         elif args[i] != "-p":
             root = args[i]
         i += 1
@@ -128,6 +165,7 @@ def main():
     for level in range(3):
         key = lambda f: (f[OUT], f[SIZE], f[H1] if level > 0 else 0, f[H2] if level > 1 else 0)
         files.sort(key=lambda f: (f[OUT], f[SIZE], f[H1], f[H2]))
+        todo, runs = [], []
         i = 0
         while i < len(files) and not files[i][OUT]:
             j = i + 1
@@ -136,27 +174,31 @@ def main():
             run = files[i:j]
             if len(run) == 1:
                 run[0][OUT] = True
-            elif level == 0:
-                for f in run:
-                    f[H1] = hash_file(f[PATH], HEAD, use_sha)
-            elif level == 1:
-                for f in run:
-                    f[H2] = f[H1] if f[SIZE] <= HEAD else hash_file(f[PATH], f[SIZE] + 1, use_sha)
+            elif level == 2:
+                runs.append(run)
             else:
-                for a in range(len(run)):
-                    if run[a][GROUP] or run[a][OUT]:
-                        continue
-                    groups += 1
-                    mates = [f for f in run[a + 1:] if not f[GROUP] and not f[OUT]
-                             and same_content(run[a][PATH], f[PATH])]
-                    if mates:
-                        run[a][GROUP] = groups
-                        for f in mates:
-                            f[GROUP] = groups
+                for f in run:
+                    if level == 1 and f[SIZE] <= HEAD:
+                        f[H2] = f[H1]
                     else:
-                        groups -= 1
-                        run[a][OUT] = True
+                        todo.append(f)
             i = j
+        if level < 2:
+            slot = H1 if level == 0 else H2
+            limit = lambda f: HEAD if level == 0 else f[SIZE] + 1
+            hashes = run_jobs(hash_file, [(f[PATH], limit(f), use_sha) for f in todo])
+            for f, h in zip(todo, hashes):
+                f[slot] = h
+        else:
+            classes = run_jobs(compare_run, [[f[PATH] for f in run] for run in runs])
+            for run, cls in zip(runs, classes):
+                for members in cls:
+                    groups += 1
+                    for k in members:
+                        run[k][GROUP] = groups
+                for k, f in enumerate(run):
+                    if not f[GROUP]:
+                        f[OUT] = True
     byg = {}
     for f in files:
         if f[GROUP]:

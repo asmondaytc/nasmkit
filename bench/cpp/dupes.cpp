@@ -4,8 +4,12 @@
 // version: size, then a hash of the first 4 KiB, then of the whole file,
 // then a byte-by-byte comparison. Same output: "GROUP SIZE PATH" lines.
 //
-//   dupes [--hash xxh64|sha256] -p DIR
+//   dupes [--hash xxh64|sha256] [-j N] -p DIR
+// -j N: hash and compare with N threads (std::thread and an atomic
+// counter, as idiomatic C++ would; 0 = std::thread::hardware_concurrency)
 #include <algorithm>
+#include <atomic>
+#include <thread>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -78,7 +82,20 @@ struct File {
 };
 
 static bool use_sha = false;
-static int errors = 0;
+static std::atomic<int> errors{0};
+static unsigned jobs = 1;
+
+// f(i) for every i in [0, n), on `jobs` threads (this one included)
+template <class F> static void parallel_for(size_t n, F f) {
+    unsigned t = std::min<size_t>(jobs, n);
+    if (t <= 1) { for (size_t i = 0; i < n; i++) f(i); return; }
+    std::atomic<size_t> next{0};
+    auto work = [&] { for (size_t i; (i = next.fetch_add(1)) < n;) f(i); };
+    std::vector<std::thread> pool;
+    for (unsigned k = 1; k < t; k++) pool.emplace_back(work);
+    work();
+    for (auto& th : pool) th.join();
+}
 
 static ssize_t read_full(int fd, unsigned char* buf, size_t n) {
     size_t got = 0;
@@ -95,17 +112,17 @@ static ssize_t read_full(int fd, unsigned char* buf, size_t n) {
 static bool hash_file(const std::string& path, uint64_t limit, uint64_t& out) {
     int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return false;
-    static unsigned char buf[BUF];
+    std::vector<unsigned char> buf(BUF);    // per call: threads
     xxh::State x;
     EVP_MD_CTX* ctx = nullptr;
     if (use_sha) { ctx = EVP_MD_CTX_new(); EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr); }
     uint64_t left = limit;
     bool ok = true;
     while (left) {
-        ssize_t r = read_full(fd, buf, std::min<uint64_t>(BUF, left));
+        ssize_t r = read_full(fd, buf.data(), std::min<uint64_t>(BUF, left));
         if (r < 0) { ok = false; break; }
         if (r == 0) break;
-        if (use_sha) EVP_DigestUpdate(ctx, buf, size_t(r)); else x.update(buf, size_t(r));
+        if (use_sha) EVP_DigestUpdate(ctx, buf.data(), size_t(r)); else x.update(buf.data(), size_t(r));
         left -= uint64_t(r);
     }
     ::close(fd);
@@ -118,7 +135,8 @@ static bool hash_file(const std::string& path, uint64_t limit, uint64_t& out) {
 }
 
 static bool same_content(const std::string& a, const std::string& b) {
-    static unsigned char ba[BUF], bb[BUF];
+    std::vector<unsigned char> va(BUF), vb(BUF);
+    unsigned char *ba = va.data(), *bb = vb.data();
     int fa = ::open(a.c_str(), O_RDONLY | O_CLOEXEC), fb = ::open(b.c_str(), O_RDONLY | O_CLOEXEC);
     bool same = fa >= 0 && fb >= 0;
     while (same) {
@@ -137,6 +155,10 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--hash" && i + 1 < argc) use_sha = std::string(argv[++i]) == "sha256";
+        else if (a == "-j" && i + 1 < argc) {
+            jobs = unsigned(std::stoul(argv[++i]));
+            if (jobs == 0) jobs = std::max(1u, std::thread::hardware_concurrency());
+        }
         else if (a == "-p") {}
         else root = a;
     }
@@ -163,32 +185,40 @@ int main(int argc, char** argv) {
     // 3-5. narrow by (size), (size, h1), (size, h1, h2): runs of equal keys
     auto key = [](const File& f, int level) {
         return std::make_tuple(f.out, f.size, level > 0 ? f.h1 : 0, level > 1 ? f.h2 : 0); };
-    int groups = 0;
+    std::atomic<int> groups{0};
     for (int level = 0; level < 3; level++) {
         std::sort(files.begin(), files.end(), [&](const File& a, const File& b) { return key(a, 2) < key(b, 2); });
+        std::vector<size_t> todo;                          // files to hash
+        std::vector<std::pair<size_t, size_t>> runs;       // runs to compare
         for (size_t i = 0; i < files.size() && !files[i].out;) {
             size_t j = i + 1;
             while (j < files.size() && !files[j].out && key(files[j], level) == key(files[i], level)) j++;
             if (j - i == 1) files[i].out = true;
-            else if (level == 0) {
-                for (size_t k = i; k < j; k++)
-                    if (!hash_file(files[k].path, HEAD, files[k].h1)) { files[k].out = true; errors++; }
-            } else if (level == 1) {
-                for (size_t k = i; k < j; k++) {
-                    if (files[k].size <= HEAD) files[k].h2 = files[k].h1;
-                    else if (!hash_file(files[k].path, UINT64_MAX, files[k].h2)) { files[k].out = true; errors++; }
-                }
-            } else {
+            else if (level == 2) runs.push_back({i, j});
+            else for (size_t k = i; k < j; k++) {
+                if (level == 1 && files[k].size <= HEAD) files[k].h2 = files[k].h1;
+                else todo.push_back(k);
+            }
+            i = j;
+        }
+        if (level < 2) {
+            parallel_for(todo.size(), [&](size_t t) {
+                File& f = files[todo[t]];
+                uint64_t& h = level == 0 ? f.h1 : f.h2;
+                if (!hash_file(f.path, level == 0 ? HEAD : UINT64_MAX, h)) { f.out = true; errors++; }
+            });
+        } else {
+            parallel_for(runs.size(), [&](size_t r) {
+                auto [i, j] = runs[r];
                 for (size_t a = i; a < j; a++) {
                     if (files[a].group || files[a].out) continue;
                     int g = ++groups; bool any = false;
                     for (size_t b = a + 1; b < j; b++)
                         if (!files[b].group && !files[b].out && same_content(files[a].path, files[b].path)) {
                             files[b].group = g; any = true; }
-                    if (any) files[a].group = g; else { groups--; files[a].out = true; }
+                    if (any) files[a].group = g; else files[a].out = true;
                 }
-            }
-            i = j;
+            });
         }
     }
 

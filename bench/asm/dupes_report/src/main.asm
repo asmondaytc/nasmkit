@@ -2,7 +2,7 @@
 ; scan.asm and match.asm as apps/dupes, with a minimal main, so it does
 ; exactly what the C++ and Python versions do (apps/dupes also has the
 ; delete/link modes, the full-screen chooser and crash reports).
-;   dupes_report [--hash xxh64|sha256] -p DIR
+;   dupes_report [--hash xxh64|sha256] [-j N] -p DIR   (-j 0 / default: all CPUs)
 %include "dupes.inc"
 
 section .text
@@ -17,6 +17,15 @@ _start:
     .while rbx < qword [nk_argc]
         arg rbx
         mov r13, rax
+        str_eq r13, "-j"
+        .if rax != 0
+            inc rbx
+            arg rbx
+            parse_udec rax
+            mov [opt_jobs], rax
+            inc rbx
+            .continue
+        .endif
         str_eq r13, "--hash"
         .if rax != 0
             inc rbx

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **thread.inc**: threads without libc (`thread_start`, `thread_join`; each thread with a guard page and its own signal stack, so a crash in a thread is still reported), a futex mutex, atomic operations, `cpu_count`, and `parallel_for` to spread work over all cores. The heap locks itself once a second thread exists (no cost before); `vec_sort` and the number printers are safe from several threads.
+- **dupes -j N**: hashing and comparing on all cores (default), 2-3.6 times faster on the benchmark data.
+- **The benchmark** has an "all cores" section: assembly and C++ with threads, Python with threads and with processes.
+
 ## 0.2.0 - 2026-12-16
 
 ### New layers

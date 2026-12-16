@@ -62,15 +62,28 @@ PY = shutil.which("python3")
 PYD = os.path.join(HERE, "python", "dupes.py")
 
 # the contestants: name, language, command for a folder
+CPP_DUPES = os.path.join(BUILD, "dupes_cpp")
 DUPES = [
-    ("Assembly, xxh64",            "asm",    lambda d: [ASM_DUPES, "--hash", "xxh64", "-p", d]),
-    ("Assembly, SHA-256",          "asm",    lambda d: [ASM_DUPES, "--hash", "sha256", "-p", d]),
-    ("C++ -O2, xxh64",             "cpp",    lambda d: [os.path.join(BUILD, "dupes_cpp"), "--hash", "xxh64", "-p", d]),
-    ("C++ -O2, SHA-256 (OpenSSL)", "cpp",    lambda d: [os.path.join(BUILD, "dupes_cpp"), "--hash", "sha256", "-p", d]),
+    ("Assembly, xxh64",            "asm",    lambda d: [ASM_DUPES, "-j", "1", "--hash", "xxh64", "-p", d]),
+    ("Assembly, SHA-256",          "asm",    lambda d: [ASM_DUPES, "-j", "1", "--hash", "sha256", "-p", d]),
+    ("C++ -O2, xxh64",             "cpp",    lambda d: [CPP_DUPES, "--hash", "xxh64", "-p", d]),
+    ("C++ -O2, SHA-256 (OpenSSL)", "cpp",    lambda d: [CPP_DUPES, "--hash", "sha256", "-p", d]),
     ("C++ -O2 static, xxh64",      "cpp",    lambda d: [os.path.join(BUILD, "dupes_cpp_static"), "--hash", "xxh64", "-p", d]),
     ("Python, SHA-256 (hashlib)",  "py",     lambda d: [PY, PYD, "--hash", "sha256", "-p", d]),
     ("Python, xxh64 in Python",    "py",     lambda d: [PY, PYD, "--hash", "xxh64", "-p", d]),
+    # all cores (one thread or process per CPU)
+    ("Assembly, xxh64, all cores", "asm",    lambda d: [ASM_DUPES, "-j", "0", "--hash", "xxh64", "-p", d]),
+    ("C++ -O2, xxh64, all cores",  "cpp",    lambda d: [CPP_DUPES, "-j", "0", "--hash", "xxh64", "-p", d]),
+    ("Python, SHA-256, threads",   "py",     lambda d: [PY, PYD, "-j", "0", "--hash", "sha256", "-p", d]),
+    ("Python, SHA-256, processes", "py",     lambda d: [PY, PYD, "-j", "0", "--processes", "--hash", "sha256", "-p", d]),
+    ("Python, xxh64 in Python, threads", "py", lambda d: [PY, PYD, "-j", "0", "--hash", "xxh64", "-p", d]),
 ]
+# pairs for the "all cores" table: (program, one thread, all cores)
+PARALLEL = [("Assembly (xxh64)", "Assembly, xxh64", "Assembly, xxh64, all cores"),
+            ("C++ -O2 (xxh64)", "C++ -O2, xxh64", "C++ -O2, xxh64, all cores"),
+            ("Python, hashlib threads", "Python, SHA-256 (hashlib)", "Python, SHA-256, threads"),
+            ("Python, hashlib processes", "Python, SHA-256 (hashlib)", "Python, SHA-256, processes"),
+            ("Python, xxh64 in Python, threads", "Python, xxh64 in Python", "Python, xxh64 in Python, threads")]
 HELLO = [
     ("Assembly", [os.path.join(HERE, "asm", "build", "hello")]),
     ("C++ -O2 (iostream)", [os.path.join(BUILD, "hello_cpp")]),
@@ -286,6 +299,17 @@ def report(r):
                      f"{v['wall'] / base:.1f}x | {fmt_t(v['user'])} | {fmt_t(v['sys'])} | "
                      f"{fmt_mem(v['rss_kib'])} | {int(v['minflt'])} |")
         L.append("")
+    L += ["## Using all cores", "",
+          f"One thread or process per CPU ({os.cpu_count()} here: 6 cores with 2 threads each), against the same "
+          "program on one thread. The answers are the same; only the time changes.", "",
+          "| Program | Data | 1 thread | All cores | Faster |", "|---|---|---|---|---|"]
+    for label, one, many in PARALLEL:
+        for ds in ("small", "mixed", "large"):
+            a = r["dupes"][ds].get(one, {}); b = r["dupes"][ds].get(many, {})
+            if not a or not b or a.get("skipped") or b.get("skipped"):
+                continue
+            L.append(f"| {label} | {ds} | {fmt_t(a['wall'])} | {fmt_t(b['wall'])} | {a['wall'] / b['wall']:.1f}x |")
+    L.append("")
     L += ["## Starting up: print one line and exit", "",
           "| Program | Wall time | User CPU | System CPU | Peak memory |", "|---|---|---|---|---|"]
     for name, v in r["hello"].items():

@@ -7,6 +7,7 @@
 %include "args.inc"
 %include "term_ansi.inc"
 %include "spawn.inc"
+%include "thread.inc"
 
 ; struct stat fields used (x86-64 Linux)
 %define ST_DEV          0
@@ -28,6 +29,7 @@ struc File
     .mtns:   resq 1                     ; and nanoseconds (to see a change)
     .nlink:  resq 1                     ; names the file has (st_nlink)
     .action: resq 1                     ; ACT_* (what -D, -L or -i will do)
+    .err:    resq 1                     ; -errno from a parallel step, reported after it
     .state:  resq 1                     ; FS_* below
     .h1:     resq 1                     ; xxh64 of the first HEAD_BYTES
     .h2:     resq 1                     ; xxh64 of the whole file
@@ -55,7 +57,7 @@ endstruc
 ; scan.asm
 extern scan_root, files, opt_min, opt_name, opt_hidden, opt_depth, errors
 ; match.asm
-extern match_files, groups, links, repeats, bytes_hashed, same_content, opt_sha
+extern match_files, groups, links, repeats, bytes_hashed, same_content, opt_sha, opt_jobs
 ; act.asm
 extern act_choose, act_rule_group, act_plan, act_apply, confirm, human2
 extern opt_mode, opt_rule, opt_prefer, nprefer, keep_ref
