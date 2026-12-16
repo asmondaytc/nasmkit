@@ -313,6 +313,13 @@
   %endif
 %endmacro
 
+%macro __nk_is_sizeword 1.nolist
+  %assign __nk_found 0
+  %ifid %1
+    __nk_inlist %1, byte,word,dword,qword,tword,oword,yword,zword
+  %endif
+%endmacro
+
 ; __nk_one_cond WANT(0 = jump when false, 1 = jump when true), LABEL, "cond"
 %macro __nk_one_cond 3.nolist
   %define %%s %3
@@ -866,6 +873,12 @@
     %if __nk_found
       %defstr %%r %1
       %strcat %%m "proc argument ", %%r, " is an instruction name: pick another name (inside the proc it would replace the instruction)"
+      %fatal %%m
+    %endif
+    __nk_is_sizeword %1
+    %if __nk_found
+      %defstr %%r %1
+      %strcat %%m "proc argument ", %%r, " is an operand size word: pick another name (inside the proc it would break every '", %%r, " [...]')"
       %fatal %%m
     %endif
     %defstr %%nm %1

@@ -34,6 +34,18 @@
 ;    mem_copy DST, SRC, N     rax = DST (overlap-safe, like memmove)
 ;    mem_set  DST, BYTE, N    rax = DST
 ;    mem_eq   A, B, N         rax = 1 if equal
+;
+;  Searching memory (SIMD: AVX2 when the CPU has it, else SSE2; buffers of
+;  any length and alignment, never read past their end)
+;    mem_find BUF, LEN, NEEDLE, NLEN    rax = address of the first copy of
+;                             the NLEN bytes at NEEDLE in BUF, or 0
+;                             (NLEN = 0: BUF)
+;    mem_find_nocase BUF, LEN, NEEDLE, NLEN   the same, ASCII letters in
+;                             either case ("ab" finds "aB")
+;    mem_chr  BUF, LEN, BYTE  rax = address of the first BYTE, or 0
+;    mem_rchr BUF, LEN, BYTE  rax = address of the last BYTE, or 0
+;    mem_count BUF, LEN, BYTE rax = how many times BYTE is in BUF (count
+;                             lines with 10)
 ; =============================================================================
 
 %ifndef NASMKIT_STR_INC
@@ -48,6 +60,7 @@ extern nk_str_eq, nk_str_cmp, nk_str_copy, nk_str_cat, nk_str_find
 extern nk_str_chr, nk_str_starts, nk_str_ends, nk_str_upper, nk_str_lower
 extern nk_str_trim, nk_next_token, nk_mem_copy, nk_mem_set, nk_mem_eq
 extern nk_parse_sdec, nk_parse_hex
+extern nk_mem_find, nk_mem_find_nocase, nk_mem_chr, nk_mem_rchr, nk_mem_count
 extern nk_utf8_decode, nk_char_width, nk_str_width
 %endif
 
@@ -120,6 +133,24 @@ extern nk_utf8_decode, nk_char_width, nk_str_width
 %endmacro
 %macro mem_eq 3.nolist
   __nk_str_call nk_mem_eq, %1, %2, %3
+%endmacro
+
+%macro mem_find 4.nolist
+  __nk_load_c %1, %2, %3, %4
+  call nk_mem_find
+%endmacro
+%macro mem_find_nocase 4.nolist
+  __nk_load_c %1, %2, %3, %4
+  call nk_mem_find_nocase
+%endmacro
+%macro mem_chr 3.nolist
+  __nk_str_call nk_mem_chr, %1, %2, %3
+%endmacro
+%macro mem_rchr 3.nolist
+  __nk_str_call nk_mem_rchr, %1, %2, %3
+%endmacro
+%macro mem_count 3.nolist
+  __nk_str_call nk_mem_count, %1, %2, %3
 %endmacro
 
 %endif ; NASMKIT_STR_INC

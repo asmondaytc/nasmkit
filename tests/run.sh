@@ -178,6 +178,7 @@ out=$(tools/nkbuild "$TMP/unsized.asm" 2>&1)
 out=$(tools/nkbuild tests/should_fail/rsp_argument.asm 2>&1) && bad "macros reject rsp arguments" "it assembled" || { [[ "$out" == *"uses rsp"* ]] && ok "macros reject rsp arguments" || bad "macros reject rsp arguments" "$out"; }
 out=$(tools/nkbuild tests/should_fail/unsized_condition.asm 2>&1) && bad ".if rejects unsized memory" "it assembled" || { [[ "$out" == *"needs a size"* ]] && ok ".if rejects unsized memory" || bad ".if rejects unsized memory" "$out"; }
 out=$(tools/nkbuild tests/should_fail/condition_spaces.asm 2>&1) && bad ".if requires spaces around operators" "it assembled" || { [[ "$out" == *"put spaces around the operator"* ]] && ok ".if requires spaces around operators" || bad ".if requires spaces around operators" "$out"; }
+out=$(tools/nkbuild tests/should_fail/sizeword_argument.asm 2>&1) && bad "proc rejects an argument named byte" "it assembled" || { [[ "$out" == *"is an operand size word"* ]] && ok "proc rejects an argument named byte (it would break byte [...])" || bad "proc rejects an argument named byte" "$out"; }
 rm -rf tests/should_fail/build
 out=$(script -qfec "bash -c 'tests/build/rawtwice_test; stty -a'" /dev/null)
 [[ "$out" == *" icanon "* && "$out" == *" echo "* ]] && ok "term_raw twice then term_restore" || bad "term_raw twice then term_restore"
