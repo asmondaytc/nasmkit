@@ -351,8 +351,9 @@ Lite XL 2.1.8. Debian, x86-64, December 2026.
 on the same data (see `docs/09 Reference/Benchmark - Assembly, C++ and Python.md`).
 On a Ryzen 5 5600X: the assembly program is 32 KiB and needs nothing else
 (C++: 50 KiB plus 13.6 MiB of libraries; Python: 22 MiB with the
-interpreter), starts in 0.16 ms (C++ 0.86 ms, Python 10.6 ms), uses the
-least memory, and its xxh64 runs at 16.6 GB/s (g++: 12.5 GB/s). On large
+interpreter), starts in 0.16 ms (C++ 0.85 ms, Python 10.4 ms), uses the
+least memory, and its xxh64 runs at 16.4 GB/s (g++: 12.5 GB/s). On many
+small files it is slightly faster than C++ (265 against 276 ms); on large
 amounts of data assembly and C++ take the same time, because the kernel's
 copying dominates; Python is 2-3 times slower with hashlib and 16 times
 with a hash written in Python.

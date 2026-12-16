@@ -295,6 +295,21 @@
       eax,ebx,ecx,edx,esi,edi,ebp,esp,r8d,r9d,r10d,r11d,r12d,r13d,r14d,r15d, \
       ax,bx,cx,dx,si,di,bp,sp,r8w,r9w,r10w,r11w,r12w,r13w,r14w,r15w, \
       al,bl,cl,dl,sil,dil,bpl,spl,r8b,r9b,r10b,r11b,r12b,r13b,r14b,r15b,ah,bh,ch,dh
+    %if __nk_found == 0                 ; segment and x87 registers
+      __nk_inlist %1, cs,ds,es,fs,gs,ss,st0,st1,st2,st3,st4,st5,st6,st7
+    %endif
+  %endif
+%endmacro
+
+; __nk_is_insn NAME - __nk_found = 1 if NAME is an instruction that macros
+; such as .if, .while, print or invoke write into the code: an argument or
+; local with that name would replace the instruction itself
+%macro __nk_is_insn 1.nolist
+  %assign __nk_found 0
+  %ifid %1
+    __nk_inlist %1, cmp,test,mov,lea,jmp,call,ret,push,pop,add,sub,and,or,xor, \
+      inc,dec,neg,not,shl,shr,sar,imul,mul,div,idiv,movsx,movsxd,movzx, \
+      leave,syscall,nop,ucomisd,comisd,movq,movsd,cqo,bt,bts,btr
   %endif
 %endmacro
 
@@ -847,6 +862,12 @@
       %strcat %%m "proc argument ", %%r, " is a register name: pick another name"
       %fatal %%m
     %endif
+    __nk_is_insn %1
+    %if __nk_found
+      %defstr %%r %1
+      %strcat %%m "proc argument ", %%r, " is an instruction name: pick another name (inside the proc it would replace the instruction)"
+      %fatal %%m
+    %endif
     %defstr %%nm %1
     %assign __nk_proc_off __nk_proc_off + 8
     __nk_proc_define %%nm, __nk_proc_off
@@ -888,6 +909,11 @@
     __nk_is_reg %%ntok
     %if __nk_found
       %strcat %%m "local ", %%nm, " is a register name: pick another name"
+      %fatal %%m
+    %endif
+    __nk_is_insn %%ntok
+    %if __nk_found
+      %strcat %%m "local ", %%nm, " is an instruction name: pick another name (inside the proc it would replace the instruction)"
       %fatal %%m
     %endif
     %if %%bytes >= 16                   ; buffers: 16-byte aligned for SSE

@@ -1,6 +1,8 @@
 ---
 tags: [library, reference]
 aliases:
+  - nk_vec_sort
+  - nk_vec_sort_unstable
   - nk_utoa
   - nk_strlen
   - nk_fput_udec
@@ -884,6 +886,17 @@ $(LIB): $(LIBOBJ)
 | any [[game.inc]] macro | `game.o` (about 2.4 KB of code) and `font5x7.o` (665 bytes of font data), plus `heap.o`, `io.o`, `str.o`; the program must link SDL2 |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
+
+
+## lib/sort.asm
+
+Sorting a [[vec.inc|Vec]]. Both take `rdi` = the vector, `rsi` = the comparison `cmp(a, b)`, which gets the **addresses** of two items and returns a negative number, 0 or a positive number in `rax`; it is called with the stack 16-byte aligned, in the C convention. Both keep rbx, rbp, r12–r15.
+
+### nk_vec_sort
+`void nk_vec_sort(Vec *v, cmp)`. **Stable.** Sorts an array of pointers to the items (insertion sort on runs of 16, then bottom-up merging that takes the left item on ties), then moves the items into that order in one pass by following the permutation's cycles. Scratch memory: 16 bytes per item plus one item, from the heap, kept for the next call (a call made from inside a comparison gets a private block, freed after). Wrapped by [[vec_sort]].
+
+### nk_vec_sort_unstable
+`void nk_vec_sort_unstable(Vec *v, cmp)`. In place, no memory. Introsort: median-of-three quicksort with Hoare partitioning, insertion sort for ranges of up to 16, heapsort below 2·log₂ n levels; the pending ranges are kept on a stack in its own frame (at most 64). Items are swapped 8 bytes at a time (8-byte items directly). The data symbol `nk_sort_max_depth` (default -1: automatic) is a test hook: 0 makes it a pure heapsort. Wrapped by [[vec_sort_unstable]].
 
 ## See also
 - [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]]
