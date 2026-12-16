@@ -98,6 +98,29 @@ prog.asm:16: warning: reads 8 bytes at x, which has 4: also reads the data after
 
 Run over the whole kit, the checks found a `printf` call in the SSE note that read 4 bytes past a 4-byte variable, and four places that read the low half of an 8-byte variable on purpose (now written `dword [...]`).
 
+## Pointer types: the right struct
+
+The size check knows how big `Item.flag` is, but not whether `rbx` really points to an `Item`. nklint also follows what registers point to, and reports a field of one struct used through a pointer to another:
+
+```text
+prog.asm:31: warning: rbx points to an Item (line 29), but File.state is a field of File [nklint]
+```
+
+It learns a register's struct from:
+
+| Code | rbx (or rax) then points to |
+|---|---|
+| `mem_alloc Item_size` (also `mem_alloc_zero`, `mem_realloc`) | an `Item` (in rax) |
+| `vec_init files, File_size` ... `vec_at files, rcx` / `vec_add files` | a `File` (in rax) |
+| `lea rbx, [items]` where `items: resb Item_size * 10` or `istruc Item` | an `Item` |
+| `mov rbx, rax`, `add rbx, Item_size`, `lea rdx, [rbx + rcx*Item_size]` | the same struct |
+| `lea rdi, [rbx + Out.buf]` where `.buf: resb NkBuf_size` | an `NkBuf` (a struct inside a struct) |
+| `mov rbx, [rbx + Node.next]` where the field's comment says `; Node*` | a `Node` |
+| a comment `; rbx: File*` | a `File`, from that line on |
+| `proc f, it ; it: Item*`, then `mov rbx, [it]` | an `Item` |
+
+A register forgets its struct when it gets another value, when a macro or call changes it (as for the clobber check: `rbx` and `r12`-`r15` keep it), after a label reached from elsewhere, and after branches that do not agree. Nothing is ever guessed: no warning without a known struct.
+
 ## Branches and loops
 
 - **[[.if]] / `.elseif` / `.else`:** each branch starts from the state before the `.if`; after `.endif`, a register is spoiled if it is on *any* path, so "changed in one branch, read after the `.endif`" is found.

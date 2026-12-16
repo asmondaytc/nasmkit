@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **nklint knows what registers point to**: a field of one struct used through a pointer to another is reported (`rbx points to an Item (line 29), but File.state is a field of File`). Types come from `mem_alloc X_size`, `vec_init`/`vec_at`, `lea` of a struct variable or array, copies and `X_size` steps, nested structs, pointer fields commented `; Node*`, and comments like `; rbx: File*` or `; it: Item*` on a proc's arguments.
 ## 0.4.0 - 2026-12-17
 
 ### The editor (Lite XL)

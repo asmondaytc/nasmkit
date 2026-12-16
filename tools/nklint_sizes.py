@@ -76,6 +76,9 @@ class Tables:
         self.consts = {}            # name -> expression text
         self.structs = {}           # name -> list of fields (name, off, elem, count, blob)
         self.labels = {}            # name -> (elem, count, blob)
+        self.label_types = {}       # name -> struct it holds (resb X_size, istruc X)
+        self.field_types = {}       # (struct, field) -> struct embedded there
+        self.field_ptrs = {}        # (struct, field) -> struct it points to (; X* comment)
         self.seen = set()
 
     # ---- numbers ------------------------------------------------------------------
@@ -153,6 +156,7 @@ class Tables:
             line = strip_comment(raw).strip()
             if not line:
                 continue
+            comment = raw[len(strip_comment(raw)):]
             low = line.lower()
             m = re.match(r'%include\s+["<]([^">]+)[">]', line)
             if m:
@@ -200,6 +204,12 @@ class Tables:
                     continue
                 m = re.match(r"(\.[\w]+)\s*:?\s*(res[bwdqtoyz])\s+(.+)$", line, re.I)
                 if m:
+                    emb = re.fullmatch(r"\s*([A-Za-z_]\w*)_size(\s*\*\s*\S+)?\s*", m.group(3))
+                    if emb and m.group(2).lower() == "resb":
+                        self.field_types[(cur[0], m.group(1)[1:])] = emb.group(1)
+                    ptr = re.search(r"(?:->\s*([A-Za-z_]\w*)|\b([A-Za-z_]\w*)\s*\*)", comment)
+                    if ptr and m.group(2).lower() == "resq":
+                        self.field_ptrs[(cur[0], m.group(1)[1:])] = ptr.group(1) or ptr.group(2)
                     elem = RES[m.group(2).lower()]
                     count = self.value(m.group(3))
                     blob = elem == 1 and (count is None or count != 1)
@@ -216,6 +226,13 @@ class Tables:
                     cur[1].append((m.group(1)[1:], cur[2], 0, 0, True))     # a bare label
                 continue
             # data labels (in this file and its includes)
+            m = re.match(r"([A-Za-z_]\w*)\s*:?\s+istruc\s+([A-Za-z_]\w*)", line, re.I)
+            if m:
+                self.label_types[m.group(1)] = m.group(2)
+                continue
+            m = re.match(r"([A-Za-z_]\w*)\s*:?\s+resb\s+([A-Za-z_]\w*)_size\b", line, re.I)
+            if m:
+                self.label_types[m.group(1)] = m.group(2)
             m = re.match(r"([A-Za-z_][\w]*)\s*:?\s+(times\s+(\S+)\s+)?(d[bwdqtoyz]|res[bwdqtoyz])\s+(.*)$", line, re.I)
             if m and m.group(1).lower() not in DATA and m.group(1).lower() not in RES:
                 name, times, kind, rest = m.group(1), m.group(3), m.group(4).lower(), m.group(5)

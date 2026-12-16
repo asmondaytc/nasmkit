@@ -211,6 +211,10 @@ class Lint:
         self.own_macros = own_macros(path)
         self.warned = set()
         self.out = []
+        self.types = None                       # nklint_sizes.Tables, when needed
+        self.reg_annot = {}                     # line -> [(reg, struct)]  "; rbx: Item*"
+        self.arg_annot = {}                     # name -> struct            "; it: Item*"
+        self.vec_elem = {}                      # vec name -> struct  (vec_init V, X_size)
 
     def warn(self, lineno, reg, why):
         key = (lineno, reg)
@@ -240,6 +244,10 @@ class Lint:
             m.setdefault(k, v)
         # registers the program set itself: only those set on both paths
         m["@user"] = a.get("@user", frozenset()) & b.get("@user", frozenset())
+        # what a register points to: only if both paths say the same
+        for k in [k for k in m if k.startswith("@t:")]:
+            if a.get(k, (None,))[0] != b.get(k, (None,))[0]:
+                del m[k]
         # (for --state) where each kept value was set: on both paths
         sa, sb = a.get("@set", {}), b.get("@set", {})
         m["@set"] = {r: sa[r] | sb[r] for r in sa if r in sb}
@@ -268,6 +276,7 @@ class Lint:
                 for k, v in states.items()}
 
     def run(self, lines):
+        self.text = "\n".join(lines)
         # parse once: (lineno, kind, name, operands, quiet)
         stmts = []
         in_text = True
@@ -284,8 +293,19 @@ class Lint:
             i += 1
         for i, raw in joined:
             quiet = "nklint: ok" in raw
+            comment = raw[len(strip_comment(raw)):]
+            for who, struct in re.findall(r"\b([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)\s*\*", comment):
+                if norm(who):
+                    self.reg_annot.setdefault(i, []).append((norm(who), struct))
+                else:
+                    self.arg_annot[who] = struct
+            m = re.search(r"\bvec_init\s+([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)_size\b", strip_comment(raw))
+            if m:
+                self.vec_elem[m.group(1)] = m.group(2)
             line = strip_comment(raw).strip()
             if not line:
+                if i in self.reg_annot:
+                    stmts.append((i, "op", "@annot", [], quiet))
                 continue
             m = re.match(r"([A-Za-z_.$?@][\w.$?@#~]*):\s*(.*)$", line)
             if m:
@@ -461,6 +481,156 @@ class Lint:
         return close + 1, exit_state
 
     def exec_one(self, state, lineno, name, ops, quiet):
+        if name == "@annot":                     # a comment line that sets types
+            if state is None:
+                return None
+            st = dict(state)
+            for reg, struct in self.reg_annot.get(lineno, ()):
+                st["@t:" + reg] = (struct, lineno)
+            return st
+        if state is not None and not quiet:
+            self.type_check(state, lineno, name, ops)
+        st = self.exec_core(state, lineno, name, ops, quiet)
+        if st is not None and state is not None and st is not state:
+            st = self.type_update(state, st, lineno, name, ops)
+        return st
+
+    # ---- what registers point to ------------------------------------------------
+    def tables(self):
+        if self.types is None:
+            sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+            import nklint_sizes
+            self.types = nklint_sizes.Tables(ROOT)
+            try:
+                self.types.read(self.path, self.text)
+            except Exception:
+                pass
+        return self.types
+
+    def address_terms(self, inside):
+        """(base registers, struct field refs [(struct, field)], other terms)"""
+        regs, refs, other = [], [], []
+        for sign, term in re.findall(r"([+-]?)\s*([^+\-]+)", inside.replace(" ", "")):
+            term = term.strip()
+            if not term or term.lower() in ("rel", "abs"):
+                continue
+            if "*" in term:
+                other.append(term)
+                continue
+            if norm(term):
+                regs.append(norm(term))
+                continue
+            m = re.fullmatch(r"([A-Za-z_]\w*)\.(\w+)", term)
+            if m and m.group(1) in self.tables().structs:
+                refs.append((m.group(1), m.group(2)))
+                continue
+            other.append(term)
+        return regs, refs, other
+
+    def type_check(self, state, lineno, name, ops):
+        if not any("[" in o for o in ops):
+            return
+        for o in ops:
+            for inside in re.findall(r"\[([^\]]*)\]", o):
+                regs, refs, other = self.address_terms(inside)
+                if len(regs) != 1 or not refs:
+                    continue
+                t = state.get("@t:" + regs[0])
+                if not t or refs[0][0] == t[0]:
+                    continue
+                key = (lineno, "type:" + regs[0])
+                if key in self.warned:
+                    continue
+                self.warned.add(key)
+                self.out.append("%s:%d: warning: %s points to %s %s (line %d), but %s.%s is a field "
+                                "of %s [nklint]" % (self.path, lineno, regs[0],
+                                                    "an" if t[0][:1].lower() in "aeiou" else "a", t[0], t[1],
+                                                    refs[0][0], refs[0][1], refs[0][0]))
+
+    def infer(self, state, lineno, name, ops):
+        """the struct the destination register points to after this line"""
+        if len(ops) < 2:
+            return None
+        src = ops[1].strip()
+        src_regs = regs_in(src)
+        tb = self.tables()
+        m = re.fullmatch(r"(?:qword\s+)?\[\s*(?:rel\s+)?([A-Za-z_]\w*)\s*\]", src, re.I)
+        if name == "mov" and m and m.group(1) in self.arg_annot:
+            return self.arg_annot[m.group(1)]       # mov rbx, [it]   (; it: Item*)
+        if name == "mov" and "[" not in src and len(src_regs) == 1 and norm(src) == src_regs[0]:
+            t = state.get("@t:" + src_regs[0])      # mov rbx, rax
+            return t[0] if t else None
+        if name == "mov" and re.fullmatch(r"[A-Za-z_]\w*", src) and src in tb.label_types:
+            return tb.label_types[src]               # mov rbx, items
+        inside = re.findall(r"\[([^\]]*)\]", src)
+        if not inside:
+            return None
+        regs, refs, other = self.address_terms(inside[0])
+        if name == "mov" and refs:
+            return tb.field_ptrs.get(refs[-1])      # mov rbx, [rbx + Node.next]  (; Node*)
+        if name != "lea":
+            return None
+        if not regs and not refs and len(other) == 1 and other[0] in tb.label_types:
+            return tb.label_types[other[0]]          # lea rbx, [items]
+        if len(regs) == 1:
+            t = state.get("@t:" + regs[0])
+            if not t:
+                return None
+            if refs:                                 # lea rbx, [rbx + Out.buf] -> NkBuf
+                if refs[0][0] == t[0] and len(refs) == 1 and not other:
+                    return tb.field_types.get(refs[0])
+                return None
+            size = t[0] + "_size"
+            if all(re.fullmatch(r"(?:\w+\*)?%s(?:\*\w+)?|-?\d+\*%s|%s\*-?\d+" % (size, size, size), x)
+                   for x in other):
+                return t[0]                          # lea rbx, [rbx + Item_size] / [rax + rcx*Item_size]
+        return None
+
+    def type_update(self, before, st, lineno, name, ops):
+        def forget(regs):
+            for r in regs:
+                st.pop("@t:" + r, None)
+        if name in self.table and name not in ("call",):
+            clob, res = self.table[name]
+            forget(clob | res)
+            t = None
+            if name in ("mem_alloc", "mem_alloc_zero") and ops:
+                m = re.fullmatch(r"\s*([A-Za-z_]\w*)_size\s*(\*.*)?", ops[0])
+                t = m.group(1) if m else None
+            elif name == "mem_realloc" and len(ops) > 1:
+                m = re.fullmatch(r"\s*([A-Za-z_]\w*)_size\s*(\*.*)?", ops[1])
+                t = m.group(1) if m else None
+            elif name in ("vec_at", "vec_add") and ops:
+                t = self.vec_elem.get(ops[0].strip())
+            if t:
+                st["@t:rax"] = (t, lineno)
+        elif name == "call":
+            forget(VOLATILE)
+        elif name == "syscall":
+            forget(["rax", "rcx", "r11"])
+        elif name in ("div", "idiv", "mul", "cqo", "cdq", "rdtsc", "cpuid") or (name == "imul" and len(ops) == 1):
+            forget(["rax", "rdx", "rbx", "rcx"] if name == "cpuid" else ["rax", "rdx"])
+        elif name.startswith("rep") or re.fullmatch(r"(movs|stos|lods|cmps|scas)[bwdq]", name):
+            forget(["rcx", "rsi", "rdi", "rax"])
+        elif name in ("xchg", "xadd", "cmpxchg"):
+            forget(regs_in(" ".join(ops)) + ["rax"])
+        elif ops and "[" not in ops[0] and name not in ("cmp", "test", "push", "bt", "jmp") \
+                and not name.startswith("j"):
+            dest = regs_in(ops[0])
+            if len(dest) == 1:
+                t = self.infer(before, lineno, name, ops)
+                if t is None and name in ("add", "sub") and len(ops) > 1:
+                    old = before.get("@t:" + dest[0])   # add rbx, Item_size: still an Item
+                    if old and ops[1].strip() == old[0] + "_size":
+                        t = old[0]
+                forget(dest)
+                if t:
+                    st["@t:" + dest[0]] = (t, lineno)
+        for reg, struct in self.reg_annot.get(lineno, ()):
+            st["@t:" + reg] = (struct, lineno)
+        return st
+
+    def exec_core(self, state, lineno, name, ops, quiet):
         if state is None:
             if name in ("proc", "cfunc", "testcase"):
                 return {"@from": "the start of %s %s, line %d" % (name, (ops or ["?"])[0], lineno)}
