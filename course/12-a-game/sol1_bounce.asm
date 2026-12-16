@@ -82,9 +82,9 @@ proc play
         invoke SDL_SetRenderDrawColor, qword [renderer], 20, 24, 34, 255
         invoke SDL_RenderClear, qword [renderer]
         invoke SDL_SetRenderDrawColor, qword [renderer], 255, 255, 255, 255
-        mov eax, [bx_]
+        mov eax, dword [bx_]                ; SDL_Rect.x is a 4-byte int
         mov [rect + SDL_Rect.x], eax
-        mov eax, [by_]
+        mov eax, dword [by_]
         mov [rect + SDL_Rect.y], eax
         mov dword [rect + SDL_Rect.w], SIZE
         mov dword [rect + SDL_Rect.h], SIZE

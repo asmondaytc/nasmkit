@@ -57,7 +57,7 @@ _start:
     or_die "kill"
     sys_wait4 r12, status, 0, 0
     print_lit "child killed by signal "
-    mov eax, [status]
+    mov eax, dword [status]         ; the status is a 4-byte int
     and eax, 0x7f               ; low 7 bits = terminating signal
     print_udec rax
     print_nl

@@ -696,12 +696,29 @@ def main(argv):
         return 0 if argv else 2
     table = macro_table()
     n = 0
+    sizes = True
+    if "--no-sizes" in argv:
+        argv = [a for a in argv if a != "--no-sizes"]
+        sizes = False
     for path in argv:
+        text = open(path, errors="replace").read()
         lint = Lint(table, path)
-        for w in lint.run(open(path, errors="replace").read().split("\n")):
+        for w in lint.run(text.split("\n")):
             print(w, file=sys.stderr)
             n += 1
+        if sizes:
+            for w in size_warnings(path, text, table):
+                print(w, file=sys.stderr)
+                n += 1
     return 1 if n else 0
+
+
+def size_warnings(path, text, table):
+    """the struct-field and data-size checks (tools/nklint_sizes.py)"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import nklint_sizes
+    return ["%s:%d: warning: %s [nklint]" % (path, ln, msg)
+            for ln, msg in nklint_sizes.check(path, text, ROOT, set(table))]
 
 
 if __name__ == "__main__":

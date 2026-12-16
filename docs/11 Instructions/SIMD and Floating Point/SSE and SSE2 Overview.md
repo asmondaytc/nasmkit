@@ -120,9 +120,9 @@ section .text
 global main
 cfunc main
     stmxcsr [csr]                   ; store MXCSR to memory (32 bits)
-    mov eax, [csr]
+    mov eax, [csr]                  ; 32 bits: the upper half of rax becomes 0
     mov [saved], eax
-    ccall printf, fmt_csr, qword [csr]
+    ccall printf, fmt_csr, rax
 
     xor r12d, r12d                  ; r12 = rounding control 0..3
 .next_mode:
@@ -148,7 +148,8 @@ cfunc main
     xorpd xmm1, xmm1
     divsd xmm0, xmm1                ; masked: result is +inf, no signal
     stmxcsr [csr]
-    ccall printf, fmt_flags, qword [csr]
+    mov eax, [csr]
+    ccall printf, fmt_flags, rax
     xor eax, eax
 cret
 ```
@@ -164,7 +165,7 @@ after 1.0/0.0: MXCSR = 0x1f84 (ZE flag = bit 2)
 - RC=0 rounds ties to even: 2.5 → 2, -2.5 → -2, 3.5 would give 4.
 - RC=1 rounds toward −∞ (floor), RC=2 toward +∞ (ceil), RC=3 toward zero (truncate).
 - The program restores MXCSR before every `printf`: C code assumes round-to-nearest.
-- `stmxcsr [csr]` uses a `resd 1` variable: MXCSR is 32 bits. `printf` gets it through `qword [csr]` (the extra 4 bytes are ignored by `%x`).
+- `stmxcsr [csr]` uses a `resd 1` variable: MXCSR is 32 bits. `printf` gets it in `rax`, loaded with `mov eax, [csr]` (4 bytes; writing `eax` clears the upper half of `rax`). Passing `qword [csr]` would read 4 bytes past the variable, which [[nklint]] reports.
 
 For one rounding operation in a specific mode, [[ROUNDSD]] takes the mode as an immediate and is simpler than changing MXCSR. FTZ and DAZ are shown in [[Scalar Floating-Point Arithmetic#Denormals, FTZ and DAZ]].
 

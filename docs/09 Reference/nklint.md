@@ -68,6 +68,26 @@ nklint follows each procedure from top to bottom and remembers, for every regist
 - **Instructions** read and write registers as you would expect: `mov` only writes its first operand, `add` reads and writes it, `cmp` only reads, `xor ecx, ecx` only writes, `div` uses `rax` and `rdx`, `rep movsb` reads `rcx`, `rsi`, `rdi`, registers inside `[...]` are read.
 - **xmm registers** count only where a macro's note says it changes them (the printers and the C-calling layers do, because C code may).
 
+## Sizes: struct fields and data
+
+C knows that `item->flag` is one byte and will not let you store eight bytes into it. Assembly does not: `mov [rbx + Item.flag], rax` silently overwrites the fields after `flag`. nklint closes that gap. For every memory operand whose address names a struct field (`[rbx + Item.flag]`, also with an offset, an index or a struct inside a struct: `[rbx + Out.buf + NkBuf.len]`) or a data label (`[x]` for `x: dd 0`), it compares how many bytes the instruction touches with how many the field or label has:
+
+```text
+prog.asm:12: warning: writes 8 bytes at Item.flag, which has 1: overwrites Item.pad [nklint]
+prog.asm:13: warning: reads 4 of the 8 bytes of Item.total (write the size, e.g. dword [...], if that is meant) [nklint]
+prog.asm:14: warning: writes 1 of the 8 bytes of Item.total (the other 7 keep their old value) [nklint]
+prog.asm:15: warning: a macro argument is read as 8 bytes, but Item.flag is 1 byte: the rest is Item.pad (load it into a register first: movzx/movsx or mov with the right size) [nklint]
+prog.asm:16: warning: reads 8 bytes at x, which has 4: also reads the data after x [nklint]
+```
+
+- **What a field or label holds** comes from `struc` ... `endstruc` (`resb`, `resw`, `resd`, `resq` ...) and from data lines (`db`/`dw`/`dd`/`dq`, `resX`, `times`) in the file and every file it `%include`s, the kit's own headers too (so `NkBuf.len`, `Vec.data` ... are checked).
+- **How many bytes an access touches** comes from a size word (`dword [x]`), the register on the other side (`mov eax, [x]`: 4), the instruction (`movsd`: 8, `movss`: 4, `push`/`pop`: 8), or, for an argument of a nasmkit macro, 8: macros always read their arguments as qwords.
+- **Reading part of a field on purpose** (a 4-byte int kept in an 8-byte slot): write the size, `mov eax, dword [status]`, and the warning goes; the size word says you meant it.
+- **Left alone:** buffers (`resb 64`, `db "text"`, a field of `resb Other_size`), vector loads of several items of an array (SIMD), `lea`, and anything whose size nklint cannot work out for certain. An address with something it cannot evaluate is skipped, never guessed.
+- `nklint --no-sizes` turns these checks off; `; nklint: ok` silences one line.
+
+Run over the whole kit, the checks found a `printf` call in the SSE note that read 4 bytes past a 4-byte variable, and four places that read the low half of an 8-byte variable on purpose (now written `dword [...]`).
+
 ## Branches and loops
 
 - **[[.if]] / `.elseif` / `.else`:** each branch starts from the state before the `.if`; after `.endif`, a register is spoiled if it is on *any* path, so "changed in one branch, read after the `.endif`" is found.

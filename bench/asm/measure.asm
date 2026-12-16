@@ -48,7 +48,7 @@ _start:
     sub rax, r14
     mov r14, rax                        ; wall time in ns
     ; exit status: 0..255, or 128 + signal
-    mov eax, [status]
+    mov eax, dword [status]             ; (the status is a 4-byte int)
     mov ecx, eax
     and ecx, 0x7f
     .if rcx == 0
