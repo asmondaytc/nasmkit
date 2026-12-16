@@ -29,6 +29,7 @@ usage_text:
     db `  -p         machine-readable: one line per file, "GROUP SIZE PATH"\n`
     db `  -q         only the summary\n`
     db `  -v         also statistics on stderr (files, hard links, bytes read)\n`
+    db `  --hash H   xxh64 (default, fast) or sha256 (for comparison; same results)\n`
     db `\n`
     db `Removing copies (the plan is always shown first, then you are asked):\n`
     db `  -D         delete the extra copies, keeping one file of each group\n`
@@ -330,6 +331,26 @@ _start:
                     str_eq r13, "--dry-run"
                     .if rax != 0
                         mov qword [opt_dry], 1
+                        inc rbx
+                        .continue
+                    .endif
+                    str_eq r13, "--hash"
+                    .if rax != 0
+                        inc rbx
+                        arg rbx
+                        .if rax == 0
+                            jmp usage_error
+                        .endif
+                        mov r14, rax
+                        str_eq r14, "sha256"
+                        .if rax != 0
+                            mov qword [opt_sha], 1
+                        .else
+                            str_eq r14, "xxh64"
+                            .if rax == 0
+                                jmp usage_error
+                            .endif
+                        .endif
                         inc rbx
                         .continue
                     .endif

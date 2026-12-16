@@ -1,0 +1,3 @@
+name = dupes_report
+sources = src/*.asm ../../../apps/dupes/src/scan.asm ../../../apps/dupes/src/match.asm
+include = ../../../apps/dupes/include

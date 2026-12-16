@@ -55,7 +55,7 @@ endstruc
 ; scan.asm
 extern scan_root, files, opt_min, opt_name, opt_hidden, opt_depth, errors
 ; match.asm
-extern match_files, groups, links, repeats, bytes_hashed, same_content
+extern match_files, groups, links, repeats, bytes_hashed, same_content, opt_sha
 ; act.asm
 extern act_choose, act_rule_group, act_plan, act_apply, confirm, human2
 extern opt_mode, opt_rule, opt_prefer, nprefer, keep_ref

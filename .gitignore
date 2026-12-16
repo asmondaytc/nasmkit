@@ -7,3 +7,6 @@ __pycache__/
 nasmkit_*.deb
 .claude/
 apps/dupes/testdir/
+bench/build/
+bench/asm/build/
+bench/asm/*/build/

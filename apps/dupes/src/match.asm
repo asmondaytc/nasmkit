@@ -15,6 +15,8 @@ links:        resq 1                    ; extra names of the same file (hard lin
 repeats:      resq 1                    ; paths found twice (ignored)
 bytes_hashed: resq 1
 ngroups:      resq 1
+opt_sha:      resq 1                    ; --hash sha256: SHA-256 instead of xxh64
+digest:       resb 32
 buf_a:        resb BUFSZ
 buf_b:        resb BUFSZ
 
@@ -246,6 +248,27 @@ proc same_content, pa, pb
     mov rdx, [bad]
 endproc
 
+; sha_head(path) -> rax = 0 or -errno, rdx = the first 8 bytes of the
+;   SHA-256 of the file's first HEAD_BYTES (--hash sha256)
+proc sha_head, path
+    uses rbx, r12
+    sys_open qword [path], O_RDONLY, 0
+    .if rax < 0
+        return
+    .endif
+    mov rbx, rax
+    invoke read_full, rbx, buf_a, HEAD_BYTES
+    mov r12, rax
+    sys_close rbx
+    .if r12 < 0
+        mov rax, r12
+        return
+    .endif
+    sha256 buf_a, r12, digest
+    xor eax, eax
+    mov rdx, [digest]
+endproc
+
 ; hash_run(first, end, which) - h1 (which = 1) or h2 (which = 2) for the
 ;   candidates first .. end-1; files that cannot be read are reported and
 ;   left out
@@ -262,7 +285,11 @@ proc hash_run, first, last, which
                 mov rcx, rax
             .endif
             add [bytes_hashed], rcx
-            xxh64_file qword [r12 + File.path], HEAD_BYTES
+            .if qword [opt_sha] != 0
+                invoke sha_head, qword [r12 + File.path]
+            .else
+                xxh64_file qword [r12 + File.path], HEAD_BYTES
+            .endif
         .else
             mov rax, [r12 + File.size]
             .if rax u<= HEAD_BYTES      ; the first hash saw it all
@@ -272,7 +299,12 @@ proc hash_run, first, last, which
                 .continue
             .endif
             add [bytes_hashed], rax
-            xxh64_file qword [r12 + File.path], -1
+            .if qword [opt_sha] != 0
+                sha256_file qword [r12 + File.path], digest
+                mov rdx, [digest]           ; the first 8 bytes stand for it
+            .else
+                xxh64_file qword [r12 + File.path], -1
+            .endif
         .endif
         .if rax < 0
             invoke complain, qword [r12 + File.path], rax

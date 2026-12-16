@@ -1,0 +1,473 @@
+{
+ "machine": {
+  "cpu": "AMD Ryzen 5 5600X 6-Core Processor",
+  "kernel": "7.3.6+deb14-amd64",
+  "nasm": "NASM version 3.01",
+  "gcc": "g++ (Debian 16.2.0-8) 16.2.0",
+  "python": "3.14.11",
+  "openssl": "OpenSSL 3.6.5 29 Sep 2026 (Library: OpenSSL 3.6.5 29 Sep 2026)"
+ },
+ "dupes": {
+  "groups": {
+   "small": 2761,
+   "mixed": 2441,
+   "large": 16
+  },
+  "empty": {
+   "Assembly, xxh64": {
+    "reps": 200,
+    "wall": 0.00030362499999999997,
+    "wall_min": 0.000263946,
+    "wall_max": 0.000461836,
+    "user": 0.0002805,
+    "sys": 0.0,
+    "rss_kib": 2076.0,
+    "minflt": 11.0,
+    "ctx": 1.0,
+    "exit": 0
+   },
+   "Assembly, SHA-256": {
+    "reps": 200,
+    "wall": 0.00030408599999999996,
+    "wall_min": 0.000262433,
+    "wall_max": 0.000483547,
+    "user": 0.000281,
+    "sys": 0.0,
+    "rss_kib": 2076.0,
+    "minflt": 11.0,
+    "ctx": 1.0,
+    "exit": 0
+   },
+   "C++ -O2, xxh64": {
+    "reps": 200,
+    "wall": 0.0014590014999999999,
+    "wall_min": 0.001421246,
+    "wall_max": 0.001701341,
+    "user": 0.001426,
+    "sys": 0.0,
+    "rss_kib": 8044.0,
+    "minflt": 301.0,
+    "ctx": 1.0,
+    "exit": 0
+   },
+   "C++ -O2, SHA-256 (OpenSSL)": {
+    "reps": 200,
+    "wall": 0.0014567375,
+    "wall_min": 0.001175235,
+    "wall_max": 0.001596004,
+    "user": 0.001424,
+    "sys": 0.0,
+    "rss_kib": 8044.0,
+    "minflt": 301.0,
+    "ctx": 1.0,
+    "exit": 0
+   },
+   "C++ -O2 static, xxh64": {
+    "reps": 200,
+    "wall": 0.0005410145,
+    "wall_min": 0.000433954,
+    "wall_max": 0.000653195,
+    "user": 0.000516,
+    "sys": 0.0,
+    "rss_kib": 2424.0,
+    "minflt": 63.0,
+    "ctx": 1.0,
+    "exit": 0
+   },
+   "Python, SHA-256 (hashlib)": {
+    "reps": 200,
+    "wall": 0.013870427500000001,
+    "wall_min": 0.011980222,
+    "wall_max": 0.015826677,
+    "user": 0.009552999999999999,
+    "sys": 0.004182,
+    "rss_kib": 19068.0,
+    "minflt": 1356.0,
+    "ctx": 2.0,
+    "exit": 0
+   },
+   "Python, xxh64 in Python": {
+    "reps": 3,
+    "wall": 0.012189564,
+    "wall_min": 0.012116046,
+    "wall_max": 0.014371297,
+    "user": 0.00478,
+    "sys": 0.008042,
+    "rss_kib": 19124,
+    "minflt": 1356,
+    "ctx": 2,
+    "exit": 0
+   }
+  },
+  "small": {
+   "Assembly, xxh64": {
+    "reps": 10,
+    "wall": 0.2925224455,
+    "wall_min": 0.288167056,
+    "wall_max": 0.296130743,
+    "user": 0.116482,
+    "sys": 0.175875,
+    "rss_kib": 14688.0,
+    "minflt": 5397.0,
+    "ctx": 6.0,
+    "exit": 0
+   },
+   "Assembly, SHA-256": {
+    "reps": 10,
+    "wall": 0.3349977835,
+    "wall_min": 0.332832407,
+    "wall_max": 0.342065916,
+    "user": 0.16530050000000002,
+    "sys": 0.17204599999999998,
+    "rss_kib": 14794.0,
+    "minflt": 5397.0,
+    "ctx": 4.0,
+    "exit": 0
+   },
+   "C++ -O2, xxh64": {
+    "reps": 10,
+    "wall": 0.27485591249999997,
+    "wall_min": 0.27363119,
+    "wall_max": 0.276718181,
+    "user": 0.1111955,
+    "sys": 0.164443,
+    "rss_kib": 16594.0,
+    "minflt": 2581.0,
+    "ctx": 3.0,
+    "exit": 0
+   },
+   "C++ -O2, SHA-256 (OpenSSL)": {
+    "reps": 10,
+    "wall": 0.3420703795,
+    "wall_min": 0.339771783,
+    "wall_max": 0.34673267,
+    "user": 0.16945949999999999,
+    "sys": 0.173781,
+    "rss_kib": 16554.0,
+    "minflt": 2658.5,
+    "ctx": 5.0,
+    "exit": 0
+   },
+   "C++ -O2 static, xxh64": {
+    "reps": 10,
+    "wall": 0.2707556315,
+    "wall_min": 0.269180722,
+    "wall_max": 0.275765464,
+    "user": 0.1085955,
+    "sys": 0.1615915,
+    "rss_kib": 11184.0,
+    "minflt": 2216.5,
+    "ctx": 4.0,
+    "exit": 0
+   },
+   "Python, SHA-256 (hashlib)": {
+    "reps": 10,
+    "wall": 0.5424006514999999,
+    "wall_min": 0.538957593,
+    "wall_max": 0.545210582,
+    "user": 0.35095350000000003,
+    "sys": 0.192348,
+    "rss_kib": 36228.0,
+    "minflt": 5919.0,
+    "ctx": 4.0,
+    "exit": 0
+   },
+   "Python, xxh64 in Python": {
+    "reps": 3,
+    "wall": 4.71186817,
+    "wall_min": 4.695130594,
+    "wall_max": 4.722956749,
+    "user": 4.422582,
+    "sys": 0.300176,
+    "rss_kib": 36116,
+    "minflt": 5912,
+    "ctx": 37,
+    "exit": 0
+   }
+  },
+  "mixed": {
+   "Assembly, xxh64": {
+    "reps": 10,
+    "wall": 0.12100999300000001,
+    "wall_min": 0.120309429,
+    "wall_max": 0.123254884,
+    "user": 0.0534435,
+    "sys": 0.06733700000000001,
+    "rss_kib": 4476.0,
+    "minflt": 1896.0,
+    "ctx": 1.0,
+    "exit": 0
+   },
+   "Assembly, SHA-256": {
+    "reps": 10,
+    "wall": 0.228303483,
+    "wall_min": 0.227079341,
+    "wall_max": 0.231212034,
+    "user": 0.14489,
+    "sys": 0.0844435,
+    "rss_kib": 4464.0,
+    "minflt": 1897.0,
+    "ctx": 5.0,
+    "exit": 0
+   },
+   "C++ -O2, xxh64": {
+    "reps": 10,
+    "wall": 0.1196254205,
+    "wall_min": 0.118429533,
+    "wall_max": 0.122918393,
+    "user": 0.039965,
+    "sys": 0.081255,
+    "rss_kib": 9480.0,
+    "minflt": 903.0,
+    "ctx": 3.0,
+    "exit": 0
+   },
+   "C++ -O2, SHA-256 (OpenSSL)": {
+    "reps": 10,
+    "wall": 0.2297884885,
+    "wall_min": 0.226986928,
+    "wall_max": 0.236732499,
+    "user": 0.14345750000000002,
+    "sys": 0.0858845,
+    "rss_kib": 11258.0,
+    "minflt": 979.5,
+    "ctx": 3.5,
+    "exit": 0
+   },
+   "C++ -O2 static, xxh64": {
+    "reps": 10,
+    "wall": 0.1176611515,
+    "wall_min": 0.116467973,
+    "wall_max": 0.119404692,
+    "user": 0.041036500000000004,
+    "sys": 0.0770335,
+    "rss_kib": 4260.0,
+    "minflt": 667.0,
+    "ctx": 2.5,
+    "exit": 0
+   },
+   "Python, SHA-256 (hashlib)": {
+    "reps": 10,
+    "wall": 0.282871052,
+    "wall_min": 0.278979392,
+    "wall_max": 0.28623365,
+    "user": 0.17894,
+    "sys": 0.1021035,
+    "rss_kib": 22940.0,
+    "minflt": 2328.5,
+    "ctx": 3.0,
+    "exit": 0
+   },
+   "Python, xxh64 in Python": {
+    "skipped": true
+   }
+  },
+  "large": {
+   "Assembly, xxh64": {
+    "reps": 5,
+    "wall": 0.328354187,
+    "wall_min": 0.326983446,
+    "wall_max": 0.330643701,
+    "user": 0.104119,
+    "sys": 0.224119,
+    "rss_kib": 2208,
+    "minflt": 67,
+    "ctx": 7,
+    "exit": 0
+   },
+   "Assembly, SHA-256": {
+    "reps": 5,
+    "wall": 0.941851687,
+    "wall_min": 0.940965305,
+    "wall_max": 0.943563488,
+    "user": 0.718315,
+    "sys": 0.223455,
+    "rss_kib": 2076,
+    "minflt": 66,
+    "ctx": 8,
+    "exit": 0
+   },
+   "C++ -O2, xxh64": {
+    "reps": 5,
+    "wall": 0.317295143,
+    "wall_min": 0.3166491,
+    "wall_max": 0.319073217,
+    "user": 0.120059,
+    "sys": 0.196597,
+    "rss_kib": 8208,
+    "minflt": 352,
+    "ctx": 3,
+    "exit": 0
+   },
+   "C++ -O2, SHA-256 (OpenSSL)": {
+    "reps": 5,
+    "wall": 0.934422422,
+    "wall_min": 0.933914439,
+    "wall_max": 0.935085706,
+    "user": 0.697642,
+    "sys": 0.236716,
+    "rss_kib": 9976,
+    "minflt": 429,
+    "ctx": 8,
+    "exit": 0
+   },
+   "C++ -O2 static, xxh64": {
+    "reps": 5,
+    "wall": 0.316414982,
+    "wall_min": 0.315976119,
+    "wall_max": 0.318913658,
+    "user": 0.116134,
+    "sys": 0.200232,
+    "rss_kib": 2680,
+    "minflt": 114,
+    "ctx": 4,
+    "exit": 0
+   },
+   "Python, SHA-256 (hashlib)": {
+    "reps": 5,
+    "wall": 0.965174023,
+    "wall_min": 0.961265923,
+    "wall_max": 0.966454375,
+    "user": 0.732189,
+    "sys": 0.232059,
+    "rss_kib": 19344,
+    "minflt": 1420,
+    "ctx": 7,
+    "exit": 0
+   },
+   "Python, xxh64 in Python": {
+    "skipped": true
+   }
+  }
+ },
+ "hello": {
+  "Assembly": {
+   "reps": 200,
+   "wall": 0.00015878300000000001,
+   "wall_min": 0.000142097,
+   "wall_max": 0.000199444,
+   "user": 0.000139,
+   "sys": 0.0,
+   "rss_kib": 0.0,
+   "minflt": 4.0,
+   "ctx": 1.0,
+   "exit": 0
+  },
+  "C++ -O2 (iostream)": {
+   "reps": 200,
+   "wall": 0.0008559355,
+   "wall_min": 0.00069326,
+   "wall_max": 0.001002911,
+   "user": 0.000835,
+   "sys": 0.0,
+   "rss_kib": 3944.0,
+   "minflt": 133.0,
+   "ctx": 1.0,
+   "exit": 0
+  },
+  "C++ -O2 static": {
+   "reps": 200,
+   "wall": 0.000390913,
+   "wall_min": 0.000314219,
+   "wall_max": 0.000561764,
+   "user": 0.000367,
+   "sys": 0.0,
+   "rss_kib": 1644.0,
+   "minflt": 48.0,
+   "ctx": 1.0,
+   "exit": 0
+  },
+  "Python": {
+   "reps": 200,
+   "wall": 0.0106267375,
+   "wall_min": 0.008576017,
+   "wall_max": 0.011281681,
+   "user": 0.0072770000000000005,
+   "sys": 0.0034070000000000003,
+   "rss_kib": 12556.0,
+   "minflt": 887.0,
+   "ctx": 2.0,
+   "exit": 0
+  }
+ },
+ "hash": {
+  "Assembly": {
+   "rates": {
+    "xxh64": 16616,
+    "sha256": 2295
+   },
+   "hashes": {
+    "xxh64_16M": "14663336138efbc3",
+    "xxh64": "7e32185f4614e29b",
+    "sha256": "32fbf6f402f7474c"
+   }
+  },
+  "C++ -O2": {
+   "rates": {
+    "xxh64": 12503,
+    "sha256": 2292
+   },
+   "hashes": {
+    "xxh64_16M": "14663336138efbc3",
+    "xxh64": "7e32185f4614e29b",
+    "sha256": "32fbf6f402f7474c"
+   }
+  },
+  "C++ -O3 -march=native": {
+   "rates": {
+    "xxh64": 12456,
+    "sha256": 2290
+   },
+   "hashes": {
+    "xxh64_16M": "14663336138efbc3",
+    "xxh64": "7e32185f4614e29b",
+    "sha256": "32fbf6f402f7474c"
+   }
+  },
+  "Python": {
+   "rates": {
+    "xxh64": 32,
+    "sha256": 2295
+   },
+   "hashes": {
+    "xxh64_16M": "14663336138efbc3",
+    "xxh64": "-",
+    "sha256": "32fbf6f402f7474c"
+   }
+  }
+ },
+ "size": {
+  "Assembly": {
+   "own": 54168,
+   "stripped": 33288,
+   "total": 54168,
+   "note": "static: nothing else needed"
+  },
+  "C++ -O2": {
+   "own": 57896,
+   "stripped": 51664,
+   "total": 14234152,
+   "note": "with its shared libraries (ldd)"
+  },
+  "C++ -O2 static": {
+   "own": 9486736,
+   "stripped": 8155544,
+   "total": 9486736,
+   "note": "static: nothing else needed"
+  },
+  "Python": {
+   "own": 6986,
+   "stripped": 6986,
+   "total": 23288116,
+   "note": "the script; total: python3, its libraries and every module it loaded"
+  },
+  "Assembly: the whole app (also -D/-L/-i, crash reports)": {
+   "own": 93632,
+   "stripped": 57984,
+   "total": 93632,
+   "note": "for comparison; not the program measured"
+  }
+ },
+ "hash_agree": true,
+ "seconds": 113
+}

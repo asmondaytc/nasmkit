@@ -168,6 +168,8 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 
 [[Troubleshooting]] lists real assembler, linker and runtime errors with their causes and fixes. [[Glossary]] explains the terms.
 
+How fast is it? [[Benchmark - Assembly, C++ and Python]] compares the same program written in assembly, C++ and Python: size, start-up, speed and memory.
+
 To look inside a running program: [[nkgdb]] is gdb with nasmkit commands (registers with changes marked, what a macro line expands to, heap blocks, Vec and Map contents, and an explanation of a crash), and `NK_HEAP_DEBUG=1` makes memory bugs crash at the faulty line ([[heap.inc#Debug mode: NK_HEAP_DEBUG=1]]).
 
 ## About these docs

@@ -85,6 +85,7 @@ apps/httpd/         a static-file web server: fork per connection, keep-alive, s
 apps/dupes/         duplicate files: report, delete or hard-link (by a rule or by hand)
 apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
 templates/          starting points for new programs (see nknew)
+bench/              assembly vs C++ vs Python on the same program: make bench
 tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)
 tools/nkbuild       build one .asm file
 tools/nknew         new program from a template
@@ -343,6 +344,18 @@ config.plugins.nasmkit = {
 
 NASM 3.01, GTK 3.24.52, SDL2 2.32 (sdl2-compat), ncurses 6.6, edb 1.3.0,
 Lite XL 2.1.8. Debian, x86-64, December 2026.
+
+## How fast is it?
+
+`make bench` runs the duplicate finder written in assembly, C++ and Python
+on the same data (see `docs/09 Reference/Benchmark - Assembly, C++ and Python.md`).
+On a Ryzen 5 5600X: the assembly program is 32 KiB and needs nothing else
+(C++: 50 KiB plus 13.6 MiB of libraries; Python: 22 MiB with the
+interpreter), starts in 0.16 ms (C++ 0.86 ms, Python 10.6 ms), uses the
+least memory, and its xxh64 runs at 16.6 GB/s (g++: 12.5 GB/s). On large
+amounts of data assembly and C++ take the same time, because the kernel's
+copying dominates; Python is 2-3 times slower with hashlib and 16 times
+with a hash written in Python.
 
 ## License
 
