@@ -94,11 +94,48 @@ local function current_asm()
     core.error("nasmkit: current view is not a saved file")
     return nil
   end
-  if not doc.abs_filename:match("%.asm$") then
-    core.error("nasmkit: %s is not a .asm file", common.basename(doc.abs_filename))
+  local f = doc.abs_filename
+  if f:match("%.inc$") then
+    -- an include file builds the project it belongs to
+    local d = common.dirname(f)
+    while d and d ~= "" do
+      if system.get_file_info(d .. PATHSEP .. "nkproject") then return doc end
+      local up = common.dirname(d)
+      if not up or up == d then break end
+      d = up
+    end
+    core.error("nasmkit: %s is an include file outside a project: build the .asm that includes it", common.basename(f))
+    return nil
+  end
+  if not f:match("%.asm$") then
+    core.error("nasmkit: %s is not a .asm file", common.basename(f))
     return nil
   end
   return doc
+end
+
+-- the project folder of a .inc file (current_asm has checked there is one)
+local function inc_project(file)
+  local d = common.dirname(file)
+  while d and d ~= "" do
+    if system.get_file_info(d .. PATHSEP .. "nkproject") then return d end
+    local up = common.dirname(d)
+    if not up or up == d then break end
+    d = up
+  end
+end
+
+-- ---- "a build finished": for the feature files ---------------------------------
+-- on_build(fn): fn(info) after every build (F7, F5, build on save ...), with
+-- info = { target =, dir =, ok = true/false, output =, binary = path or
+-- nil, background = true for a build on save }
+local build_hooks = {}
+local function on_build(fn) table.insert(build_hooks, fn) end
+local function build_finished(info)
+  for _, fn in ipairs(build_hooks) do
+    local ok, err = pcall(fn, info)
+    if not ok then core.error("nasmkit: build hook: %s", tostring(err)) end
+  end
 end
 
 local function save_all_dirty()
@@ -482,6 +519,7 @@ local function build(on_ok)
 
   local src = doc.abs_filename
   local dir = common.dirname(src)
+  if src:match("%.inc$") then src = inc_project(src) or src end
   busy_fg = true
   core.log_quiet("nasmkit: building %s", common.basename(src))
 
@@ -490,6 +528,8 @@ local function build(on_ok)
     local output, rc = run_nkbuild(src, dir)
     busy_fg = false
     if rc == nil then core.error("nasmkit: %s", output); return end
+    build_finished({ target = src, dir = dir, ok = rc == 0, output = output,
+                     binary = rc == 0 and output:match("built: ([^\n]+)") or nil })
 
     if rc == 0 then
       local bin = output:match("built: ([^\n]+)")
@@ -561,6 +601,10 @@ local function request_background_build(target, dir)
         busy_bg = true
         local output, rc = run_nkbuild(r.target, r.dir)
         busy_bg = false
+        if rc ~= nil then
+          build_finished({ target = r.target, dir = r.dir, ok = rc == 0, output = output, background = true,
+                           binary = rc == 0 and output:match("built: ([^\n]+)") or nil })
+        end
         local name = common.basename(r.target)
         if rc == nil then
           core.error("nasmkit: %s", output)
@@ -746,6 +790,10 @@ local function definition_patterns(word)
     "^%s*%%[ix]*define%s+" .. w .. "[%s%(]", "^%s*%%[ix]*define%s+" .. w .. "$",
     "^%s*%%assign%s+" .. w .. "%s",
     "^%s*" .. w .. "%s+equ%s",
+    "^%s*" .. w .. "%s+d[bwdqtoy]%f[%W]",        -- msg db "hello" (no colon)
+    "^%s*" .. w .. "%s+res[bwdqtoy]%f[%W]",
+    "^%s*" .. w .. "%s+times%f[%W]",
+    "^%s*" .. w .. "%s+incbin%f[%W]",
     "^%s*struc%s+" .. w .. "%s*$",
     "^%s*cstr%s+" .. w .. "%s*,",
     "^%s*extern%s+[^;]*%f[%w_]" .. w .. "%f[^%w_]", -- declared in a header
@@ -764,8 +812,22 @@ function goto_definition(word, cur_doc)
   local hits = {}
   local pats = definition_patterns(word)
   local files
+  local scope_from, scope_to
   if word:sub(1, 1) == "." then
-    files = { cur_doc.abs_filename }             -- a local label: this file
+    files = { cur_doc.abs_filename }             -- a local label: this file,
+    -- between the label (or proc) above the caret and the next one
+    local caret = cur_doc:get_selection()
+    local function scope_line(t)
+      return t:match("^%s*proc%s") or t:match("^%s*cfunc%s") or t:match('^%s*testcase%s')
+          or t:match("^[%a_][%w_]*%s*:") ~= nil
+    end
+    scope_from, scope_to = 1, #cur_doc.lines
+    for n = caret, 1, -1 do
+      if scope_line(cur_doc.lines[n]) then scope_from = n; break end
+    end
+    for n = scope_from + 1, #cur_doc.lines do
+      if scope_line(cur_doc.lines[n]) then scope_to = n - 1; break end
+    end
   else
     files = source_files(project_root_of(cur_doc.abs_filename))
   end
@@ -775,8 +837,9 @@ function goto_definition(word, cur_doc)
       local n = 0
       for text in f:lines() do
         n = n + 1
+        local inside = not scope_from or (n >= scope_from and n <= scope_to)
         for i, pat in ipairs(pats) do
-          if text:match(pat) then
+          if inside and text:match(pat) then
             table.insert(hits, { path = path, line = n, text = text, weak = (i == #pats) })
             break
           end
@@ -1229,8 +1292,10 @@ end
 local panels = {}                        -- name -> view
 
 local function set_text(doc, text)
+  doc.panel_writing = true
   doc:remove(1, 1, #doc.lines, #doc.lines[#doc.lines])
   doc:insert(1, 1, text)
+  doc.panel_writing = false
   doc.new_file = false                   -- (an unnamed doc with text counts
   doc:clean()                            --  as unsaved: a panel never is)
   doc.panel_readonly = true
@@ -1258,7 +1323,9 @@ local function append_panel(name, text)
     return show_panel(name, text)
   end
   local doc = view.doc
+  doc.panel_writing = true
   doc:insert(#doc.lines, #doc.lines[#doc.lines] + 1, text)
+  doc.panel_writing = false
   doc.new_file = false
   doc:clean()
   doc:set_selection(#doc.lines, 1)
@@ -1275,12 +1342,33 @@ local function close_panel(name)
   end
 end
 
--- panels cannot be typed into (they are output)
+-- panels are output: no edit of any kind (typing, Enter, paste, delete,
+-- undo) changes them; only the panel functions write (panel_writing)
 local panel_text_input = DocView.on_text_input
 function DocView:on_text_input(text, ...)
   if self.doc.panel_readonly then return end
   return panel_text_input(self, text, ...)
 end
+local panel_raw_insert, panel_raw_remove = Doc.raw_insert, Doc.raw_remove
+function Doc:raw_insert(...)
+  if self.panel_readonly and not self.panel_writing then return end
+  return panel_raw_insert(self, ...)
+end
+function Doc:raw_remove(...)
+  if self.panel_readonly and not self.panel_writing then return end
+  return panel_raw_remove(self, ...)
+end
+local function panel_view_active()
+  local v = core.active_view
+  return v and v:is(PanelView) and v.on_line ~= nil, v
+end
+command.add(panel_view_active, {
+  ["nasmkit:panel-open-line"] = function(v)
+    local line = v.doc:get_selection()
+    v.on_line(line, (v.doc.lines[line] or ""):gsub("\n$", ""))
+  end,
+})
+keymap.add({ ["return"] = "nasmkit:panel-open-line", ["keypad enter"] = "nasmkit:panel-open-line" })
 
 local nk = {
   cfg = cfg, root = function() return cfg().root end,
@@ -1298,6 +1386,7 @@ local nk = {
   breakpoints = function() return breakpoints end,
   gdb_breakpoint_args = gdb_breakpoint_args,
   show_panel = show_panel, append_panel = append_panel, close_panel = close_panel,
+  on_build = on_build,
   PanelView = PanelView,
   modules = {},                          -- name -> what its function returned
 }
