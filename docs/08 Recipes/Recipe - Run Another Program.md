@@ -5,6 +5,8 @@ tags: [recipe, layer/syscalls, process]
 
 **Goal:** start another program, wait for it to finish, and find out how it ended: its exit status, or the signal that killed it. This is what a shell does: `fork` + `execve` + `wait4`.
 
+This recipe shows the system calls underneath. For everyday use, [[spawn.inc]] does all of it in one macro, with `PATH` search, output capture, pipes and time limits: see [[Recipe - Run Other Programs]].
+
 ## The program
 
 `run` starts four programs one after the other: one that succeeds, one that exits with status 3, one that kills itself with `SIGTERM`, and one that does not exist.

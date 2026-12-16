@@ -61,6 +61,7 @@ include/            %include these from your programs
   vec.inc           growable arrays of any element size
   map.inc           hash maps: string keys -> 64-bit values
   args.inc          argv and environment: args_init, arg I, env_get NAME
+  spawn.inc         run other programs: run, run_cmd, run_capture, pipe_run, spawn/wait_pid, timeouts
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
   random.inc        seeded or OS-seeded random numbers, unbiased ranges
   debug.inc         dump_regs (changes nothing), assert COND
@@ -70,7 +71,7 @@ include/            %include these from your programs
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
 lib/                runtime routines behind io.inc / term_ansi.inc -> build/libnasmkit.a
 examples/           hello, cat, wc, echo_server, ansi_demo, curses_demo, gtk_hello,
-                    paint, sdl_demo
+                    paint, sdl_demo, par
 apps/todo/          a full-screen to-do list (3 source files, terminal)
 apps/notes/         a GTK text editor (2 source files)
 apps/snake/         a Snake game with SDL2 (3 source files)
