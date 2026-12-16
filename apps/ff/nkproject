@@ -1,0 +1,2 @@
+name = ff
+sources = src/*.asm

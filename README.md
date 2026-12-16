@@ -61,6 +61,8 @@ include/            %include these from your programs
   vec.inc           growable arrays of any element size
   map.inc           hash maps: string keys -> 64-bit values
   args.inc          argv and environment: args_init, arg I, env_get NAME
+  dir.inc           directories and paths: dir_open/dir_next, dir_walk (whole trees),
+                    path_join/base/dir/ext, file_type/file_size/is_dir, glob_match
   spawn.inc         run other programs: run, run_cmd, run_capture, pipe_run, spawn/wait_pid, timeouts
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
   random.inc        seeded or OS-seeded random numbers, unbiased ranges
@@ -77,6 +79,7 @@ apps/notes/         a GTK text editor (2 source files)
 apps/snake/         a Snake game with SDL2 (3 source files)
 apps/breakout/      Breakout with double-precision ball physics (3 source files)
 apps/view/          a file viewer with search (ncurses, 3 source files)
+apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
 templates/          starting points for new programs (see nknew)
 tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)
 tools/nkbuild       build one .asm file

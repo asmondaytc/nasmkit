@@ -119,10 +119,23 @@ aliases:
   - nk_run_capture_alloc
   - nk_cmd_split
   - nk_spawn_env
+  - nk_dir_open
+  - nk_dir_open_at
+  - nk_dir_next
+  - nk_dir_close
+  - nk_dir_walk
+  - nk_path_join
+  - nk_path_base
+  - nk_path_dir
+  - nk_path_ext
+  - nk_file_type
+  - nk_file_size
+  - nk_is_dir
+  - nk_glob_match
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]] and [[str.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]] and [[str.inc]]. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
@@ -164,6 +177,11 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_next_line` | `lib/file.asm` | [[next_line]] | next line of an in-memory buffer |
 | `nk_reader_init` | `lib/file.asm` | [[reader_init]] | set up a buffered line reader |
 | `nk_read_line` | `lib/file.asm` | [[read_line]] | next line from a reader |
+| `nk_dir_open`, `nk_dir_open_at`, `nk_dir_next`, `nk_dir_close` | `lib/dir.asm` | [[dir_open]], [[dir_open_at]], [[dir_next]], [[dir_close]] | read a directory entry by entry |
+| `nk_dir_walk` | `lib/dir.asm` | [[dir_walk]] | walk a tree with a callback |
+| `nk_path_join`, `nk_path_base`, `nk_path_dir`, `nk_path_ext` | `lib/dir.asm` | [[path_join]], [[path_base]], [[path_dir]], [[path_ext]] | put paths together, take them apart |
+| `nk_file_type`, `nk_file_size`, `nk_is_dir` | `lib/dir.asm` | [[file_type]], [[file_size]], [[is_dir]] | what is at a path |
+| `nk_glob_match` | `lib/dir.asm` | [[glob_match]] | shell wildcard patterns |
 | `nk_vfprint` | `lib/fmt.asm` | [[print]], [[eprint]], [[fprint]] | format and write to a file descriptor |
 | `nk_vsprint` | `lib/fmt.asm` | [[sprint]] | format into memory |
 | `nk_str_eq` | `lib/str.asm` | [[str_eq]] | string equality |
@@ -315,6 +333,46 @@ One byte each in `.data`, 0 or 1. The macros [[term_hide_cursor]] / [[term_show_
 - `rax` = 0 at end of input, `-errno` on a read error.
 - The line lives in the reader's buffer and is valid until the next call.
 - A line longer than the 65536-byte buffer comes back in buffer-sized pieces with `rcx` = 0.
+
+## lib/dir.asm
+System calls only; handles come from `nk_mem_alloc` ([[#lib/heap.asm]]). See [[dir.inc]].
+
+### nk_dir_open
+`NkDir *nk_dir_open(const char *path)` → handle or -errno. `openat(AT_FDCWD, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)` and a heap block of `NkDir_size` bytes (fd, position, length, 32 KiB buffer). -ENOMEM if the heap is out of memory (the descriptor is closed again).
+
+### nk_dir_open_at
+`NkDir *nk_dir_open_at(int dirfd, const char *name)` → handle or -errno. The same, with `name` relative to `dirfd`.
+
+### nk_dir_next
+`nk_dir_next(NkDir *h)` → `rax` = name (in the handle's buffer, valid until the next call), 0 at the end, -errno on a `getdents64` error; `rdx` = `DT_*` type. Skips `.` and `..`. A `d_type` of `DT_UNKNOWN` is replaced by the type from `fstatat(fd, name, AT_SYMLINK_NOFOLLOW)`.
+
+### nk_dir_close
+`long nk_dir_close(NkDir *h)` → 0 or -errno from `close`; the block is freed either way.
+
+### nk_dir_walk
+`nk_dir_walk(const char *path, long (*cb)(const char *path, long type, long depth, void *ctx), void *ctx)` → `rax` = 0, or 1 if `cb` returned `WALK_STOP`; `rdx` = number of errors passed to `cb` (calls with `type` < 0).
+- Pre-order, depth first; the start is `fstatat`ed with `AT_SYMLINK_NOFOLLOW` and reported at depth 0.
+- Subdirectories are opened with `openat(parent_fd, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)`; links are never followed.
+- Uses about 8.5 KiB of stack (the path buffer and one handle pointer per level), one open descriptor per level being read, and one 32 KiB heap buffer per level, allocated the first time that level is reached and freed at the end.
+- `cb` is called with `rsp` 16-byte aligned and must follow the C convention. Reentrant (no static data).
+
+### nk_path_join
+`unsigned long nk_path_join(char *dst, const char *a, const char *b, unsigned long size)` → length of the full result; writes at most `size` bytes, NUL included.
+
+### nk_path_base
+`char *nk_path_base(const char *s)` → pointer after the last `/` of `s`, or `s`.
+
+### nk_path_dir
+`unsigned long nk_path_dir(char *dst, const char *s, unsigned long size)` → length of the directory part (Python's `os.path.dirname`); writes at most `size` bytes.
+
+### nk_path_ext
+`char *nk_path_ext(const char *s)` → pointer to the extension's `.`, or to the terminating NUL (Python's `os.path.splitext`).
+
+### nk_file_type, nk_file_size, nk_is_dir
+`long nk_file_type(const char *path)` → `DT_*` (`lstat`) or -errno; `long nk_file_size(const char *path)` → `st_size` (`stat`) or -errno; `long nk_is_dir(const char *path)` → 1 / 0 (`stat`). All use `newfstatat(AT_FDCWD, ...)` with a `struct stat` on their own stack.
+
+### nk_glob_match
+`long nk_glob_match(const char *pattern, const char *s)` → 1 / 0, as `fnmatch(pattern, s, 0) == 0` in the C locale. No memory, no recursion: one remembered `*` with backtracking.
 
 ## lib/fmt.asm
 

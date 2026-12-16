@@ -77,6 +77,7 @@ Each include file is a layer. Include only what a program needs.
 | [[map.inc]] | hash maps from string keys to values: lookups, counting | nothing |
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
 | [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys, arrow keys, line input | nothing |
+| [[dir.inc]] | directories, whole-tree walks, paths, shell patterns (`glob_match`) | nothing |
 | [[spawn.inc]] | run other programs: wait, capture output, feed input, pipes, background jobs with time limits | nothing |
 | [[args.inc]] | command-line arguments and environment variables (`arg`, `env_get`) | nothing |
 | [[time.inc]] | clocks, `sleep_ms`, dates (`time_format`, UTC) | nothing |
@@ -131,6 +132,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 | [[Application - notes]] | a GTK text editor: buttons, shortcuts, file dialogs, unsaved-changes prompt (2 files) |
 | [[Application - snake]] | an SDL2 game: fixed-step loop, turn queue, doubles, random food, test modes that check rules and picture (3 files) |
 | [[Application - breakout]] | an SDL2 game with double-precision ball physics, a pixel font for the score, and a mode that checks the physics after every step (3 files) |
+| [[Application - ff]] | find files by name, type, size and depth: a small `find` built on `dir_walk` (1 file) |
 | [[Application - view]] | a file viewer with search and highlighted matches: the ncurses.inc model program (3 files) |
 
 ## How do I…
@@ -144,6 +146,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 - [[Recipe - GTK Application]] / [[Recipe - Drawing with Cairo]]
 - [[Recipe - SDL2 Game Loop]]
 - [[Recipe - TCP Server]]
+- [[Recipe - Walk a Directory Tree]]: every file below a directory, with `dir_walk`
 - [[Recipe - Run Other Programs]]: run, capture output, feed input, pipelines, time limits ([[spawn.inc]])
 - [[Recipe - Run Another Program]]: the same with fork, execve and wait4 by hand
 - [[Recipe - Allocate Memory]]

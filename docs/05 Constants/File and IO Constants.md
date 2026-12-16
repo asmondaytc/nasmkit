@@ -1,10 +1,10 @@
 ---
 tags: [constants]
-source: include/syscalls.inc, include/file.inc
+source: include/syscalls.inc, include/file.inc, include/dir.inc
 ---
 # File and IO Constants
 
-Standard descriptors, `open` flags, `*at` flags, access modes, `lseek` origins, `fcntl` commands, `struct stat` offsets, `struct iovec`, `getrandom` flags ([[syscalls.inc]]) and the line-reader buffer size ([[file.inc]]).
+Standard descriptors, `open` flags, `*at` flags, access modes, `lseek` origins, `fcntl` commands, `struct stat` offsets, `struct iovec`, `getrandom` flags ([[syscalls.inc]]), the line-reader buffer size ([[file.inc]]) and the directory entry types and walk results ([[dir.inc]]).
 
 ## Standard file descriptors
 | Name | Value | Meaning |
@@ -144,7 +144,33 @@ For [[sys_getrandom]].
 |---|---|---|
 | `NK_READER_BUFSZ` | 65536 | buffer size of an `NkReader` ([[file.inc]]); longer lines come back from [[read_line]] in pieces of this size |
 
+## Directory entry types
+Defined in [[dir.inc]]. The type of an entry, as [[dir_next]], [[dir_walk]] and [[file_type]] give it. It is the `d_type` byte of a [[sys_getdents64]] record, and also `(st_mode >> 12) & 15` of a `struct stat`.
+
+| Name | Value | Meaning |
+|---|---|---|
+| `DT_UNKNOWN` | 0 | the file system did not say (`dir_next` then asks with `fstatat`) |
+| `DT_FIFO` | 1 | named pipe |
+| `DT_CHR` | 2 | character device (`/dev/null`, a terminal) |
+| `DT_DIR` | 4 | directory |
+| `DT_BLK` | 6 | block device (a disk) |
+| `DT_REG` | 8 | regular file |
+| `DT_LNK` | 10 | symbolic link |
+| `DT_SOCK` | 12 | Unix socket |
+
+Results of a [[dir_walk]] callback, and limits:
+
+| Name | Value | Meaning |
+|---|---|---|
+| `WALK_CONTINUE` | 0 | go on (into this directory too) |
+| `WALK_SKIP` | 1 | do not go into this directory |
+| `WALK_STOP` | 2 | end the walk |
+| `PATH_MAX` | 4096 | longest path the kernel takes, with its NUL |
+| `NK_WALK_MAX_DEPTH` | 512 | levels [[dir_walk]] goes down at most (one open directory per level) |
+| `NK_DIR_BUFSZ` | 32768 | `getdents64` buffer in each [[dir_open]] handle (`struc NkDir`: `.fd`, `.pos`, `.len`, `.buf`) |
+| `O_NOFOLLOW` | 0x20000 | `open` flag: fail with `-ELOOP` if the last part of the path is a symbolic link |
+
 ## See also
-- [[syscalls.inc]], [[file.inc]]
+- [[syscalls.inc]], [[file.inc]], [[dir.inc]]
 - [[Errno Values]]
 - [[sys_open]], [[sys_lseek]], [[sys_stat]]
