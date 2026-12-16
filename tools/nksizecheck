@@ -23,6 +23,11 @@ def check(path):
     out = []
     for n, raw in enumerate(open(path, encoding="utf-8", errors="replace"), 1):
         code = raw.split(";", 1)[0].rstrip()
+        c = re.match(r"^\s*(?:[\w.$?@]+:\s*)?(v?cvtsi2s[sd])\s+[^,]+,\s*(?:[^,]+,\s*)?\[", code, re.I)
+        if c:   # the integer source is memory without a size: NASM reads a dword
+            out.append(f"{path}:{n}: warning: memory operand has no size ({c.group(1).lower()} .., [..]); "
+                       "NASM reads a dword: write dword or qword [nkbuild]")
+            continue
         m = line_re.match(code)
         if not m: continue
         op, rest = m.group(1).lower(), m.group(2).strip()
