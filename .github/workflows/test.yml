@@ -1,0 +1,28 @@
+# make test on every push: Debian (as on the development machine, which
+# has NASM 3), run as a normal user so the permission checks mean what
+# they say. Checks that need a display or the Lite XL AppImage skip.
+name: test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: debian:sid
+    timeout-minutes: 30
+    steps:
+      - name: Install the tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            nasm binutils gcc g++ make python3 pkg-config file git ca-certificates \
+            libncurses-dev libgtk-3-dev libsdl2-dev libssl-dev \
+            gdb tmux fakeroot dpkg-dev procps util-linux bsdextrautils
+      - uses: actions/checkout@v4
+      - name: Versions
+        run: nasm -v; gcc --version | head -1; python3 --version; tools/nkcheck || true
+      - name: make test (as a normal user)
+        run: |
+          useradd -m tester
+          chown -R tester .
+          su tester -c "make test"

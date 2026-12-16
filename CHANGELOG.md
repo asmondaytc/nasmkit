@@ -1,0 +1,48 @@
+# Changelog
+
+## 0.2.0 - 2026-12-16
+
+### New layers
+- **dir.inc**: read directories, walk whole trees with a callback, join and split paths, file type and size, shell patterns (`glob_match`, as `fnmatch`).
+- **spawn.inc**: run other programs: `run`, `run_cmd`, `run_shell`, output capture, input, pipes, background jobs, waiting with time limits; `PATH` search like a shell, no leaked file descriptors.
+- **net.inc**: TCP without libc: IPv4 addresses, name lookup (hosts file, then a real DNS query), connect and listen with timeouts, reliable send and receive.
+- **hash.inc**: xxHash64 (about 16 GB/s) and SHA-256 (with the CPU's SHA instructions when present), on memory, streams and files.
+- **simd.inc**: `cpu_has`, `cpu_require`, `cpu_name` for 30 CPU features.
+- **ncurses.inc** helpers: `curses_start` / `curses_end` (the terminal comes back after `die`, `fail` and crashes), `mvprint`, `curses_color`, `curses_key`, `curses_size`.
+- **str.inc**: `utf8_decode`, `char_width`, `str_width` (terminal columns, from Unicode 16 data).
+- **vec.inc**: `vec_sort` (stable; as fast as C's `qsort`) and `vec_sort_unstable` (in place, no memory).
+- **syscalls.inc**: 31 more system calls (epoll, waitid, pread/pwrite, readv/writev, mprotect, madvise, mremap, getrandom, clock_nanosleep, link, the `*at` calls ...).
+
+### New programs
+- **apps/dupes**: a duplicate-file finder: report, delete or hard-link the copies, by a rule or chosen by hand on a full screen; a plan, a question, and a last check before anything is removed.
+- **apps/view**: a file viewer with search and highlighting (ncurses).
+- **apps/ff**: a small `find`. **apps/httpd**: a static-file web server.
+- Examples: `par` (parallel job runner), `http_get`, `sha256sum`.
+
+### Tools
+- **nkgdb**: gdb with nasmkit commands (registers with changes marked, macro listings, heap blocks, Vec and Map contents, crash explanations).
+- **nkaddr**: source line to code address (breakpoints in edb); F9 in Lite XL copies them.
+- **nkbuild --static**; layers found through your own include files; a too-large constant is an error.
+- **make deb**: a Debian package. **make bench**: assembly vs C++ vs Python.
+- **Lite XL**: errors and warnings marked in the code (F4 / Shift+F4), build on save.
+
+### Safer memory
+- Big blocks never reuse an address: a double free is always caught, use after free and overruns crash at the faulty line.
+- Freed small blocks wait in a holding area: double frees and writes after free are reported.
+- `NK_HEAP_DEBUG=1`: every block on its own pages, every memory bug stops at its line.
+
+### Course and documentation
+- Lesson 13 (full-screen programs with ncurses) and lesson 14 (SIMD); 103 tested course programs.
+- A benchmark write-up: the same program in assembly, C++ and Python.
+- 570+ notes; every macro documented, every complete program in the docs built by the tests.
+
+### Fixes
+- An audit fixed: `proc` names not released at `endproc`, constants named like registers missed by the size check, map tables growing without limit, dates before 1970, `term_read_line` with size 0, crash reports with a garbage `rbp`, incremental builds in paths with spaces, and more.
+- `proc` now refuses argument and local names that are instructions (`cmp`, `test` ...) or segment registers.
+
+### Tests
+- `make test`: about 350 checks, including fuzzing against Python models, an ABI checker for the library, the full-screen programs driven through tmux, and every program in the docs.
+
+## 0.1.0 - 2026-12-15
+
+The first version: the macro layers (system calls, printing and formatting, strings, files, heap, vectors, maps, `proc` and structured control flow, the terminal, ncurses, GTK 3, SDL2, games), `nkbuild` and `nknew`, the Lite XL plugin and theme, crash reports with source lines, the applications todo, notes, Snake and Breakout, a 12-lesson course, the Obsidian manual, `make install`.

@@ -342,8 +342,9 @@ config.plugins.nasmkit = {
 
 ## Tested with
 
-NASM 3.01, GTK 3.24.52, SDL2 2.32 (sdl2-compat), ncurses 6.6, edb 1.3.0,
-Lite XL 2.1.8. Debian, x86-64, December 2026.
+NASM 3.01, GTK 3.24.52, SDL2 2.32 (sdl2-compat), ncurses 6.6, edb 1.3.0, gdb 18.1,
+Lite XL 2.1.8, g++ 16.2, OpenSSL 3.6 (the benchmark). Debian, x86-64, December 2026.
+Every push is tested on GitHub (Debian sid) by `.github/workflows/test.yml`.
 
 ## How fast is it?
 

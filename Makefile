@@ -62,7 +62,7 @@ KITDIR   = $(PREFIX)/share/nasmkit
 BINDIR   = $(PREFIX)/bin
 VERSION := $(shell cat VERSION)
 BIN_TOOLS := nkbuild nknew nkaddr nkgdb # linked into BINDIR / /usr/bin
-KIT_FILES := include templates tools docs editor course VERSION README.md LICENSE
+KIT_FILES := include templates tools docs editor course VERSION README.md LICENSE CHANGELOG.md
 
 .PHONY: install uninstall install-editor dist deb
 install: lib
