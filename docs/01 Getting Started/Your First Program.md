@@ -166,7 +166,7 @@ With the plugin installed ([[Installation and Toolchain#Lite XL]]):
    ```
 6. Make a mistake on purpose: change `print_udec` to `print_udecc` and press F7. The status bar shows the error and the cursor jumps to the line:
    ```text
-   nasmkit: build failed: /home/you/asm/first.asm:14: error: instruction expected, found `print_udecc rbx'  (Ctrl+F7 for full log)
+   nasmkit: build failed: /home/you/asm/first.asm:14: error: instruction expected, found `print_udecc rbx'  (Shift+F7 for full log)
    ```
    A misspelt macro name looks like an unknown instruction to NASM.
 7. Press **Shift+F9** to open the program in gdb (through [[nkgdb]], in its TUI), or **F9** for edb. Continue with [[Debugging with edb and gdb]].

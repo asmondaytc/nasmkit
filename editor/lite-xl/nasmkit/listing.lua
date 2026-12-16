@@ -1,7 +1,7 @@
 -- =============================================================================
 --  listing.lua - machine code next to the source, macro expansions (nasmkit)
 -- =============================================================================
---    Ctrl+Alt+L  nasmkit:toggle-machine-code  a column right of the code: for
+--    Ctrl+Alt+M  nasmkit:toggle-machine-code  a column right of the code: for
 --                each line its offset in its section and its bytes (a macro
 --                line: "print: 31 bytes"); the status bar gives the size of
 --                the proc at the caret
@@ -350,7 +350,7 @@ return function(nk)
   })
 
   keymap.add({
-    ["ctrl+alt+l"] = "nasmkit:toggle-machine-code",
+    ["ctrl+alt+m"] = "nasmkit:toggle-machine-code",
     ["ctrl+alt+e"] = "nasmkit:expand-macro",
   })
 

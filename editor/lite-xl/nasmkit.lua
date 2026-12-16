@@ -9,7 +9,7 @@
 --    F9          nasmkit:debug-edb      build, then open it in edb (F8 breakpoints
 --                                       copied to the clipboard as addresses)
 --    Shift+F9    nasmkit:debug-gdb      build, then tools/nkgdb -t (gdb) in a terminal
---    Ctrl+F7     nasmkit:show-log       open the last build's full output
+--    Shift+F7    nasmkit:show-log       open the last build's full output
 --    Ctrl+Alt+N  nasmkit:new-program    new .asm file from a template
 --    F1          nasmkit:help           the docs note for the word at the caret
 --    F12         nasmkit:goto-definition  find where a label/proc/macro is defined
@@ -549,7 +549,7 @@ local function build(on_ok)
         end
       end
       first = first or ("exit code " .. tostring(rc))
-      core.error("nasmkit: build failed: %s  (Ctrl+F7 for full log)", first)
+      core.error("nasmkit: build failed: %s  (Shift+F7 for full log)", first)
       jump_to_first_error()
     end
   end)
@@ -617,7 +617,7 @@ local function request_background_build(target, dir)
           local counts = count_text()
           core.log_quiet("nasmkit: background build failed: %s", name)
           core.status_view:show_message("!", style.error, "nasmkit: build of " .. name .. " failed"
-            .. (counts ~= "" and ("  (" .. counts .. ": F4 goes to them)") or "  (Ctrl+F7 for the log)"))
+            .. (counts ~= "" and ("  (" .. counts .. ": F4 goes to them)") or "  (Shift+F7 for the log)"))
         end
       end
     end
@@ -1002,6 +1002,88 @@ end)
 -- ---- breakpoints: F8 toggles; Shift+F9 starts gdb stopped at them -------------
 local breakpoints = {}           -- [abs_filename] = { [line] = true }
 
+-- ---- breakpoints follow edits, and are kept between sessions -------------------
+-- Same rules as the error marks: lines inserted or removed above a breakpoint
+-- move it; deleting its whole line removes it. They are saved (with the
+-- file's line numbers at that moment) in USERDIR/nasmkit_breakpoints.lua
+-- when they change and when a file is saved, and read at start-up.
+local bp_file = USERDIR .. PATHSEP .. "nasmkit_breakpoints.lua"
+
+local function save_breakpoints()
+  local out = { "-- nasmkit breakpoints (F8); written by the plugin\nreturn {\n" }
+  local files = {}
+  for file in pairs(breakpoints) do table.insert(files, file) end
+  table.sort(files)
+  for _, file in ipairs(files) do
+    local lines = {}
+    for l in pairs(breakpoints[file]) do table.insert(lines, l) end
+    table.sort(lines)
+    if #lines > 0 then
+      table.insert(out, string.format("  [%q] = { %s },\n", file, table.concat(lines, ", ")))
+    end
+  end
+  table.insert(out, "}\n")
+  local f = io.open(bp_file, "w")
+  if f then f:write(table.concat(out)); f:close() end
+end
+
+local function load_breakpoints()
+  local chunk = loadfile(bp_file)
+  if not chunk then return end
+  local ok, t = pcall(chunk)
+  if not ok or type(t) ~= "table" then return end
+  for file, lines in pairs(t) do
+    if type(file) == "string" and type(lines) == "table" and system.get_file_info(file) then
+      local set = {}
+      for _, l in ipairs(lines) do if type(l) == "number" then set[l] = true end end
+      if next(set) then breakpoints[file] = set end
+    end
+  end
+end
+load_breakpoints()
+
+local bp_raw_insert = Doc.raw_insert
+function Doc:raw_insert(line, col, text, ...)
+  local set = self.abs_filename and breakpoints[self.abs_filename]
+  if set then
+    local _, n = text:gsub("\n", "")
+    if n > 0 then
+      local lead = #((self.lines[line] or ""):match("^[ \t]*"))
+      local moved = {}
+      for b in pairs(set) do
+        if b > line or (b == line and col <= lead + 1) then moved[b + n] = true else moved[b] = true end
+      end
+      breakpoints[self.abs_filename] = moved
+    end
+  end
+  return bp_raw_insert(self, line, col, text, ...)
+end
+
+local bp_raw_remove = Doc.raw_remove
+function Doc:raw_remove(line1, col1, line2, col2, ...)
+  local set = self.abs_filename and breakpoints[self.abs_filename]
+  if set and line2 > line1 then
+    local head_kept = (self.lines[line1] or ""):sub(1, col1 - 1):match("%S") ~= nil
+    local tail_kept = (self.lines[line2] or ""):sub(col2):match("%S") ~= nil
+    local moved = {}
+    for b in pairs(set) do
+      if b > line2 then moved[b - (line2 - line1)] = true
+      elseif b == line2 then if tail_kept then moved[line1] = true end
+      elseif b == line1 then if head_kept then moved[b] = true end
+      elseif b < line1 then moved[b] = true end
+    end
+    breakpoints[self.abs_filename] = moved
+  end
+  return bp_raw_remove(self, line1, col1, line2, col2, ...)
+end
+
+local bp_doc_save = Doc.save
+function Doc:save(...)
+  local res = bp_doc_save(self, ...)
+  if self.abs_filename and breakpoints[self.abs_filename] then save_breakpoints() end
+  return res
+end
+
 local function toggle_breakpoint()
   local doc = core.active_view and core.active_view.doc
   if not (doc and doc.abs_filename) then return end
@@ -1011,6 +1093,7 @@ local function toggle_breakpoint()
   set[line] = (not set[line]) or nil
   core.log_quiet("nasmkit: breakpoint %s at %s:%d", set[line] and "set" or "removed",
                  common.basename(doc.abs_filename), line)
+  save_breakpoints()
 end
 
 local function gdb_breakpoint_args()
@@ -1091,6 +1174,7 @@ command.add(nil, {
   ["nasmkit:toggle-breakpoint"] = toggle_breakpoint,
   ["nasmkit:clear-breakpoints"] = function()
     breakpoints = {}
+    save_breakpoints()
     core.log("nasmkit: all breakpoints removed")
   end,
   ["nasmkit:next-diagnostic"] = function() step_diagnostic(1) end,
@@ -1206,7 +1290,7 @@ keymap.add {
   ["f5"]       = "nasmkit:run",
   ["f9"]       = "nasmkit:debug-edb",
   ["shift+f9"] = "nasmkit:debug-gdb",
-  ["ctrl+f7"]  = "nasmkit:show-log",
+  ["shift+f7"]  = "nasmkit:show-log",
   ["ctrl+alt+n"] = "nasmkit:new-program",
   ["f1"]         = "nasmkit:help",
   ["f12"]        = "nasmkit:goto-definition",
@@ -1384,6 +1468,7 @@ local nk = {
   clear_diagnostics = clear_diagnostics, line_diagnostics = line_diagnostics,
   diagnostics = function() return diag_order end,
   breakpoints = function() return breakpoints end,
+  save_breakpoints = save_breakpoints,
   gdb_breakpoint_args = gdb_breakpoint_args,
   show_panel = show_panel, append_panel = append_panel, close_panel = close_panel,
   on_build = on_build,

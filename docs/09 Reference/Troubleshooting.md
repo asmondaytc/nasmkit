@@ -214,7 +214,7 @@ from `print_udec eax`, `print_udec ax`, `print_udec al`, `print_udec word [x]`, 
 
 from `print_hex 0xffffffff` or `print_udec 0x123456789`.
 
-**Cause:** a macro argument is pushed, and `push` takes at most a **signed 32-bit** immediate (−2147483648 … 2147483647), sign-extended to 64 bits. nasmkit macros refuse numeric literals outside that range. A `%define`/`equ` constant that is too large is not caught by the check: you get only NASM's **warning**, the build succeeds, and the value is wrong (`0xffffffff` becomes `0xffffffffffffffff`, `0x123456789` becomes `0x23456789`). The Lite XL plugin does not jump to warnings; check the build log (Ctrl+F7).
+**Cause:** a macro argument is pushed, and `push` takes at most a **signed 32-bit** immediate (−2147483648 … 2147483647), sign-extended to 64 bits. nasmkit macros refuse numeric literals outside that range. A `%define`/`equ` constant that is too large is not caught by the check: you get only NASM's **warning**, the build succeeds, and the value is wrong (`0xffffffff` becomes `0xffffffffffffffff`, `0x123456789` becomes `0x23456789`). The Lite XL plugin does not jump to warnings; check the build log (Shift+F7).
 
 **Fix:** load the constant into a register with `mov` (any 64-bit value), then pass the register:
 
@@ -597,7 +597,7 @@ Make breakpoint pending on future shared library load? (y or [n])
 
 ### Lite XL does not jump to the error
 
-The plugin jumps to the first `FILE:LINE: error:` line. Warnings and linker errors have no such line: see [[Lite XL Workflow#Jumping to the error]]. Press Ctrl+F7 for the full build log.
+The plugin jumps to the first `FILE:LINE: error:` line. Warnings and linker errors have no such line: see [[Lite XL Workflow#Jumping to the error]]. Press Shift+F7 for the full build log.
 
 ## See also
 - [[Clobbered Registers]]

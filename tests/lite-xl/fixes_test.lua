@@ -73,6 +73,23 @@ _start:
     coroutine.yield(0.1)
     local line = core.active_view.doc:get_selection()
     check("f12-local-label-scope", line == 12 and core.command_view ~= core.active_view, line)
+    -- ---- breakpoints follow edits and are saved -----------------------------------
+    core.root_view:open_doc(d)
+    d:set_selection(13, 1)                      -- "    dec rcx" under second:
+    command.perform("nasmkit:toggle-breakpoint")
+    d:set_selection(1, 1)
+    d:insert(1, 1, "; one\n; two\n")             -- two lines above it
+    local set = nk.breakpoints()[d.abs_filename] or {}
+    check("breakpoint-moves-down", set[15] and not set[13], next(set))
+    d:remove(4, 1, 5, 1)                        -- a line above it goes
+    set = nk.breakpoints()[d.abs_filename] or {}
+    check("breakpoint-moves-up", set[14] and not set[15], next(set))
+    d:save()
+    local saved = io.open(USERDIR .. "/nasmkit_breakpoints.lua"):read("*a")
+    check("breakpoints-saved", saved:find(d.abs_filename, 1, true) and saved:find("{ 14 }", 1, true), saved)
+    d:remove(14, 1, 15, 1)                      -- its own line deleted: gone
+    set = nk.breakpoints()[d.abs_filename] or {}
+    check("breakpoint-removed-with-line", next(set) == nil, next(set))
     -- ---- F7 on an .inc of a project; the build hook ------------------------------
     local proj = tmp .. "/proj"
     os.execute(string.format("%s/tools/nknew project %s >/dev/null 2>&1", root, proj))

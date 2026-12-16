@@ -1,5 +1,5 @@
 -- mod-version:3
--- listing_test.lua - the machine-code column (Ctrl+Alt+L) and the macro
+-- listing_test.lua - the machine-code column (Ctrl+Alt+M) and the macro
 -- expansion panel (Ctrl+Alt+E) of editor/lite-xl/nasmkit/listing.lua, on
 -- tests/nklist/small.asm (a copy in $NK_TMP, so it can be edited) and on
 -- the seek and httpd projects.
@@ -22,7 +22,7 @@ core.add_thread(function()
     local nk = require("plugins.nasmkit").nk
     local L = nk.modules.listing
     check("loaded", type(L) == "table" and L.column_text ~= nil, type(L))
-    check("keys", keymap.map["ctrl+alt+l"] and keymap.map["ctrl+alt+l"][1] == "nasmkit:toggle-machine-code"
+    check("keys", keymap.map["ctrl+alt+m"] and keymap.map["ctrl+alt+m"][1] == "nasmkit:toggle-machine-code"
           and keymap.map["ctrl+alt+e"] and keymap.map["ctrl+alt+e"][1] == "nasmkit:expand-macro")
     check("palette", command.map["nasmkit:toggle-machine-code"] ~= nil and command.map["nasmkit:expand-macro"] ~= nil)
 

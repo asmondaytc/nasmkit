@@ -8,14 +8,14 @@ nasmkit's macros ([[print]], [[proc]], [[.if]], [[invoke]] ...) keep programs sh
 
 | Key | Command | What it does |
 |---|---|---|
-| Ctrl+Alt+L | `nasmkit:toggle-machine-code` | a column right of the code: each line's offset and bytes; a macro line's total size |
+| Ctrl+Alt+M | `nasmkit:toggle-machine-code` | a column right of the code: each line's offset and bytes; a macro line's total size |
 | Ctrl+Alt+E | `nasmkit:expand-macro` | a panel with every instruction the caret's line becomes, with offsets and bytes |
 
 Both are also in the command palette (Ctrl+Shift+P, type `nasmkit`). On the command line, [[nklist]] prints the same facts.
 
-## The machine-code column (Ctrl+Alt+L)
+## The machine-code column (Ctrl+Alt+M)
 
-Press Ctrl+Alt+L in a `.asm` file. A dim column appears to the right of the code (at character column 48, or further right after a long line), so the code itself stays as it was. For `tests/nklist/small.asm`:
+Press Ctrl+Alt+M in a `.asm` file. A dim column appears to the right of the code (at character column 48, or further right after a long line), so the code itself stays as it was. For `tests/nklist/small.asm`:
 
 ```text
 proc add2, a, b                                 0000  proc: 16 bytes

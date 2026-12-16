@@ -13,7 +13,7 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | F5 | `nasmkit:run` | build, then run the program in a terminal |
 | F9 | `nasmkit:debug-edb` | build, then open the program in edb |
 | Shift+F9 | `nasmkit:debug-gdb` | build, then run [[nkgdb]] (gdb with the nasmkit commands) on it in a terminal |
-| Ctrl+F7 | `nasmkit:show-log` | open the full output of the last build |
+| Shift+F7 | `nasmkit:show-log` | open the full output of the last build |
 | Ctrl+Alt+N | `nasmkit:new-program` | new program or project from a template (see [[Starting a Program with nknew]]) |
 | F1 | `nasmkit:help` | open the docs note for the macro or instruction under the cursor |
 | F12 | `nasmkit:goto-definition` | jump to where the label, proc, macro, constant or struc under the cursor is defined |
@@ -25,7 +25,7 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Shift+F6 | `nasmkit:run-test-at-caret` | run only the testcase the caret is in |
 | Ctrl+F5 | `nasmkit:run-in-panel` | build, then run with the output in a panel (exit status, time limit, stdin /dev/null; args via `nasmkit:set-run-arguments`) |
 | Ctrl+Shift+F5 | `nasmkit:toggle-run-on-save` | run the program into the panel after each successful build on save (like `nk watch`) |
-| Ctrl+Alt+L | `nasmkit:toggle-machine-code` | a column right of the code with each line's offset and bytes, a macro line's total size; the status bar gives the size of the proc at the caret ([[Lite XL - Machine Code and Macros]]) |
+| Ctrl+Alt+M | `nasmkit:toggle-machine-code` | a column right of the code with each line's offset and bytes, a macro line's total size; the status bar gives the size of the proc at the caret ([[Lite XL - Machine Code and Macros]]) |
 | Ctrl+Alt+E | `nasmkit:expand-macro` | a panel with every instruction the caret's line becomes (nested macros flattened), with offsets and bytes |
 | Ctrl+F9 | `nasmkit:debug-start` | build and debug in the editor: run to the F8 breakpoints, current line marked, registers panel ([[Lite XL - Debugging in the Editor]]) |
 | F10 / Shift+F10 | `nasmkit:debug-step-over` / `-step-into` | during a session: one source line (a macro line is one step) / into a call or invoke |
@@ -56,7 +56,7 @@ Build, run and debug work on the **active document**, which must be a saved file
 2. `nkbuild FILE.asm` runs in the background, in the file's directory. The editor stays usable. Pressing F7 again while it runs shows `nasmkit: a build is already running`.
 3. All output (stdout and stderr together) is written to the build log.
 4. On success the status bar shows `nasmkit: built /path/to/build/prog`, followed by `(2 warnings: F4 goes to them)` when there were warnings.
-5. On failure it shows the first line that contains `error:` or `fatal:` (or, for a link failure, `undefined reference`), then `(Ctrl+F7 for full log)`, and the cursor jumps to that error.
+5. On failure it shows the first line that contains `error:` or `fatal:` (or, for a link failure, `undefined reference`), then `(Shift+F7 for full log)`, and the cursor jumps to that error.
 6. Either way every error and warning is marked in the code ([[#Diagnostics]]).
 
 ### Jumping to the error
@@ -86,7 +86,7 @@ What is recognised:
 | `prog.asm:7: warning: memory operand has no size ... [nkbuild]` | nkbuild's size check (`tools/nksizecheck`) | warning |
 | `` prog.asm:6:(.text+0x6): undefined reference to `x' `` | ld (also when gcc links) | error |
 
-Lines without a line number (`collect2: error: ld returned 1 exit status`) are not marked; the status bar and the log (Ctrl+F7) have them. NASM's `` ... from macro `foo' defined here `` lines only point at the macro and are skipped: the error is marked on the line that used the macro.
+Lines without a line number (`collect2: error: ld returned 1 exit status`) are not marked; the status bar and the log (Shift+F7) have them. NASM's `` ... from macro `foo' defined here `` lines only point at the macro and are skipped: the error is marked on the line that used the macro.
 
 ### Moving between them (F4, Shift+F4)
 
@@ -113,11 +113,11 @@ in `init.lua` (or the command `nasmkit:toggle-build-on-save` for the current ses
 - saves that come quickly after each other (Save All, or Ctrl+S pressed twice) start one build, 0.3 seconds after the last one (`config.plugins.nasmkit.build_on_save_delay`). A save during a build starts one more build when it ends, so the marks always end up matching the saved files.
 - F7 and friends wait for a running background build and then build as usual. The saves F7 itself makes do not start background builds.
 
-The build log (Ctrl+F7) always holds the output of the last build, background or not.
+The build log (Shift+F7) always holds the output of the last build, background or not.
 
-### The build log (Ctrl+F7)
+### The build log (Shift+F7)
 
-The full output of the last build is kept in `~/.config/lite-xl/nasmkit_last_build.log` and Ctrl+F7 opens it as a document. It contains the `nasm` and `ld`/`gcc` command lines, every warning and error, and the `built:` line. If no build has run yet, the status bar says `nasmkit: no build log yet`.
+The full output of the last build is kept in `~/.config/lite-xl/nasmkit_last_build.log` and Shift+F7 opens it as a document. It contains the `nasm` and `ld`/`gcc` command lines, every warning and error, and the `built:` line. If no build has run yet, the status bar says `nasmkit: no build log yet`.
 
 ### Projects
 
@@ -149,7 +149,7 @@ The program gets no command-line arguments. To pass arguments or redirect input,
 
 ### Breakpoints (F8)
 
-F8 toggles a breakpoint on the line with the cursor; a red square in the gutter marks it, and the status bar logs `nasmkit: breakpoint set at ui.asm:42`. Breakpoints belong to the file and line, for as long as Lite XL runs (they are not saved), and are passed to gdb as `FILE:LINE` with the full path ([[Debugging with edb and gdb#Always name the file in a line breakpoint]]). Lines are not tracked as you edit: after inserting lines above a breakpoint, toggle it again on the new line. Command `nasmkit:clear-breakpoints` removes them all.
+F8 toggles a breakpoint on the line with the cursor; a red square in the gutter marks it, and the status bar logs `nasmkit: breakpoint set at ui.asm:42`. Breakpoints belong to the file and line and follow your edits like the error marks: lines inserted or deleted above a breakpoint move it, and deleting its own line removes it. They are kept between sessions in `~/.config/lite-xl/nasmkit_breakpoints.lua` (written when you set or remove one and when you save the file). They are passed to gdb as `FILE:LINE` with the full path ([[Debugging with edb and gdb#Always name the file in a line breakpoint]]). Command `nasmkit:clear-breakpoints` removes them all.
 
 Both build first, so the debugger always sees the current code. [[Debugging with edb and gdb]] covers both debuggers.
 

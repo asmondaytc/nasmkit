@@ -335,7 +335,7 @@ ln -s ~/development/nasmkit/editor/lite-xl/nasmkit.lua ~/.config/lite-xl/plugins
 | F5 | build and run in a terminal |
 | F9 | build and open in edb |
 | Shift+F9 | build and open `gdb -tui` in a terminal |
-| Ctrl+F7 | show the last build's full output |
+| Shift+F7 | show the last build's full output |
 | Ctrl+Alt+N | new program from a template (pick template, then path) |
 | F1 | the docs note for the macro or instruction under the cursor |
 | F12 | go to the definition of a label, proc, macro, constant or struc |
