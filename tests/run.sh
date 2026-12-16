@@ -410,6 +410,11 @@ assert lines(4)[0] == "     1 line 1" and lines(4)[2] == "     3 tab     here", 
 assert len(lines(5)) == 10 and "lines 1-9 of 100" in lines(5)[9], "resize"
 assert rest.strip() == "[exit 0]", rest
 PY
+  printf '日本語のテキスト\tafter tab\n1234567😀z\ne\xcc\x81 combining\nbad \xff\xfe bytes\n' > "$TMP/wide.txt"
+  printf 'snap\nkeys: Right\nsnap\nkeys: q\n' > "$K/wide"
+  out=$(tests/tmux_screen.sh "$K/wide" "$V" "$TMP/wide.txt")
+  [[ "$out" == *$'日本語のテキスト        after tab\n1234567😀z\ne\xcc\x81 combining\nbad ?? bytes'* && "$out" == *$'----\nテキスト        after tab\n z\n'* ]] \
+    && ok "view: wide characters, emoji, combining accents, broken bytes, cut at the edge" || bad "view wide characters" "$out"
   out=$("$V" /nonexistent 2>&1); [[ $? -eq 1 && "$out" == "view: /nonexistent: No such file or directory" ]] && ok "view: a missing file is reported" || bad "view missing file" "$out"
   : > "$TMP/empty.txt"; printf 'a\r\nb\r\nlast' > "$TMP/crlf.txt"
   printf 'keys: G\nsnap\nkeys: q\n' > "$K/end"
@@ -422,6 +427,18 @@ fi
 
 echo "== more syscalls"
 diff <(tests/build/syscalls2_test 2>&1) tests/syscalls2_test.expected >/dev/null && ok "syscalls: 30 more macros (epoll, waitid, pread, mprotect, getrandom ...)" || bad "syscalls2" "$(diff <(tests/build/syscalls2_test 2>&1) tests/syscalls2_test.expected | head -5)"
+
+echo "== UTF-8"
+tests/build/utf8_test widths > "$TMP/widths.bin"
+python3 -I - "$ROOT" "$TMP/widths.bin" <<'PY' && ok "char_width: all 1114112 code points match Python's Unicode data" || bad "char_width"
+import sys, importlib.util
+spec = importlib.util.spec_from_file_location("mk", sys.argv[1] + "/tools/mkwidths.py")
+mk = importlib.util.module_from_spec(spec); spec.loader.exec_module(mk)
+d = open(sys.argv[2], "rb").read()
+sys.exit(len(d) != 0x110000 or any(d[cp] != mk.width(cp) for cp in range(0x110000)))
+PY
+n=0; for seed in 1 2 3; do python3 -I tests/utf8_model.py $seed "$TMP/u.bin" > "$TMP/u.exp" && tests/build/utf8_test decode < "$TMP/u.bin" | cmp -s - "$TMP/u.exp" && n=$((n+1)); done
+[[ $n -eq 3 ]] && ok "utf8_decode: valid, overlong, surrogate and cut-off sequences match a model" || bad "utf8_decode" "$n of 3 seeds"
 
 echo "== static linking"
 mkdir -p "$TMP/st" && cp examples/curses_demo.asm "$TMP/st/" && tools/nknew libc "$TMP/st/cprog" >/dev/null
@@ -436,7 +453,7 @@ out=$(tools/nkbuild --static examples/sdl_demo.asm 2>&1); rc=$?
 
 echo "== audit"
 A="$ROOT/tests/audit"
-for f in abi_test heap_stress regress readline_fuzz bad_heap bad_heap2 bad_rbp; do
+for f in abi_test heap_stress regress readline_fuzz bad_heap bad_heap2 bad_heap3 bad_rbp; do
   out=$(tools/nkbuild -f "$A/$f.asm" 2>&1) || bad "audit: $f builds" "$out"
 done
 out=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$A/build/abi_test" < /dev/null 2>&1 >/dev/null)
@@ -447,6 +464,11 @@ python3 -I "$A/readline_model.py" 7 "$TMP/rl" && cmp -s <("$A/build/readline_fuz
   && ok "read_line matches a model on long and odd lines" || bad "read_line model"
 out=$("$A/build/bad_heap" 2>&1); [[ "$out" == *"block already freed (double free)"* ]] && ok "freeing a big block twice is reported" || bad "big double free" "$out"
 out=$("$A/build/bad_heap2" 2>&1); [[ "$out" == *"double free"* && "$out" != *"reused"* ]] && ok "freeing a big block after its address could be reused is reported" || bad "big double free after reuse" "$out"
+out=$("$A/build/bad_heap3" late 2>&1); [[ "$out" == *"block already freed (double free)"* ]] && ok "a double free after 20000 other big blocks is still reported" || bad "late double free" "$out"
+out=$("$A/build/bad_heap3" use 2>&1); [[ "$out" == *"SIGSEGV"*"at bad_heap3.asm:"* ]] && ok "writing to a freed big block crashes at that line" || bad "use after free" "$out"
+out=$("$A/build/bad_heap3" over 2>&1); [[ "$out" == *"SIGSEGV"*"at bad_heap3.asm:"* ]] && ok "writing past a big block hits its guard page" || bad "overrun" "$out"
+out=$("$A/build/bad_heap3" maps 2>&1); [[ "$out" =~ ^[0-9]+$ && $out -lt 100 ]] && ok "big-block churn keeps the mapping count small ($out)" || bad "mapping count" "$out"
+out=$(ulimit -v 400000; "$A/build/heap_stress" 2>&1); [[ "$out" == *", 0 errors" ]] && ok "heap works without spare address space (ulimit -v)" || bad "heap under ulimit -v" "$out"
 out=$("$A/build/bad_rbp" 2>&1); [[ "$out" == *"at bad_rbp.asm:12"* ]] && ok "crash report survives a garbage rbp" || bad "crash with garbage rbp" "$out"
 out=$(tools/nkbuild tests/should_fail/elseif_after_else.asm 2>&1) && bad ".elseif after .else rejected" "it assembled" || { [[ "$out" == *".elseif after .else"* ]] && ok ".elseif after .else rejected" || bad ".elseif after .else" "$out"; }
 out=$(tools/nkbuild tests/should_fail/big_equ.asm 2>&1) && bad "too-large equ constant rejected" "it assembled" || { [[ "$out" == *"exceeds bounds"* ]] && ok "too-large equ constant rejected" || bad "too-large equ constant" "$out"; }
@@ -454,6 +476,15 @@ printf '%%include "term_ansi.inc"\nsection .bss\ncolor: resq 1\nsection .text\ng
 out=$(tools/nksizecheck "$TMP/blue.asm" 2>&1); [[ "$out" == *"no size"* ]] && ok "nksizecheck: constants named like registers (BLUE)" || bad "nksizecheck BLUE" "$out"
 mkdir -p "$TMP/sp ace" && cp examples/hello.asm "$TMP/sp ace/h i.asm" && tools/nkbuild "$TMP/sp ace/h i.asm" >/dev/null 2>&1
 out=$(tools/nkbuild "$TMP/sp ace/h i.asm" 2>&1); [[ "$out" == *"up to date"* ]] && ok "incremental build in a path with spaces" || bad "path with spaces" "$out"
+
+echo "== random inputs and the docs programs (tests/audit/run.sh)"
+while IFS= read -r line; do
+  case "$line" in
+    "  PASS  "*) ok "${line#  PASS  }" ;;
+    "  FAIL  "*) last="${line#  FAIL  }"; bad "$last" ;;
+    "        "*) echo "$line" ;;
+  esac
+done < <(tests/audit/run.sh 2>&1)
 
 echo "== documentation"
 if out=$(tools/doccheck 2>&1); then ok "docs: every macro has a note, links resolve"; else bad "docs (tools/doccheck)" "$(echo "$out" | head -20)"; fi

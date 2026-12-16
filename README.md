@@ -74,7 +74,7 @@ apps/snake/         a Snake game with SDL2 (3 source files)
 apps/breakout/      Breakout with double-precision ball physics (3 source files)
 apps/view/          a file viewer with search (ncurses, 3 source files)
 templates/          starting points for new programs (see nknew)
-tests/              make test (fast, ~40 s) and make audit (fuzzing, docs programs)
+tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)
 tools/nkbuild       build one .asm file
 tools/nknew         new program from a template
 tools/nkaddr        source line -> code address (breakpoints in edb)
@@ -91,7 +91,7 @@ make                          # library + every example
 tools/nkbuild prog.asm        # build any program -> ./build/prog next to it
 make run-hello                # build and run examples/hello.asm
 make test                     # build everything and check every layer
-make audit                    # slower: random inputs against Python models, every docs program
+make audit                    # just the random-input checks and the docs programs (8 s)
 tools/nknew --list            # templates: plain structured terminal libc ncurses gtk sdl2 project
 tools/nknew gtk ~/asm/paint   # creates ~/asm/paint.asm from the gtk template
 ```

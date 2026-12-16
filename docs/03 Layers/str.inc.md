@@ -34,6 +34,9 @@ Any program that reads text: command-line arguments, configuration files, comman
 | [[next_token]] `CURSOR, DELIMS` | next field | start or 0, `rdx` = length |
 | [[parse_sdec]] `PTR` | signed decimal | value, `rdx` = end |
 | [[parse_hex]] `PTR` | hexadecimal, optional `0x` | value, `rdx` = end |
+| [[utf8_decode]] `PTR` | one UTF-8 character | code point (0xFFFD if invalid), `rdx` = bytes |
+| [[char_width]] `CP` | terminal columns of a character | 0, 1 or 2 |
+| [[str_width]] `S` | terminal columns of a string | columns |
 | [[mem_copy]] `DST, SRC, N` | copy bytes, overlap-safe (`memmove`) | `DST` |
 | [[mem_set]] `DST, BYTE, N` | fill bytes | `DST` |
 | [[mem_eq]] `A, B, N` | compare bytes | 1 / 0 |

@@ -20,17 +20,20 @@ status:      resb 512
 section .text
 
 ; expand(ptr) -> rax = bytes in `expanded`: tabs become spaces up to the
-;   next multiple of 8, other control characters become '?'
+;   next multiple of 8 columns, control characters and invalid UTF-8 '?'.
+;   Columns are counted with char_width, so CJK characters and emoji (2
+;   columns) and combining accents (0) keep the tab stops right.
 proc expand, ptr
-    uses rbx, r12, r13
+    uses rbx, r12, r13, r14
     mov rbx, [ptr]
     xor r12d, r12d                      ; bytes out
     xor r13d, r13d                      ; display column
     .while r12 u< EXP_MAX - 8
-        movzx eax, byte [rbx]
-        .break eax == 0
-        inc rbx
-        .if eax == 9
+        .break byte [rbx] == 0
+        utf8_decode rbx
+        add rbx, rdx
+        mov r14, rdx                    ; its bytes
+        .if rax == 9
             .repeat
                 mov byte [expanded + r12], ' '
                 inc r12
@@ -40,17 +43,24 @@ proc expand, ptr
             .until ecx == 0
             .continue
         .endif
-        .if eax u< 32
-            mov eax, '?'
-        .elseif eax == 127
-            mov eax, '?'
+        .if rax u< 32
+            mov eax, 0xFFFD
+        .elseif rax == 127
+            mov eax, 0xFFFD
         .endif
-        mov [expanded + r12], al
-        inc r12
-        and eax, 0xC0
-        .if eax != 0x80                 ; not a UTF-8 continuation byte
+        .if rax == 0xFFFD               ; (a real U+FFFD shows as '?' too)
+            mov byte [expanded + r12], '?'
+            inc r12
             inc r13
+            .continue
         .endif
+        char_width rax
+        add r13, rax
+        mov rcx, rbx
+        sub rcx, r14                    ; copy the character's bytes
+        lea rdx, [expanded + r12]
+        mem_copy rdx, rcx, r14
+        add r12, r14
     .endw
     mov rax, r12
 endproc
@@ -83,7 +93,7 @@ endproc
 ; draw_line(row, index)
 proc draw_line, row, index
     uses rbx, r12, r13, r14, r15
-    local nbytes, x, hilite, visible
+    local nbytes, x, hilite, visible, len, width
     mov qword [x], 0
     .if qword [numbers] != 0
         ccall attron, COLOR_PAIR(PAIR_DIM)
@@ -104,34 +114,54 @@ proc draw_line, row, index
     mov qword [hilite], 0
     mov qword [visible], 0
     xor ebx, ebx                        ; byte index
-    xor r12d, r12d                      ; display column of the next character
+    xor r12d, r12d                      ; display column of this character
     .while rbx u< qword [nbytes]
-        movzx eax, byte [expanded + rbx]
-        and eax, 0xC0
-        .if eax != 0x80                 ; a character starts here
-            xor ecx, ecx
-            .if r12 u>= qword [left]
-                .if r12 u< r14
-                    mov ecx, 1
-                .endif
+        lea rax, [expanded + rbx]
+        utf8_decode rax
+        mov [len], rdx
+        char_width rax
+        mov [width], rax
+        ; switch the match color where the marks change
+        movzx r13d, byte [marks + rbx]
+        .if r13 != qword [hilite]
+            mov [hilite], r13
+            .if r13 != 0
+                ccall attron, COLOR_PAIR(PAIR_MATCH) | A_BOLD
+            .else
+                ccall attroff, COLOR_PAIR(PAIR_MATCH) | A_BOLD
             .endif
-            mov [visible], rcx
-            inc r12
         .endif
-        .if qword [visible] != 0
-            movzx r13d, byte [marks + rbx]
-            .if r13 != qword [hilite]
-                mov [hilite], r13
-                .if r13 != 0
-                    ccall attron, COLOR_PAIR(PAIR_MATCH) | A_BOLD
-                .else
-                    ccall attroff, COLOR_PAIR(PAIR_MATCH) | A_BOLD
-                .endif
+        mov r15, r12
+        add r15, [width]                ; column after this character
+        .if qword [width] == 0
+            ; a combining mark: shown with the character before it
+            .if qword [visible] != 0
+                lea rax, [expanded + rbx]
+                ccall addnstr, rax, qword [len]
             .endif
-            lea r15, [expanded + rbx]
-            ccall addnstr, r15, 1
+        .elseif r15 u> r14
+            ; does not fit at the right edge: fill what is left, stop
+            .while r12 u< r14
+                .if r12 u>= qword [left]
+                    ccall addch, ' '
+                .endif
+                inc r12
+            .endw
+            .break
+        .elseif r12 u>= qword [left]
+            mov qword [visible], 1
+            lea rax, [expanded + rbx]
+            ccall addnstr, rax, qword [len]
+        .else
+            mov qword [visible], 0
+            ; cut by the left edge: its visible half as spaces
+            .while r15 u> qword [left]
+                ccall addch, ' '
+                dec r15
+            .endw
         .endif
-        inc rbx
+        add r12, [width]
+        add rbx, [len]
     .endw
     .if qword [hilite] != 0
         ccall attroff, COLOR_PAIR(PAIR_MATCH) | A_BOLD

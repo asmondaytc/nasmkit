@@ -48,7 +48,9 @@ Under gdb the program stops at the bad call; `bt` shows the caller.
 
 - **Check for 0.** [[mem_alloc]] returns 0 when memory runs out. ([[vec.inc]] and [[map.inc]] check for you and stop the program.)
 - **Never mix allocators.** In a libc program `malloc` and `mem_alloc` both work, but a `mem_alloc` block must go to [[mem_free]] and a `malloc` block to `free`.
-- **Use after free.** A freed small block (up to 2048 bytes) can be handed out again at once; its first 8 bytes are overwritten immediately. A freed big block is quarantined: its addresses stay reserved with no access, so using it crashes at once (SIGSEGV, with a [[crash_report]] pointing at the line) and freeing it again is reported; see [[mem_free]]. Clear pointers you free.
+- **Use after free.** A freed small block (up to 2048 bytes) can be handed out again at once; its first 8 bytes are overwritten immediately. A freed big block can never be used again by mistake: its addresses are never reused and have no access, so a read or write through a stale pointer crashes at once (SIGSEGV, with a [[crash_report]] pointing at the line), and freeing it again is always reported; see [[mem_free]]. Clear pointers you free.
+- **Running off the end of a big block** crashes at once too: each big block is followed by an inaccessible guard page. (Within the last page, up to 4095 bytes past the requested size, the overrun lands in unused room and is not noticed.)
+- **How big blocks are kept:** nasmkit reserves 1 TiB of *addresses* (no memory) at the first big allocation and hands blocks out from it in increasing order; `ps` and `top` show this as a large VSZ, which costs nothing. Each live big block takes two of the kernel's memory mappings (`vm.max_map_count`, usually 65530); past that limit, or under a small `ulimit -v`, big blocks fall back to plain mappings with the weaker checks.
 - **Writing before or after a block** damages a neighbour's header; the damage shows up later, at a [[mem_free]], as "not a block from mem_alloc".
 - **Not thread-safe.** nasmkit programs are single-threaded.
 - **Alignment** is 16 bytes, enough for SSE loads like [[MOVAPS]].

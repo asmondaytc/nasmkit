@@ -3,7 +3,7 @@ tags: [getting-started, tests]
 ---
 # Running the Tests
 
-`make test` builds everything and checks every layer of nasmkit against known results. Run it after installing, after a system upgrade, and after any change to `include/`, `lib/`, `tools/` or `templates/`. It takes a few seconds.
+`make test` builds everything and checks every layer of nasmkit against known results. Run it after installing, after a system upgrade, and after any change to `include/`, `lib/`, `tools/` or `templates/`. It takes about a minute (most of it the full-screen programs, which are driven at typing speed). `make audit` runs only the random-input checks and the docs programs (about 8 seconds).
 
 ```sh
 cd ~/development/nasmkit
@@ -22,7 +22,7 @@ The output is one line per check, grouped, then a summary. The exit status is 0 
 == documentation
   PASS  docs: every macro has a note, links resolve
 
-107 passed, 0 failed, 0 skipped
+144 passed, 0 failed, 0 skipped
 ```
 
 A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
@@ -111,11 +111,18 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | installed nkbuild uses the installed headers | its `nasm` command line must use `PREFIX/share/nasmkit/include` |
 | | make uninstall | removes `PREFIX/bin/nkbuild` again |
 | | nkcheck: requirements present | `tools/nkcheck` exits with 0 |
-| **course programs** | course: all N programs build and print what they should | every `course/LESSON/NAME.asm` of the [[Course Overview|course]] is built with nkbuild. If `NAME.expected` exists, the program is run in its own folder (input from `NAME.stdin` if present, otherwise none; arguments from `NAME.args`, one line) and its output must equal `NAME.expected` exactly. A program without `.expected` (a window, an interactive one) only has to build. One `PASS` line covers them all; each failure gets its own `FAIL` line with the build error or the first lines of the difference. See `course/README.md` |
+| **course programs** | course: all N programs build and print what they should | every `course/LESSON/NAME.asm` of the [[Course Overview|course]] is built with nkbuild. If `NAME.expected` exists, the program is run in its own folder (input from `NAME.stdin` if present, otherwise none; arguments from `NAME.args`, one line) and its output must equal `NAME.expected` exactly. A full-screen program has `NAME.keys` and `NAME.screen` instead: it is run in a private tmux terminal (80×24), the keys are sent, and the screen must equal `NAME.screen` (see *Full-screen programs* below). A program without either (a window) only has to build. One `PASS` line covers them all; each failure gets its own `FAIL` line with the build error or the first lines of the difference. See `course/README.md` |
 | **Lite XL plugin** | plugin: Lua syntax | `luac5.4 -p editor/lite-xl/nasmkit.lua` |
 | | plugin: goto-definition, goto-struct, help, outline, autocomplete, breakpoint, build | the Lite XL AppImage is extracted and run headless (`SDL_VIDEODRIVER=dummy`) with the plugin and `tests/lite-xl/plugin_test.lua`, which drives it: F12 on `list_toggle` in `apps/todo/src/ui.asm` must open `list.asm` at `proc list_toggle`; F12 on `Item.done` must reach `struc Item`; F1 on `print` must open `print.md`; the outline must list `ui_run`; autocomplete must offer `print`, `.while`, `imul`, `map_slot`; F8 must log a breakpoint; F7 must build the project. Skipped without `~/bin/LiteXL*.AppImage` ([[Lite XL Workflow#How the plugin is tested]]) |
 | | plugin: theme, macro-highlighting | in the same run: the energy-green theme is applied (fresh profile) and nasmkit macros (`proc`, `print`, `.if`) are highlighted as `keyword2` ([[Lite XL Workflow#The energy-green theme]]) |
 | | plugin: a theme set in init.lua is kept | a second profile whose `init.lua` loads `colors.summer` must keep it |
+| **ncurses** | ncurses demo; ncurses.inc helpers; crash report and fail readable | `examples/curses_demo` and `tests/curses_test` driven through tmux: the screen after each key, [[mvprint]] with UTF-8 and formats, and that a crash or [[fail]] leaves a readable message on the normal screen |
+| **view** | pages, search, end, numbers, resize; wide characters; edge cases | [[Application - view]] driven through tmux, screen checked after each step (with color codes for the highlighting); an empty file, a CRLF file, CJK text, emoji, combining accents, broken bytes, a character cut by the edge; a missing file's message |
+| **more syscalls** | syscalls2 | `tests/syscalls2_test` output equals `tests/syscalls2_test.expected` (epoll, waitid, pread/pwrite, readv/writev, mprotect, mincore, getrandom ...) |
+| **UTF-8** | char_width, utf8_decode | [[char_width]] of all 1,114,112 code points against Python's Unicode data; [[utf8_decode]] on random byte soup with every kind of broken sequence, against a model |
+| **static linking** | libc, ncurses, relink, SDL2 refused | `nkbuild --static` ([[Building with nkbuild#Static linking: programs to give away]]) |
+| **audit** | ABI, heap, regressions, crash with garbage rbp, size and range checks, paths with spaces, nkaddr | `tests/audit/abi_test`: 97 library calls must keep rbx, rbp, r12–r15, rsp and the direction flag; `heap_stress`: 200,000 random allocate/resize/free operations with every block's contents verified; big blocks: double free after 20,000 other blocks, use after free and overrun must crash at once, the mapping count stays small, and the heap still works under `ulimit -v`; one check per bug found in the December 2026 audit |
+| **random inputs and the docs programs** | argument placement, strings and parsers, read_line, doc programs | `tests/audit/run.sh`, in parallel: random programs that pass arguments in random registers and memory to `ccall`, the syscall loader and `print`; 1250 random `parse_*`/`str_*`/`next_token` cases against Python; [[read_line]] against a model on long and odd lines, from files and through pipes in random chunks; every complete program in this vault built (one marked `<!-- doccheck: fails -->` must fail, one marked `<!-- doccheck: skip REASON -->` is left out) |
 | **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
 
 The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.
@@ -131,6 +138,26 @@ tools/doccheck -v
 ```
 
 `tools/doccheck -v` also prints a summary line on success: notes, macros and links checked.
+
+## Full-screen programs
+
+`tests/tmux_screen.sh KEYS PROGRAM [ARGS]` runs a program in a detached tmux on its own socket (your own tmux sessions are not touched), 80×24, sends keys and prints the screen:
+
+```text
+$ cat menu.keys
+keys: Down Down
+snap
+keys: Up
+keys: Enter
+$ tests/tmux_screen.sh menu.keys build/menu
+  Choose with the arrows, Enter to pick:
+...
+----
+you chose: Load game
+[exit 0]
+```
+
+Lines of a keys file: `keys:` (tmux key names: `Down`, `Enter`, `q`, `C-c`), `text:` (typed as is), `wait: SECONDS`, `snap` (print the screen now), `attr` (the same, with color codes), `resize: 60x10`. The last screen is always printed, then `[exit N]`. Save its output as the expected `.screen`, and the course harness, or your own test, compares against it.
 
 ## Adding a test
 

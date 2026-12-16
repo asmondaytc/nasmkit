@@ -28,6 +28,7 @@ env1:       db "NK_ABI=yes", 0
 text1:      db "hello world", 0
 text2:      db "world", 0
 lines:      db "one", 10, "two", 0
+utf8txt:    db "日本 é😀", 0xFF, 0
 cursor:     dq lines
 tcursor:    dq text1
 fmt1:       db "%d %s %x %f", 10, 0
@@ -169,6 +170,10 @@ main:
     abi nk_mem_copy, buf2, buf, 100
     abi nk_mem_set, buf2, 'x', 100
     abi nk_mem_eq, buf, buf2, 10
+    abi nk_utf8_decode, utf8txt
+    abi nk_char_width, 0x65E5
+    abi nk_char_width, 0x301
+    abi nk_str_width, utf8txt
     abi nk_parse_sdec, "-77z"
     abi nk_parse_hex, "0xff"
     ; ---- heap

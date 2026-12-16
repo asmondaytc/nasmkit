@@ -28,15 +28,25 @@ for note in sorted((root / "docs").rglob("*.md")):
             continue
         line = text[:m.start()].count("\n") + 1
         blocks.append((note.relative_to(root / "docs"), line, code, shown))
-ok = bad = expected_fail = 0
-problems = []
-for i, (note, line, code, shown) in enumerate(blocks):
+import concurrent.futures, os
+
+def build(item):
+    i, (note, line, code, shown) = item
     h = hashlib.md5(code.encode()).hexdigest()[:8]
     d = out / f"p{i:04d}_{h}"; d.mkdir(exist_ok=True)
     src = d / "prog.asm"
     src.write_text(code)
     # data files a program may read (sample.txt etc.) are not needed to build
-    r = subprocess.run([str(nkbuild), "-f", str(src)], capture_output=True, text=True, timeout=60)
+    return subprocess.run([str(nkbuild), "-f", str(src)], capture_output=True, text=True, timeout=120)
+
+# the library is built once first, so the parallel builds only read it
+subprocess.run(["make", "-s", "-C", str(root), "lib"], check=True)
+with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+    results = list(pool.map(build, enumerate(blocks)))
+
+ok = bad = expected_fail = 0
+problems = []
+for (note, line, code, shown), r in zip(blocks, results):
     built = r.returncode == 0
     wants_error = bool(re.search(r"\b(error|fatal):", shown)) and "built:" not in shown
     if wants_error:

@@ -10,7 +10,7 @@
 #   make dist                        nasmkit-VERSION.tar.gz of this checkout
 
 NASM      ?= nasm
-NASMFLAGS := -f elf64 -g -F dwarf -w+error=number-overflow -I include/
+NASMFLAGS := -f elf64 -g -F dwarf -w+error=number-overflow -I include/ -I lib/
 
 LIB       := build/libnasmkit.a
 LIBSRC    := $(wildcard lib/*.asm)
@@ -47,8 +47,7 @@ clean:
 test:
 	@tests/run.sh
 
-# slower checks: random-input fuzzing against Python models, and building
-# every complete program shown in the docs
+# only the random-input checks and the docs programs (also part of make test)
 audit: all
 	@tests/audit/run.sh
 

@@ -25,6 +25,11 @@
 ;  Numbers
 ;    parse_sdec PTR           rax = signed value, rdx = first byte not used
 ;    parse_hex  PTR           rax = value (optional 0x), rdx = first unused
+;  UTF-8 text on a terminal
+;    utf8_decode PTR          rax = code point at PTR, rdx = its bytes (1-4);
+;                             invalid bytes: U+FFFD and 1 byte; NUL: 0
+;    char_width CP            rax = columns: 0, 1 or 2 (CJK, emoji: 2)
+;    str_width S              rax = columns of a NUL-terminated string
 ;  Memory blocks
 ;    mem_copy DST, SRC, N     rax = DST (overlap-safe, like memmove)
 ;    mem_set  DST, BYTE, N    rax = DST
@@ -43,6 +48,7 @@ extern nk_str_eq, nk_str_cmp, nk_str_copy, nk_str_cat, nk_str_find
 extern nk_str_chr, nk_str_starts, nk_str_ends, nk_str_upper, nk_str_lower
 extern nk_str_trim, nk_next_token, nk_mem_copy, nk_mem_set, nk_mem_eq
 extern nk_parse_sdec, nk_parse_hex
+extern nk_utf8_decode, nk_char_width, nk_str_width
 %endif
 
 %macro __nk_str_call 2-4.nolist          ; ROUTINE, args...
@@ -96,6 +102,15 @@ extern nk_parse_sdec, nk_parse_hex
 %macro parse_hex 1.nolist
   __nk_load_c %1
   call nk_parse_hex
+%endmacro
+%macro utf8_decode 1.nolist
+  __nk_str_call nk_utf8_decode, %1
+%endmacro
+%macro char_width 1.nolist
+  __nk_str_call nk_char_width, %1
+%endmacro
+%macro str_width 1.nolist
+  __nk_str_call nk_str_width, %1
 %endmacro
 %macro mem_copy 3.nolist
   __nk_str_call nk_mem_copy, %1, %2, %3
