@@ -36,7 +36,9 @@
 #  Incremental: a source is reassembled only if it, or anything it includes
 #  (tracked with nasm -MD), changed; the program is relinked if any object,
 #  libnasmkit.a, nkproject or nkbuild changed. Debug info (DWARF) always on.
-#  tools/nksizecheck warns about memory operands without a size.
+#  tools/nksizecheck warns about memory operands without a size;
+#  tools/nklint about registers read after a macro or call changed them
+#  (NK_NO_LINT=1 turns it off; "; nklint: ok" silences one line).
 # =============================================================================
 set -euo pipefail
 shopt -s nullglob globstar
@@ -203,6 +205,8 @@ for src in "${sources[@]}"; do
         mkdir -p "$(dirname "$obj")"
         # NASM silently guesses the size of "mov [x], 5": warn about it
         python3 -I "$ROOT/tools/nksizecheck" "$src" || true
+        # a register read after a macro or call changed it (NK_NO_LINT=1: off)
+        [[ -n "${NK_NO_LINT:-}" ]] || python3 -I "$ROOT/tools/nklint" "$src" || true
         # Assemble from the source's own directory: relative %include/incbin
         # paths then mean the same wherever nkbuild is started from.
         (cd "$srcdir" && run nasm -f elf64 -g -F dwarf -w+error=number-overflow -I "$ROOT/include/" "${incdirs[@]}" \

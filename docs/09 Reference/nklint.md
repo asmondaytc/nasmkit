@@ -1,0 +1,63 @@
+---
+tags: [reference, tools]
+aliases: [nklint: ok, NK_NO_LINT]
+---
+# nklint
+
+`tools/nklint` finds the most common bug in nasmkit programs before you run them: a value kept in `rax`, `rcx`, `rdx`, `rsi`, `rdi` or `r8`–`r11` and read again after a macro, `call` or `syscall` that changed it. [[Building with nkbuild|nkbuild]] runs it on every source it assembles, so you see its warnings at every build, and in Lite XL the line gets a yellow wavy underline (F4 jumps to it).
+
+```text
+$ nkbuild trap_clobber.asm
+trap_clobber.asm:13: warning: rax is read here, but `print_lit` on line 12 changed it (macros and calls keep only rbx, rbp, r12-r15) [nklint]
+built: build/trap_clobber
+```
+
+The build still goes on: a warning is not an error. Fix the line by keeping the value in `rbx`, `rbp`, `r12`–`r15` or memory (see [[Clobbered Registers]]).
+
+## Usage
+
+```sh
+nklint FILE.asm...          # warnings on stderr; exit status 1 if there were any
+nklint --explain MACRO      # what nklint believes MACRO changes and returns
+NK_NO_LINT=1 nkbuild ...    # build without it
+```
+
+```text
+$ nklint --explain read_line
+read_line changes: r10, r11, r8, r9, rdi, rsi
+read_line returns in: rax, rcx, rdx
+```
+
+To accept one line on purpose (you know the routine keeps the register), end it with the comment `; nklint: ok`:
+
+```nasm
+    invoke pop2                         ; returns a third value in rcx
+    .if rcx == 0                        ; nklint: ok (pop2's own rule)
+```
+
+## What it checks
+
+nklint follows each procedure from top to bottom and remembers, for every register, whether a macro, call or system call destroyed its value since the program last set it. Reading such a register is reported, with the line that destroyed it.
+
+- **Macros.** What each macro changes comes from its note in `docs/04 Macros`: the "Clobbers" line, minus the registers its "Result" section names (those hold its results, and reading them is the point). A macro without a note follows the kit's rule: it changes `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` and returns in `rax`.
+- **Printing.** The printers ([[print]], [[print_lit]], [[eprint]], [[fprint]] ...) do return something in `rax` (the number of bytes written), but a program almost never wants it, while "the number I had in `rax` is gone" is the classic mistake. So for them `rax` counts as changed.
+- **Calls.** `call` follows the System V rule (`rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` change; the result is in `rax`, maybe `rdx`). [[invoke]] the same. A `call` to a plain label in the same file (a hand-written routine, not a [[proc]]) may have its own rules, so after it nklint assumes nothing.
+- **`syscall`** changes `rcx` and `r11`, and returns in `rax`.
+- **Instructions** read and write registers as you would expect: `mov` only writes its first operand, `add` reads and writes it, `cmp` only reads, `xor ecx, ecx` only writes, `div` uses `rax` and `rdx`, `rep movsb` reads `rcx`, `rsi`, `rdi`, registers inside `[...]` are read.
+- **xmm registers** count only where a macro's note says it changes them (the printers and the C-calling layers do, because C code may).
+
+## Branches and loops
+
+- **[[.if]] / `.elseif` / `.else`:** each branch starts from the state before the `.if`; after `.endif`, a register is spoiled if it is on *any* path, so "changed in one branch, read after the `.endif`" is found.
+- **[[.while]] and `.repeat` loops** are checked twice: the second time with what the end of the body left behind, so "read at the top of the loop, changed by a macro further down" is found (the loop counter in `rcx` with a `print` inside: the most common loop bug). `.break` paths join the state after the loop.
+- **Labels:** code can jump to a label from anywhere, so after a label nklint knows nothing and warns about nothing until registers are set again. The same after a macro of your own program (a `%macro` in your files): nklint does not know what it does.
+
+This is why a warning almost always means a real bug: nklint stays quiet wherever it cannot be sure. It does not follow `jmp`/`jcc` loops written by hand, and it cannot see that a routine keeps more registers than its rules promise.
+
+## What it found in the kit
+
+Run over every program of the kit (apps, examples, tests, course, the examples in these notes), it found two real bugs in [[Application - snake]] (a sound effect's result stored as the last score; a step count passed in `rcx` after `arg` had changed it) and five places that read a register after a `print` changed it, or was allowed to: two course lessons (`doubles.asm`, `find.asm`), the example in [[PMAXSD]], and two tests (`fcond_test.asm`, `proc_test.asm`). Those happened to work, because `print` does not actually touch those `xmm` registers or did not change the value, but they relied on luck. All are fixed, and `make test` checks that every program in the kit stays clean.
+
+## See also
+- [[Clobbered Registers]], [[Building with nkbuild]], [[Troubleshooting#Wrong value after a macro (rax clobbered)]]
+- [[nkgdb]] for finding such a bug at run time

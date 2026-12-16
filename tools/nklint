@@ -1,0 +1,517 @@
+#!/usr/bin/env python3
+"""nklint - warn when a register is read after a macro or call changed it.
+
+    nklint FILE.asm...          warnings on stderr; exit 1 if there were any
+    nklint --explain MACRO      what nklint believes MACRO changes and returns
+
+The classic nasmkit bug: a value kept in rax, rcx, rdx, rsi, rdi or r8-r11
+and read again after a `print`, `invoke` or any other macro or call that
+changed it (only rbx, rbp, r12-r15 survive them). nklint follows each
+procedure from top to bottom, through .if/.elseif/.else and loops (a loop
+body is checked twice, so a value changed at the end of the body and read
+at its top is caught), and reports every read of a register whose value a
+macro, `call` or `syscall` destroyed on some path:
+
+    prog.asm:42: warning: rcx is read here, but `print` on line 40 changed it
+                 (macros and calls keep only rbx, rbp, r12-r15)
+
+What each macro changes comes from its note in docs/04 Macros (the
+"Clobbers" line; registers named in "Result" hold its results); macros
+without a note follow the kit's rule (rax, rcx, rdx, rsi, rdi, r8-r11; the
+result in rax). After a label that code jumps to, nklint knows nothing and
+warns about nothing until the registers are set again, so a warning is
+almost always a real bug. To silence one line on purpose, end it with the
+comment  ; nklint: ok
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GPR = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp"] + ["r%d" % i for i in range(8, 16)]
+VOLATILE = ["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"]
+DEFAULT_CLOBBER = set(VOLATILE)
+DEFAULT_RESULT = {"rax"}
+
+# every name of a general register -> its 64-bit name
+ALIAS = {}
+for a, b in (("rax", "a"), ("rbx", "b"), ("rcx", "c"), ("rdx", "d")):
+    for n in (a, "e%sx" % b, "%sx" % b, "%sl" % b, "%sh" % b):
+        ALIAS[n] = a
+for r, s in (("rsi", "si"), ("rdi", "di"), ("rbp", "bp"), ("rsp", "sp")):
+    for n in (r, "e" + s, s, s + "l"):
+        ALIAS[n] = r
+for i in range(8, 16):
+    for suf in ("", "d", "w", "b"):
+        ALIAS["r%d%s" % (i, suf)] = "r%d" % i
+for i in range(16):
+    for p in ("xmm", "ymm", "zmm"):
+        ALIAS["%s%d" % (p, i)] = "xmm%d" % i
+REG_RE = re.compile(r"\b(" + "|".join(sorted(ALIAS, key=len, reverse=True)) + r")\b", re.I)
+
+# instructions whose first operand is only written
+WRITE_ONLY = {"mov", "movzx", "movsx", "movsxd", "lea", "pop", "movq", "movd", "movabs",
+              "movdqu", "movdqa", "movups", "movaps", "movss", "movsd", "movapd", "movupd",
+              "movlpd", "movhpd", "movlps", "movhps", "vmovdqu", "vmovdqa", "vmovq", "vmovd",
+              "vmovsd", "vmovss", "vmovups", "vmovaps", "vpbroadcastb", "vpbroadcastd",
+              "vpbroadcastq", "vpmovmskb", "movmskpd", "movmskps", "cvtpi2pd", "roundsd",
+              "cvtsi2sd", "cvtsi2ss", "cvttsd2si", "cvtsd2si", "cvttss2si", "cvtss2sd", "cvtsd2ss",
+              "popcnt", "lzcnt", "tzcnt", "bsf", "bsr", "rdrand", "rdseed", "pmovmskb",
+              "sqrtsd", "sqrtss", "pshufd", "pshuflw", "pshufhw", "andn", "pext", "pdep",
+              "shlx", "shrx", "sarx", "rorx", "bzhi", "blsr", "blsi", "blsmsk", "movbe", "crc32x"}
+READ_ONLY = {"cmp", "test", "push", "bt", "ucomisd", "comisd", "ucomiss", "comiss", "ptest",
+             "vptest", "jmp", "call", "out", "prefetcht0", "prefetchnta", "clflush"}
+BOTH = {"xchg", "xadd"}
+ZERO_IDIOM = {"xor", "sub", "pxor", "xorps", "xorpd", "vpxor", "vxorps", "pcmpeqb"}
+END_PATH = {"jmp", "ret", "ud2", "hlt"}
+END_MACROS = {"return", "fail", "die", "quit", "sys_exit", "sys_exit_group", "nk_exit",
+              "endproc", "usage_error", "cret"}
+DATA = {"db", "dw", "dd", "dq", "dt", "do", "dy", "resb", "resw", "resd", "resq", "rest",
+        "reso", "resy", "times", "equ", "incbin", "istruc", "iend", "at", "struc", "endstruc",
+        "section", "segment", "global", "extern", "default", "bits", "align", "alignb",
+        "cpu", "absolute", "common", "static"}
+
+
+def norm(r):
+    return ALIAS.get(r.lower())
+
+
+def regs_in(text, quotes=True):
+    """registers named in text (outside quotes, unless quotes=False)"""
+    if quotes:
+        text = re.sub(r"'[^']*'|\"[^\"]*\"|`[^`]*`", " ", text)
+    return [norm(m.group(1)) for m in REG_RE.finditer(text)]
+
+
+def split_ops(s):
+    """split operands at commas that are not inside quotes, [] or ()"""
+    out, cur, depth, q = [], "", 0, None
+    for ch in s:
+        if q:
+            cur += ch
+            if ch == q:
+                q = None
+            continue
+        if ch in "'\"`":
+            q = ch
+        elif ch in "[(":
+            depth += 1
+        elif ch in "])":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+            continue
+        cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def strip_comment(line):
+    q = None
+    for i, ch in enumerate(line):
+        if q:
+            if ch == q:
+                q = None
+        elif ch in "'\"`":
+            q = ch
+        elif ch == ";":
+            return line[:i]
+    return line
+
+
+# ---- what macros do -------------------------------------------------------------
+def macro_table():
+    """name -> (clobbered set, result set) from include/*.inc and the notes"""
+    names = set()
+    for f in os.listdir(os.path.join(ROOT, "include")):
+        if f.endswith(".inc"):
+            for line in open(os.path.join(ROOT, "include", f), errors="replace"):
+                m = re.match(r"\s*%i?macro\s+([A-Za-z_.][\w.]*)", line)
+                if m and not m.group(1).startswith("__"):
+                    names.add(m.group(1))
+    notes = {}
+    base = os.path.join(ROOT, "docs", "04 Macros")
+    if os.path.isdir(base):
+        for d in os.listdir(base):
+            for f in os.listdir(os.path.join(base, d)):
+                if f.endswith(".md"):
+                    notes[f[:-3]] = os.path.join(base, d, f)
+    table = {}
+    for n in names:
+        clob, res = set(DEFAULT_CLOBBER), set(DEFAULT_RESULT)
+        if n in notes:
+            text = open(notes[n], errors="replace").read()
+            m = re.search(r"^- \*\*Clobbers:\*\*(.*)$", text, re.M)
+            if m:
+                line = m.group(1).replace("`", "")
+                line = re.sub(r"r8[–-]r11", "r8, r9, r10, r11", line)
+                line = re.sub(r"xmm0[–-]xmm(\d+)", lambda k: ", ".join("xmm%d" % i for i in range(int(k.group(1)) + 1)), line)
+                if "`xmm` registers" in line or "vector registers" in line and "xmm" not in line:
+                    line += ", " + ", ".join("xmm%d" % i for i in range(16))
+                clob = {r for r in regs_in(line, False) if r not in ("rsp", "rbp")}
+            r = re.search(r"^## Result\n(.*?)(?=^## )", text, re.M | re.S)
+            res = set()
+            if r:
+                res = {x for x in regs_in(r.group(1), False) if x in clob}
+            if m and "(result)" in m.group(1):
+                res |= {norm(x) for x in re.findall(r"(\w+) \(result\)", m.group(1)) if norm(x)}
+            # a register named in the Clobbers line with a value ("rax (line)")
+            if m:
+                for x, why in re.findall(r"\b(r\w+) \(([a-z ]+)\)", m.group(1)):
+                    if norm(x) and why.split()[0] not in ("like", "the", "it", "with", "restored", "a", "an"):
+                        res.add(norm(x))
+        table[n] = (clob, res)
+    for n in ("invoke",):
+        table[n] = (set(DEFAULT_CLOBBER), {"rax", "rdx"})
+    for n in ("proc", "endproc", "cfunc", "cret", "uses", "local", ".if", ".elseif", ".else", ".endif",
+              ".while", ".endw", ".repeat", ".until", ".break", ".continue", "return"):
+        table.pop(n, None)
+    return table
+
+
+def own_macros(path):
+    """%macro names in the file, the files next to it, and include/ folders
+    of its project (the program's own macros: not known to nklint)"""
+    names = set()
+    here = os.path.dirname(os.path.abspath(path))
+    places = [here, os.path.join(here, "include"), os.path.join(os.path.dirname(here), "include")]
+    seen = set()
+    for d in places:
+        if not os.path.isdir(d) or os.path.samefile(d, os.path.join(ROOT, "include")):
+            continue
+        for f in os.listdir(d):
+            fp = os.path.join(d, f)
+            if f.endswith((".asm", ".inc", ".mac")) and fp not in seen and os.path.isfile(fp):
+                seen.add(fp)
+                for line in open(fp, errors="replace"):
+                    m = re.match(r"\s*%i?macro\s+([A-Za-z_.][\w.]*)", line)
+                    if m:
+                        names.add(m.group(1).lower() if not m.group(1).startswith(".") else m.group(1))
+    return names
+
+
+# ---- the checker -------------------------------------------------------------------
+class Lint:
+    def __init__(self, table, path):
+        self.table, self.path = table, path
+        self.own_macros = own_macros(path)
+        self.warned = set()
+        self.out = []
+
+    def warn(self, lineno, reg, why):
+        key = (lineno, reg)
+        if key in self.warned:
+            return
+        self.warned.add(key)
+        what, at = why
+        self.out.append("%s:%d: warning: %s is read here, but %s on line %d changed it "
+                        "(macros and calls keep only rbx, rbp, r12-r15) [nklint]" % (self.path, lineno, reg, what, at))
+
+    def read(self, state, lineno, regs, quiet):
+        if state is None or quiet:
+            return
+        for r in regs:
+            if r and r in state:
+                self.warn(lineno, r, state[r])
+
+    @staticmethod
+    def merge(a, b):
+        """a register is spoiled if it is on either path (None = unreachable)"""
+        if a is None:
+            return None if b is None else dict(b)
+        if b is None:
+            return dict(a)
+        m = dict(a)
+        for k, v in b.items():
+            m.setdefault(k, v)
+        return m
+
+    def run(self, lines):
+        # parse once: (lineno, kind, name, operands, quiet)
+        stmts = []
+        in_text = True
+        for i, raw in enumerate(lines, 1):
+            quiet = "nklint: ok" in raw
+            line = strip_comment(raw).strip()
+            if not line:
+                continue
+            m = re.match(r"([A-Za-z_.$?@][\w.$?@#~]*):\s*(.*)$", line)
+            if m:
+                stmts.append((i, "label", m.group(1), [], quiet))
+                line = m.group(2).strip()
+                if not line:
+                    continue
+            if line.startswith("%") or line.startswith("["):
+                continue
+            parts = line.split(None, 1)
+            name = parts[0].lower() if not parts[0].startswith(".") else parts[0]
+            rest = parts[1] if len(parts) > 1 else ""
+            if name in ("section", "segment"):
+                in_text = ".text" in rest or "text" in rest.split()[0:1]
+                continue
+            if not in_text or name in DATA:
+                continue
+            if len(parts) > 1 and parts[1].split(None, 1)[0].lower() in DATA:
+                continue                        # "msg db ..." (label without colon)
+            stmts.append((i, "op", name, split_ops(rest), quiet))
+        self.stmts = stmts
+        procs = {st[3][0] for st in stmts if st[1] == "op" and st[2] in ("proc", "cfunc") and st[3]}
+        self.plain_labels = {st[2] for st in stmts if st[1] == "label"} - procs
+        self.exec_block(0, len(stmts), {}, top=True)
+        return self.out
+
+    def exec_block(self, start, end, state, top=False):
+        """run statements [start, end); return the state at the end"""
+        i = start
+        while i < end:
+            lineno, kind, name, ops, quiet = self.stmts[i]
+            if kind == "label":
+                state = {}                      # reached by a jump: unknown
+                i += 1
+                continue
+            if name == ".if":
+                i, state = self.exec_if(i, end, state)
+                continue
+            if name in (".while", ".repeat"):
+                i, state = self.exec_loop(i, end, state)
+                continue
+            if name in (".break", ".continue"):
+                self.read(state, lineno, regs_in(" ".join(ops)), quiet)
+                if self.loops:
+                    self.loops[-1].append(state if name == ".break" else None)
+                    if name == ".continue":
+                        self.cont[-1] = self.merge(self.cont[-1], state)
+                state = None
+                i += 1
+                continue
+            state = self.exec_one(state, lineno, name, ops, quiet)
+            i += 1
+        return state
+
+    loops = []
+    cont = []
+
+    def find(self, i, end, opens, closes, mids=()):
+        """index of the matching close (and the mids at depth 0) after i"""
+        depth, found = 0, []
+        j = i + 1
+        while j < end:
+            n = self.stmts[j][2] if self.stmts[j][1] == "op" else ""
+            if n in opens:
+                depth += 1
+            elif n in closes:
+                if depth == 0:
+                    return j, found
+                depth -= 1
+            elif n in mids and depth == 0:
+                found.append(j)
+            j += 1
+        return end, found
+
+    def exec_if(self, i, end, state):
+        close, mids = self.find(i, end, {".if"}, {".endif"}, (".elseif", ".else"))
+        lineno, _, _, ops, quiet = self.stmts[i]
+        self.read(state, lineno, regs_in(" ".join(ops)), quiet)
+        entry = None if state is None else dict(state)
+        bounds = [i] + mids + [close]
+        result, has_else = None, False
+        for k in range(len(bounds) - 1):
+            s = bounds[k]
+            n = self.stmts[s][2]
+            if n == ".else":
+                has_else = True
+            if n == ".elseif":
+                self.read(entry, self.stmts[s][0], regs_in(" ".join(self.stmts[s][3])), self.stmts[s][4])
+            branch = self.exec_block(s + 1, bounds[k + 1], None if entry is None else dict(entry))
+            result = self.merge(result, branch) if k else branch
+        if not has_else:
+            result = self.merge(result, entry)
+        return close + 1, result
+
+    def exec_loop(self, i, end, state):
+        kind = self.stmts[i][2]
+        close, _ = self.find(i, end, {".while", ".repeat"}, {".endw", ".until"})
+        lineno, _, _, ops, quiet = self.stmts[i]
+        cond_at = i if kind == ".while" else close
+        entry = state
+        exit_state = None
+        for _ in range(2):                      # twice: the way back to the top
+            if kind == ".while":
+                self.read(entry, lineno, regs_in(" ".join(ops)), quiet)
+                exit_state = self.merge(exit_state, entry)
+            self.loops.append([])
+            self.cont.append(None)
+            body = self.exec_block(i + 1, close, None if entry is None else dict(entry))
+            breaks = self.loops.pop()
+            body = self.merge(body, self.cont.pop())
+            if kind == ".repeat" and close < end:
+                c = self.stmts[close]
+                self.read(body, c[0], regs_in(" ".join(c[3])), c[4])
+                exit_state = self.merge(exit_state, body)
+            for b in breaks:
+                if b is not None:
+                    exit_state = self.merge(exit_state, b)
+            entry = self.merge(entry, body)
+        if exit_state is None and kind == ".while":
+            exit_state = entry
+        return close + 1, exit_state
+
+    def exec_one(self, state, lineno, name, ops, quiet):
+        if state is None:
+            if name in ("proc", "cfunc"):
+                return {}
+            return None                         # unreachable code
+        allregs = [r for r in regs_in(" ".join(ops))]
+        mem = []
+        for o in ops:
+            mem += regs_in(" ".join(re.findall(r"\[([^\]]*)\]", o)))
+        if name in ("proc", "endproc", "cfunc"):
+            return None if name == "endproc" else {}
+        if name in ("uses", "local"):
+            return state
+        if name in self.table and name not in ("call",):
+            clob, res = self.table[name]
+            self.read(state, lineno, allregs, quiet)
+            st = dict(state)
+            for r in clob:
+                st[r] = ("`%s`" % name, lineno)
+            if not re.match(r"(e|f)?print", name):
+                for r in res:                   # its results (a printer's
+                    st.pop(r, None)             # byte count is never wanted)
+            if name in END_MACROS:
+                return None
+            return st
+        if name in END_MACROS:
+            self.read(state, lineno, allregs, quiet)
+            return None
+        if name in self.own_macros:
+            # a macro of the program itself: what it does is not known, so
+            # from here on nothing is assumed (no warnings until set again)
+            self.read(state, lineno, allregs, quiet)
+            return {}
+        # an instruction
+        base = name
+        if base.startswith("rep"):
+            parts = (ops[0].split() if ops else [])
+            base = name
+        st = dict(state)
+        if name in ("rep", "repe", "repne", "repz", "repnz") or (not ops and re.match(r"(movs|stos|lods|cmps|scas)[bwdq]$", name)):
+            what = " ".join([name] + ops)
+            rep = name.startswith("rep")
+            if "stos" in what or "scas" in what:
+                used = ["rdi", "rax"]
+            elif "lods" in what:
+                used = ["rsi"]
+            else:
+                used = ["rsi", "rdi"]
+            self.read(state, lineno, used + (["rcx"] if rep else []), quiet)
+            for r in used + (["rcx"] if rep else []) + (["rax"] if "lods" in what else []):
+                if r != "rax" or "lods" in what:
+                    st.pop(r, None)
+            return st
+        if name == "syscall":
+            self.read(state, lineno, ["rax"], quiet)
+            st.pop("rax", None)
+            st["rcx"] = ("`syscall`", lineno)
+            st["r11"] = ("`syscall`", lineno)
+            return st
+        if name == "call":
+            self.read(state, lineno, allregs, quiet)
+            target = ops[0] if ops else "?"
+            if target in self.plain_labels:
+                return {}                       # a hand-written routine: its own rules
+            for r in VOLATILE:
+                st[r] = ("`call %s`" % target, lineno)
+            st.pop("rax", None)
+            st.pop("rdx", None)
+            for i in range(16):
+                st.pop("xmm%d" % i, None)       # floats: too many conventions
+            return st
+        if name in ("div", "idiv", "mul") or (name == "imul" and len(ops) == 1):
+            self.read(state, lineno, allregs + ["rax"] + (["rdx"] if name in ("div", "idiv") else []), quiet)
+            st.pop("rax", None)
+            st.pop("rdx", None)
+            return st
+        if name in ("cqo", "cdq", "cwd"):
+            self.read(state, lineno, ["rax"], quiet)
+            st.pop("rdx", None)
+            return st
+        if name in ("cdqe", "cwde", "cbw"):
+            self.read(state, lineno, ["rax"], quiet)
+            return st
+        if name == "cpuid":
+            self.read(state, lineno, ["rax"], quiet)  # (rcx only for some leaves)
+            for r in ("rax", "rbx", "rcx", "rdx"):
+                st.pop(r, None)
+            return st
+        if name in ("rdtsc", "rdtscp", "xgetbv"):
+            if name == "xgetbv":
+                self.read(state, lineno, ["rcx"], quiet)
+            for r in ("rax", "rdx", "rcx"):
+                st.pop(r, None)
+            return st
+        if name in ("cmpxchg",):
+            self.read(state, lineno, allregs + ["rax"], quiet)
+            st.pop("rax", None)
+            return st
+        if name == "loop":
+            self.read(state, lineno, ["rcx"], quiet)
+            return st
+        if name.startswith("j") or name in ("ret", "leave", "ud2", "hlt"):
+            self.read(state, lineno, allregs, quiet)
+            return None if name in END_PATH else st
+        if not ops:
+            return st
+        dest = ops[0]
+        dregs = regs_in(dest)
+        dest_is_reg = "[" not in dest and len(dregs) == 1
+        srcs = ops[1:]
+        sregs = regs_in(" ".join(srcs))
+        if name in READ_ONLY:
+            self.read(state, lineno, allregs, quiet)
+            return st
+        if name in BOTH:
+            self.read(state, lineno, allregs, quiet)
+            for r in allregs if dest_is_reg else sregs:
+                st.pop(r, None)
+            return st
+        zero = name in ZERO_IDIOM and len(ops) == 2 and dest_is_reg and regs_in(ops[1]) == dregs and "[" not in ops[1]
+        write_only = (name in WRITE_ONLY or name.startswith("set") or zero
+                      or (name == "imul" and len(ops) == 3)
+                      or (name.startswith("v") and len(ops) >= 3))
+        if dest_is_reg:
+            self.read(state, lineno, [] if zero else sregs if write_only else allregs, quiet)
+            if not (name.startswith("cmov") and False):
+                st.pop(dregs[0], None)
+        else:
+            self.read(state, lineno, allregs, quiet)  # memory destination: its address is read
+        return st
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[0] == "--explain":
+        clob, res = macro_table().get(argv[1], (None, None))
+        if clob is None:
+            print("%s: not a nasmkit macro" % argv[1])
+            return 1
+        print("%s changes: %s" % (argv[1], ", ".join(sorted(clob - res)) or "nothing"))
+        print("%s returns in: %s" % (argv[1], ", ".join(sorted(res)) or "nothing"))
+        return 0
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    table = macro_table()
+    n = 0
+    for path in argv:
+        lint = Lint(table, path)
+        Lint.loops, Lint.cont = [], []
+        for w in lint.run(open(path, errors="replace").read().split("\n")):
+            print(w, file=sys.stderr)
+            n += 1
+    return 1 if n else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

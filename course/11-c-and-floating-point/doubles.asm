@@ -8,6 +8,9 @@ a:      dq 7.5
 b:      dq 2.0
 zero:   dq 0.0
 
+section .bss
+nan:    resq 1
+
 section .text
 global _start
 
@@ -43,13 +46,16 @@ _start:
     ; 0.0 / 0.0 is NaN (not a number): every comparison with it is false
     movsd xmm6, [zero]
     divsd xmm6, [zero]
+    movsd [nan], xmm6                   ; keep it: print may change xmm registers
     movq rax, xmm6
     print "0/0 = %f\n", rax
+    movsd xmm6, [nan]
     .if xmm6 f== xmm6
         print "NaN == NaN\n"
     .else
         print "NaN is not even equal to itself\n"
     .endif
+    movsd xmm6, [nan]
     .if xmm6 f!= xmm6
         print "NaN != NaN is true\n"
     .endif

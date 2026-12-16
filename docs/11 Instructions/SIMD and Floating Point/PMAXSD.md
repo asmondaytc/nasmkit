@@ -34,6 +34,7 @@ vb:  db 100, 20, 254, 1, 127, 128, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
 section .bss
 alignb 16
 out: resb 16
+out2: resb 16
 
 section .text
 global _start
@@ -51,17 +52,17 @@ _start:
     movdqa xmm1, xmm0
     pmaxsd xmm0, [b]                    ; SSE4.1: signed dwords
     pminsd xmm1, [b]
+    movdqa [out2], xmm1                 ; keep it: print may change xmm registers
     movdqa [out], xmm0
     movsxd rax, dword [out]
     movsxd rbx, dword [out + 4]
     movsxd r12, dword [out + 8]
     movsxd r13, dword [out + 12]
     print "pmaxsd: %d %d %d %d\n", rax, rbx, r12, r13
-    movdqa [out], xmm1
-    movsxd rax, dword [out]
-    movsxd rbx, dword [out + 4]
-    movsxd r12, dword [out + 8]
-    movsxd r13, dword [out + 12]
+    movsxd rax, dword [out2]
+    movsxd rbx, dword [out2 + 4]
+    movsxd r12, dword [out2 + 8]
+    movsxd r13, dword [out2 + 12]
     print "pminsd: %d %d %d %d\n", rax, rbx, r12, r13
     sys_exit 0
 ```

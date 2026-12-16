@@ -162,6 +162,7 @@ _start:
     movdqu xmm0, [text]
     pcmpeqb xmm0, xmm1
     movdqa [out], xmm0
+    pmovmskb r12d, xmm0                 ; (see 3.; now, before print changes xmm0)
     print "mask bytes:"
     xor ebx, ebx
 .byte:
@@ -172,8 +173,8 @@ _start:
     jb .byte
     print "\n"
 
-    ; 3. one bit per lane: bit i = byte i matched
-    pmovmskb ebx, xmm0
+    ; 3. one bit per lane: bit i = byte i matched (pmovmskb, above)
+    mov ebx, r12d
     print "pmovmskb:   %016b (bit 0 is on the right)\n", rbx
 
     ; 4. walk the set bits: bsf finds the lowest, and x & (x-1) clears it

@@ -249,6 +249,7 @@ proc sounds
     .if rax > [last_score]
         sound_slide 520, 880, 70, 40            ; ate: a rising blip
     .endif
+    mov rax, [score]                            ; (sound_slide changed rax)
     mov [last_score], rax
     mov rax, [state]
     .if rax == ST_OVER && qword [last_state] != ST_OVER
@@ -355,7 +356,7 @@ proc run_window
 endproc
 
 proc main
-    uses rbx
+    uses rbx, r12
     args_init_main
     crash_report
     arg 1
@@ -385,9 +386,9 @@ proc main
             mov rbx, rax
             arg 4
             parse_udec rax
-            mov rcx, rax
+            mov r12, rax                ; (arg changes rcx: keep it in r12)
             arg 2
-            invoke run_shot, rax, rbx, rcx
+            invoke run_shot, rax, rbx, r12
             return rax
         .endif
         eprint "usage: snake | snake --test SEED STEPS | snake --shot FILE SEED STEPS\n"

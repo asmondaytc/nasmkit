@@ -21,7 +21,7 @@
 --    autocomplete: every nasmkit macro and x86 instruction, with a summary
 --
 --  On a failed build the cursor jumps to the first error line.
---  Diagnostics: every error and warning of a build (nasm, nksizecheck, ld)
+--  Diagnostics: every error and warning of a build (nasm, nksizecheck, nklint, ld)
 --  gets a wavy underline and a bar in the gutter (red error, yellow warning);
 --  with the caret on that line the status bar shows the message, as does
 --  hovering the line number.
@@ -180,7 +180,7 @@ local function parse_diagnostics(output, dir)
         end
         if severity then
           local file = abs_path(path, dir)
-          local own = text:match("%[nkbuild%]%s*$") and file or source   -- nksizecheck runs before nasm
+          local own = text:match("%[nk%a+%]%s*$") and file or source   -- nksizecheck, nklint run before nasm
           local key = file .. ":" .. line .. ":" .. msg
           if not seen[key] then
             seen[key] = true

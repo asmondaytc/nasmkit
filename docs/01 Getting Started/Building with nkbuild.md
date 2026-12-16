@@ -75,6 +75,16 @@ Before assembling, nkbuild runs `tools/nksizecheck` on the source. NASM 3.01 doe
 
 The build continues; fix the line by writing the size (`mov qword [x], 5`). What it looks for is listed in [[Troubleshooting#Unsized memory operands (operation size not specified)]].
 
+## The register check
+
+nkbuild also runs [[nklint]] on each source it assembles: it warns where a register is read after a macro, `call` or `syscall` changed it, the most common bug in nasmkit programs:
+
+```text
+trap_clobber.asm:13: warning: rax is read here, but `print_lit` on line 12 changed it (macros and calls keep only rbx, rbp, r12-r15) [nklint]
+```
+
+The build continues. `NK_NO_LINT=1 nkbuild ...` turns it off; `; nklint: ok` at the end of a line accepts that one line.
+
 ## The assemble command
 
 Always the same:

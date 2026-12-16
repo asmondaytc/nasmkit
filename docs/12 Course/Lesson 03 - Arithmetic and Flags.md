@@ -99,6 +99,14 @@ _start:
 
 [[print_lit]] is a `write` system call, and a system call returns its result in `rax`: here 8, the number of bytes written. Every macro that does work (printing, files, strings) is allowed to change `rax`, `rcx`, `rdx`, `rsi`, `rdi` and `r8`–`r11`. **Keep values you still need in `rbx`, `r12`–`r15`, or memory.** [[Clobbered Registers]] has the full table; it is the most common bug in this course.
 
+You do not have to find this bug by hand: `nkbuild` runs [[nklint]] on every source it assembles, and it points at the line:
+
+```text
+trap_clobber.asm:13: warning: rax is read here, but `print_lit` on line 12 changed it (macros and calls keep only rbx, rbp, r12-r15) [nklint]
+```
+
+In Lite XL the line gets a yellow wavy underline (F4 jumps to it).
+
 ## 3. Signed and unsigned
 
 A register holds 64 bits; whether they mean a signed or unsigned number is up to the instructions you use.

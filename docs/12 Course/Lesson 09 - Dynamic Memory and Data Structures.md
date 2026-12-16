@@ -539,7 +539,7 @@ proc evaluate
             return 0
         .endif
         invoke pop2
-        .if rcx == 0
+        .if rcx == 0                    ; nklint: ok (pop2's own rule: rcx = ok flag)
             print "'%c' needs two numbers\n", rbx
             return 0
         .endif

@@ -129,8 +129,8 @@ _start:
     mov rdx, 0x3333
     mov rdi, [ra]
     call nk_strlen
-    mov r14, rcx
-    mov r15, rdx
+    mov r14, rcx                        ; nklint: ok (checking that it kept them)
+    mov r15, rdx                        ; nklint: ok
     str_chr [ra], 'x'
     mov rdi, [ra]
     mov rsi, [rb]

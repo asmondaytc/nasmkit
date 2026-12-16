@@ -75,6 +75,10 @@ The full program and its output are in [[Troubleshooting#Garbage after print_lit
 | longer, or more than six values | `.bss` variables: `mov [count], rax` ... `print_udec qword [count]` |
 | between two instructions with no macro in between | any register |
 
+## Checking at build time
+
+[[nklint]] (run by nkbuild on every build) points at the lines that read a register after a macro changed it, including inside `.if` branches and loops. Its knowledge comes from the "Clobbers" lines of the macro notes, the same table as above.
+
 ## Checking with gdb
 
 `info registers` right after a macro shows what it left behind. After `print_lit "6 * 7 = "` (8 bytes):

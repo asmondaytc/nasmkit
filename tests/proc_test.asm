@@ -47,6 +47,8 @@ proc logic, x, y
     .if rax > 0 && rdx > 0
         print_lit "both "
     .endif
+    mov rax, [x]                        ; print_lit changed rax and rdx
+    mov rdx, [y]
     .if rax == 0 || rdx == 0
         print_lit "some-zero "
     .endif

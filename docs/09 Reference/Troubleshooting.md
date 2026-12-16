@@ -493,7 +493,7 @@ from
     print_udec rax
 ```
 
-**Cause:** every macro returns something in `rax` or uses it. **Fix:** keep values in `rbx`, `rbp`, `r12`–`r15` across macros. See [[Clobbered Registers]] and [[Your First Program#5. The mistake everyone makes once]].
+**Cause:** every macro returns something in `rax` or uses it. **Fix:** keep values in `rbx`, `rbp`, `r12`–`r15` across macros. See [[Clobbered Registers]] and [[Your First Program#5. The mistake everyone makes once]]. nkbuild's [[nklint]] warning points at such lines: `warning: rax is read here, but `print_lit` on line 12 changed it`.
 
 ### Garbage after print_lit (rdx clobbered)
 

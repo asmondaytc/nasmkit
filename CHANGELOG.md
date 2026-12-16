@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **nklint**: nkbuild now warns where a register is read after a macro, `call` or `syscall` changed it, the most common bug in nasmkit programs, also through `.if` branches and loops; Lite XL underlines the line. It found two real bugs in apps/snake and five lucky reads in tests, lessons and notes (all fixed).
 - **thread.inc**: threads without libc (`thread_start`, `thread_join`; each thread with a guard page and its own signal stack, so a crash in a thread is still reported), a futex mutex, atomic operations, `cpu_count`, and `parallel_for` to spread work over all cores. The heap locks itself once a second thread exists (no cost before); `vec_sort` and the number printers are safe from several threads.
 - **thread.inc, more**: condition variables (`cond_wait`, `cond_signal`, `cond_broadcast`) and a work queue (`queue_init` ... `queue_pop`, `queue_done`, `queue_close`) that knows when work that feeds itself, like a tree walk, is finished.
 - **dir_walk_parallel**: walk a directory tree on all cores, with the same callback and results as `dir_walk`.

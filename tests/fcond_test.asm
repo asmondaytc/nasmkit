@@ -18,6 +18,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f< qword [v0]
         print "W"
         .break
@@ -29,6 +30,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v0]
         print "W"
         .break
@@ -40,6 +42,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f> qword [v0]
         print "W"
         .break
@@ -51,6 +54,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v0]
         print "W"
         .break
@@ -62,6 +66,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f== qword [v0]
         print "W"
         .break
@@ -73,6 +78,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v0]
         print "W"
         .break
@@ -84,6 +90,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f< qword [v1]
         print "W"
         .break
@@ -95,6 +102,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v1]
         print "W"
         .break
@@ -106,6 +114,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f> qword [v1]
         print "W"
         .break
@@ -117,6 +126,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v1]
         print "W"
         .break
@@ -128,6 +138,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f== qword [v1]
         print "W"
         .break
@@ -139,6 +150,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v1]
         print "W"
         .break
@@ -150,6 +162,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f< qword [v2]
         print "W"
         .break
@@ -161,6 +174,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v2]
         print "W"
         .break
@@ -172,6 +186,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f> qword [v2]
         print "W"
         .break
@@ -183,6 +198,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v2]
         print "W"
         .break
@@ -194,6 +210,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f== qword [v2]
         print "W"
         .break
@@ -205,6 +222,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v2]
         print "W"
         .break
@@ -216,6 +234,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f< qword [v3]
         print "W"
         .break
@@ -227,6 +246,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v3]
         print "W"
         .break
@@ -238,6 +258,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f> qword [v3]
         print "W"
         .break
@@ -249,6 +270,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v3]
         print "W"
         .break
@@ -260,6 +282,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f== qword [v3]
         print "W"
         .break
@@ -271,6 +294,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v3]
         print "W"
         .break
@@ -282,6 +306,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f< qword [v4]
         print "W"
         .break
@@ -293,6 +318,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v4]
         print "W"
         .break
@@ -304,6 +330,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f> qword [v4]
         print "W"
         .break
@@ -315,6 +342,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v4]
         print "W"
         .break
@@ -326,6 +354,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f== qword [v4]
         print "W"
         .break
@@ -337,6 +366,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v4]
         print "W"
         .break
@@ -348,6 +378,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f< qword [v5]
         print "W"
         .break
@@ -359,6 +390,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v5]
         print "W"
         .break
@@ -370,6 +402,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f> qword [v5]
         print "W"
         .break
@@ -381,6 +414,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v5]
         print "W"
         .break
@@ -392,6 +426,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f== qword [v5]
         print "W"
         .break
@@ -403,6 +438,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v0]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v5]
         print "W"
         .break
@@ -414,6 +450,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f< qword [v0]
         print "W"
         .break
@@ -425,6 +462,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v0]
         print "W"
         .break
@@ -436,6 +474,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f> qword [v0]
         print "W"
         .break
@@ -447,6 +486,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v0]
         print "W"
         .break
@@ -458,6 +498,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f== qword [v0]
         print "W"
         .break
@@ -469,6 +510,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v0]
         print "W"
         .break
@@ -480,6 +522,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f< qword [v1]
         print "W"
         .break
@@ -491,6 +534,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v1]
         print "W"
         .break
@@ -502,6 +546,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f> qword [v1]
         print "W"
         .break
@@ -513,6 +558,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v1]
         print "W"
         .break
@@ -524,6 +570,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f== qword [v1]
         print "W"
         .break
@@ -535,6 +582,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v1]
         print "W"
         .break
@@ -546,6 +594,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f< qword [v2]
         print "W"
         .break
@@ -557,6 +606,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v2]
         print "W"
         .break
@@ -568,6 +618,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f> qword [v2]
         print "W"
         .break
@@ -579,6 +630,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v2]
         print "W"
         .break
@@ -590,6 +642,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f== qword [v2]
         print "W"
         .break
@@ -601,6 +654,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v2]
         print "W"
         .break
@@ -612,6 +666,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f< qword [v3]
         print "W"
         .break
@@ -623,6 +678,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v3]
         print "W"
         .break
@@ -634,6 +690,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f> qword [v3]
         print "W"
         .break
@@ -645,6 +702,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v3]
         print "W"
         .break
@@ -656,6 +714,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f== qword [v3]
         print "W"
         .break
@@ -667,6 +726,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v3]
         print "W"
         .break
@@ -678,6 +738,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f< qword [v4]
         print "W"
         .break
@@ -689,6 +750,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v4]
         print "W"
         .break
@@ -700,6 +762,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f> qword [v4]
         print "W"
         .break
@@ -711,6 +774,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v4]
         print "W"
         .break
@@ -722,6 +786,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f== qword [v4]
         print "W"
         .break
@@ -733,6 +798,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v4]
         print "W"
         .break
@@ -744,6 +810,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f< qword [v5]
         print "W"
         .break
@@ -755,6 +822,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v5]
         print "W"
         .break
@@ -766,6 +834,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f> qword [v5]
         print "W"
         .break
@@ -777,6 +846,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v5]
         print "W"
         .break
@@ -788,6 +858,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f== qword [v5]
         print "W"
         .break
@@ -799,6 +870,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v1]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v5]
         print "W"
         .break
@@ -810,6 +882,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f< qword [v0]
         print "W"
         .break
@@ -821,6 +894,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v0]
         print "W"
         .break
@@ -832,6 +906,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f> qword [v0]
         print "W"
         .break
@@ -843,6 +918,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v0]
         print "W"
         .break
@@ -854,6 +930,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f== qword [v0]
         print "W"
         .break
@@ -865,6 +942,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v0]
         print "W"
         .break
@@ -876,6 +954,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f< qword [v1]
         print "W"
         .break
@@ -887,6 +966,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v1]
         print "W"
         .break
@@ -898,6 +978,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f> qword [v1]
         print "W"
         .break
@@ -909,6 +990,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v1]
         print "W"
         .break
@@ -920,6 +1002,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f== qword [v1]
         print "W"
         .break
@@ -931,6 +1014,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v1]
         print "W"
         .break
@@ -942,6 +1026,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f< qword [v2]
         print "W"
         .break
@@ -953,6 +1038,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v2]
         print "W"
         .break
@@ -964,6 +1050,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f> qword [v2]
         print "W"
         .break
@@ -975,6 +1062,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v2]
         print "W"
         .break
@@ -986,6 +1074,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f== qword [v2]
         print "W"
         .break
@@ -997,6 +1086,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v2]
         print "W"
         .break
@@ -1008,6 +1098,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f< qword [v3]
         print "W"
         .break
@@ -1019,6 +1110,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v3]
         print "W"
         .break
@@ -1030,6 +1122,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f> qword [v3]
         print "W"
         .break
@@ -1041,6 +1134,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v3]
         print "W"
         .break
@@ -1052,6 +1146,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f== qword [v3]
         print "W"
         .break
@@ -1063,6 +1158,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v3]
         print "W"
         .break
@@ -1074,6 +1170,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f< qword [v4]
         print "W"
         .break
@@ -1085,6 +1182,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v4]
         print "W"
         .break
@@ -1096,6 +1194,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f> qword [v4]
         print "W"
         .break
@@ -1107,6 +1206,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v4]
         print "W"
         .break
@@ -1118,6 +1218,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f== qword [v4]
         print "W"
         .break
@@ -1129,6 +1230,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v4]
         print "W"
         .break
@@ -1140,6 +1242,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f< qword [v5]
         print "W"
         .break
@@ -1151,6 +1254,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v5]
         print "W"
         .break
@@ -1162,6 +1266,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f> qword [v5]
         print "W"
         .break
@@ -1173,6 +1278,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v5]
         print "W"
         .break
@@ -1184,6 +1290,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f== qword [v5]
         print "W"
         .break
@@ -1195,6 +1302,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v2]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v5]
         print "W"
         .break
@@ -1206,6 +1314,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f< qword [v0]
         print "W"
         .break
@@ -1217,6 +1326,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v0]
         print "W"
         .break
@@ -1228,6 +1338,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f> qword [v0]
         print "W"
         .break
@@ -1239,6 +1350,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v0]
         print "W"
         .break
@@ -1250,6 +1362,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f== qword [v0]
         print "W"
         .break
@@ -1261,6 +1374,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v0]
         print "W"
         .break
@@ -1272,6 +1386,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f< qword [v1]
         print "W"
         .break
@@ -1283,6 +1398,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v1]
         print "W"
         .break
@@ -1294,6 +1410,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f> qword [v1]
         print "W"
         .break
@@ -1305,6 +1422,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v1]
         print "W"
         .break
@@ -1316,6 +1434,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f== qword [v1]
         print "W"
         .break
@@ -1327,6 +1446,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v1]
         print "W"
         .break
@@ -1338,6 +1458,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f< qword [v2]
         print "W"
         .break
@@ -1349,6 +1470,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v2]
         print "W"
         .break
@@ -1360,6 +1482,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f> qword [v2]
         print "W"
         .break
@@ -1371,6 +1494,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v2]
         print "W"
         .break
@@ -1382,6 +1506,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f== qword [v2]
         print "W"
         .break
@@ -1393,6 +1518,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v2]
         print "W"
         .break
@@ -1404,6 +1530,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f< qword [v3]
         print "W"
         .break
@@ -1415,6 +1542,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v3]
         print "W"
         .break
@@ -1426,6 +1554,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f> qword [v3]
         print "W"
         .break
@@ -1437,6 +1566,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v3]
         print "W"
         .break
@@ -1448,6 +1578,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f== qword [v3]
         print "W"
         .break
@@ -1459,6 +1590,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v3]
         print "W"
         .break
@@ -1470,6 +1602,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f< qword [v4]
         print "W"
         .break
@@ -1481,6 +1614,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v4]
         print "W"
         .break
@@ -1492,6 +1626,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f> qword [v4]
         print "W"
         .break
@@ -1503,6 +1638,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v4]
         print "W"
         .break
@@ -1514,6 +1650,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f== qword [v4]
         print "W"
         .break
@@ -1525,6 +1662,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v4]
         print "W"
         .break
@@ -1536,6 +1674,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f< qword [v5]
         print "W"
         .break
@@ -1547,6 +1686,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v5]
         print "W"
         .break
@@ -1558,6 +1698,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f> qword [v5]
         print "W"
         .break
@@ -1569,6 +1710,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v5]
         print "W"
         .break
@@ -1580,6 +1722,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f== qword [v5]
         print "W"
         .break
@@ -1591,6 +1734,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v3]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v5]
         print "W"
         .break
@@ -1602,6 +1746,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f< qword [v0]
         print "W"
         .break
@@ -1613,6 +1758,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v0]
         print "W"
         .break
@@ -1624,6 +1770,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f> qword [v0]
         print "W"
         .break
@@ -1635,6 +1782,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v0]
         print "W"
         .break
@@ -1646,6 +1794,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f== qword [v0]
         print "W"
         .break
@@ -1657,6 +1806,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v0]
         print "W"
         .break
@@ -1668,6 +1818,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f< qword [v1]
         print "W"
         .break
@@ -1679,6 +1830,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v1]
         print "W"
         .break
@@ -1690,6 +1842,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f> qword [v1]
         print "W"
         .break
@@ -1701,6 +1854,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v1]
         print "W"
         .break
@@ -1712,6 +1866,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f== qword [v1]
         print "W"
         .break
@@ -1723,6 +1878,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v1]
         print "W"
         .break
@@ -1734,6 +1890,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f< qword [v2]
         print "W"
         .break
@@ -1745,6 +1902,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v2]
         print "W"
         .break
@@ -1756,6 +1914,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f> qword [v2]
         print "W"
         .break
@@ -1767,6 +1926,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v2]
         print "W"
         .break
@@ -1778,6 +1938,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f== qword [v2]
         print "W"
         .break
@@ -1789,6 +1950,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v2]
         print "W"
         .break
@@ -1800,6 +1962,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f< qword [v3]
         print "W"
         .break
@@ -1811,6 +1974,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v3]
         print "W"
         .break
@@ -1822,6 +1986,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f> qword [v3]
         print "W"
         .break
@@ -1833,6 +1998,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v3]
         print "W"
         .break
@@ -1844,6 +2010,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f== qword [v3]
         print "W"
         .break
@@ -1855,6 +2022,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v3]
         print "W"
         .break
@@ -1866,6 +2034,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f< qword [v4]
         print "W"
         .break
@@ -1877,6 +2046,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v4]
         print "W"
         .break
@@ -1888,6 +2058,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f> qword [v4]
         print "W"
         .break
@@ -1899,6 +2070,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v4]
         print "W"
         .break
@@ -1910,6 +2082,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f== qword [v4]
         print "W"
         .break
@@ -1921,6 +2094,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v4]
         print "W"
         .break
@@ -1932,6 +2106,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f< qword [v5]
         print "W"
         .break
@@ -1943,6 +2118,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v5]
         print "W"
         .break
@@ -1954,6 +2130,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f> qword [v5]
         print "W"
         .break
@@ -1965,6 +2142,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v5]
         print "W"
         .break
@@ -1976,6 +2154,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f== qword [v5]
         print "W"
         .break
@@ -1987,6 +2166,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v4]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v5]
         print "W"
         .break
@@ -1998,6 +2178,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f< qword [v0]
         print "W"
         .break
@@ -2009,6 +2190,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v0]
         print "W"
         .break
@@ -2020,6 +2202,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f> qword [v0]
         print "W"
         .break
@@ -2031,6 +2214,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v0]
         print "W"
         .break
@@ -2042,6 +2226,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f== qword [v0]
         print "W"
         .break
@@ -2053,6 +2238,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v0]
         print "W"
         .break
@@ -2064,6 +2250,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f< qword [v1]
         print "W"
         .break
@@ -2075,6 +2262,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v1]
         print "W"
         .break
@@ -2086,6 +2274,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f> qword [v1]
         print "W"
         .break
@@ -2097,6 +2286,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v1]
         print "W"
         .break
@@ -2108,6 +2298,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f== qword [v1]
         print "W"
         .break
@@ -2119,6 +2310,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v1]
         print "W"
         .break
@@ -2130,6 +2322,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f< qword [v2]
         print "W"
         .break
@@ -2141,6 +2334,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v2]
         print "W"
         .break
@@ -2152,6 +2346,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f> qword [v2]
         print "W"
         .break
@@ -2163,6 +2358,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v2]
         print "W"
         .break
@@ -2174,6 +2370,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f== qword [v2]
         print "W"
         .break
@@ -2185,6 +2382,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v2]
         print "W"
         .break
@@ -2196,6 +2394,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f< qword [v3]
         print "W"
         .break
@@ -2207,6 +2406,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v3]
         print "W"
         .break
@@ -2218,6 +2418,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f> qword [v3]
         print "W"
         .break
@@ -2229,6 +2430,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v3]
         print "W"
         .break
@@ -2240,6 +2442,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f== qword [v3]
         print "W"
         .break
@@ -2251,6 +2454,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v3]
         print "W"
         .break
@@ -2262,6 +2466,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f< qword [v4]
         print "W"
         .break
@@ -2273,6 +2478,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v4]
         print "W"
         .break
@@ -2284,6 +2490,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f> qword [v4]
         print "W"
         .break
@@ -2295,6 +2502,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v4]
         print "W"
         .break
@@ -2306,6 +2514,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f== qword [v4]
         print "W"
         .break
@@ -2317,6 +2526,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v4]
         print "W"
         .break
@@ -2328,6 +2538,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f< qword [v5]
         print "W"
         .break
@@ -2339,6 +2550,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f<= qword [v5]
         print "W"
         .break
@@ -2350,6 +2562,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f> qword [v5]
         print "W"
         .break
@@ -2361,6 +2574,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f>= qword [v5]
         print "W"
         .break
@@ -2372,6 +2586,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f== qword [v5]
         print "W"
         .break
@@ -2383,6 +2598,7 @@ _start:
     .else
         print "0"
     .endif
+    movsd xmm2, [v5]                ; again: print may change xmm registers
     .while xmm2 f!= qword [v5]
         print "W"
         .break
