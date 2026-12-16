@@ -142,6 +142,20 @@ aliases:
   - nk_sock_send_all
   - nk_sock_recv
   - nk_sock_timeout
+  - nk_xxh64
+  - nk_xxh64_init
+  - nk_xxh64_update
+  - nk_xxh64_final
+  - nk_xxh64_fd
+  - nk_xxh64_file
+  - nk_sha256
+  - nk_sha256_init
+  - nk_sha256_update
+  - nk_sha256_final
+  - nk_sha256_fd
+  - nk_sha256_file
+  - nk_sha256_impl
+  - nk_hex_encode
 ---
 # libnasmkit Routines
 
@@ -152,7 +166,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 - **Arguments** in `rdi`, `rsi`, `rdx`, `rcx`, `r8` (in that order; most take three or fewer).
 - **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
 - **Preserved:** rbx, rbp, r12–r15 (and rsp).
-- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
+- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
 - **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
 - **Not reentrant:** the number printers and `nk_term_*` share static buffers (`nk_vfprint`/`nk_vsprint` and the `str` routines keep everything on the stack and are reentrant). Do not call them from several threads at once or from a signal handler.
@@ -227,6 +241,10 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_time_now`, `nk_time_mono`, `nk_sleep_ms` | `lib/time.asm` | [[time_now]], [[time_mono]], [[sleep_ms]] | clocks, sleeping |
 | `nk_time_format`, `nk_time_split` | `lib/time.asm` | [[time_format]], [[time_split]] | dates (UTC) |
 | `nk_cpu_has`, `nk_cpu_require`, `nk_cpu_name` | `lib/simd.asm` | [[cpu_has]], [[cpu_require]], [[cpu_name]] | which instruction-set extensions can be used |
+| `nk_xxh64`, `nk_xxh64_init`, `nk_xxh64_update`, `nk_xxh64_final` | `lib/hash.asm` | [[xxh64]], [[xxh64_init]], [[xxh64_update]], [[xxh64_final]] | fast 64-bit hash, one shot or streamed |
+| `nk_sha256`, `nk_sha256_init`, `nk_sha256_update`, `nk_sha256_final`, `nk_sha256_impl` | `lib/hash.asm` | [[sha256]], [[sha256_init]], [[sha256_update]], [[sha256_final]], [[sha256_impl]] | SHA-256 digests (SHA-NI or plain) |
+| `nk_xxh64_fd`, `nk_xxh64_file`, `nk_sha256_fd`, `nk_sha256_file` | `lib/hash.asm` | [[xxh64_fd]], [[xxh64_file]], [[sha256_fd]], [[sha256_file]] | hash a descriptor / a file in 64 KiB pieces |
+| `nk_hex_encode` | `lib/hash.asm` | [[hex_encode]] | bytes to lowercase hex text |
 | `nk_ip_parse`, `nk_ip_format` | `lib/net.asm` | [[ip_parse]], [[ip_format]] | IPv4 address text ↔ value |
 | `nk_resolve` | `lib/net.asm` | [[resolve]] | host name → address (hosts file, DNS) |
 | `nk_tcp_connect` | `lib/net.asm` | [[tcp_connect]] | TCP connection with a timeout |
@@ -644,6 +662,33 @@ CPU feature detection for [[simd.inc]]. The first call runs `cpuid` (leaves 0, 1
 
 ### nk_cpu_name
 `const char *nk_cpu_name(long feature)` → the feature's name (`"AVX2"`, `"SSE4.2"`, …), or `"?"`. Wrapped by [[cpu_name]].
+## lib/hash.asm
+xxHash64 and SHA-256 for [[hash.inc]], system calls only. Reentrant: all state is in the caller's `Xxh64` / `Sha256` memory or on the stack; the one global is the SHA-256 block-routine pointer (set once). The SHA routines use `xmm0`–`xmm10` (caller-saved in the System V ABI); the xxh64 routines touch no `xmm` register. `tests/checks/hash.sh` checks every routine against Python and the ABI promises (both SHA paths).
+
+### nk_xxh64
+`uint64_t nk_xxh64(const void *buf, size_t len, uint64_t seed)` → XXH64 as in the xxHash specification. Four lanes of 64-bit multiply-rotate-multiply over 32-byte stripes, two stripes per loop pass; about 16 GB/s here. Wrapped by [[xxh64]].
+
+### nk_xxh64_init, nk_xxh64_update, nk_xxh64_final
+`void nk_xxh64_init(Xxh64 *s, uint64_t seed)`; `void nk_xxh64_update(Xxh64 *s, const void *buf, size_t len)`; `uint64_t nk_xxh64_final(const Xxh64 *s)`. The state (`Xxh64_size` = 80 bytes, any alignment) holds the total length, the four lanes, the seed and up to 31 bytes waiting for a full stripe. `final` does not change the state. Wrapped by [[xxh64_init]], [[xxh64_update]], [[xxh64_final]].
+
+### nk_sha256
+`void nk_sha256(const void *buf, size_t len, uint8_t out[32])`: init, update and final with a context on the stack. Wrapped by [[sha256]].
+
+### nk_sha256_init, nk_sha256_update, nk_sha256_final
+`void nk_sha256_init(Sha256 *c)`; `void nk_sha256_update(Sha256 *c, const void *buf, size_t len)`; `void nk_sha256_final(Sha256 *c, uint8_t out[32])`. The context (`Sha256_size` = 112 bytes, any alignment) holds H0..H7, the total length and up to 63 waiting bytes; whole blocks go to the block routine straight from `buf`. `final` pads in the context (so it is used up). Wrapped by [[sha256_init]], [[sha256_update]], [[sha256_final]].
+
+### nk_sha256_impl
+`long nk_sha256_impl(long mode)` → `SHA_PLAIN` (1) or `SHA_SHANI` (2). Sets the pointer every block goes through: `SHA_PLAIN` the plain routine (64 rounds with the eight working variables in `r8d`–`r15d`, register names rotated by the assembler, 8 rounds per loop); `SHA_SHANI` the SHA-extensions routine (`sha256rnds2`, `sha256msg1`, `sha256msg2`, `pshufb`, `palignr`, `pblendw`), if [[cpu_has]] reports `CPU_SHA` and `CPU_SSE41`, else plain; `SHA_AUTO` (0) like `SHA_SHANI` unless [[env_get]] finds `NK_NO_SHANI` set to something other than `""` or `"0"`. Until the first call the pointer holds a routine that calls `nk_sha256_impl(SHA_AUTO)`. Wrapped by [[sha256_impl]].
+
+### nk_hex_encode
+`char *nk_hex_encode(char *dst, const void *src, size_t len)` → `dst`; writes `2*len` lowercase digits and a NUL. Wrapped by [[hex_encode]].
+
+### nk_xxh64_fd, nk_sha256_fd
+`long nk_xxh64_fd(int fd, size_t limit)` → `rax` = 0 or -errno, `rdx` = XXH64 (seed 0) of at most `limit` bytes (`-1` = no limit); `long nk_sha256_fd(int fd, uint8_t out[32])` → 0 or -errno. Both read with `read(fd, buf, 65536)` into a 64 KiB buffer on the stack (its pages are touched from the top down first, so a thread's guard page cannot be skipped), retry `EINTR`, and stop at end of file. Wrapped by [[xxh64_fd]], [[sha256_fd]].
+
+### nk_xxh64_file, nk_sha256_file
+`long nk_xxh64_file(const char *path, size_t limit)` → as `nk_xxh64_fd`; `long nk_sha256_file(const char *path, uint8_t out[32])` → 0 or -errno. `openat(AT_FDCWD, path, O_RDONLY | O_CLOEXEC)`, the `_fd` routine, `close`. A directory opens but its first `read` gives `-EISDIR`. Wrapped by [[xxh64_file]], [[sha256_file]].
+
 ## lib/net.asm
 TCP networking for [[net.inc]], system calls only. Addresses are IPv4 dwords in network byte order; ports are plain numbers. Every socket made here is close-on-exec.
 
@@ -835,12 +880,13 @@ $(LIB): $(LIBOBJ)
 | any [[vec.inc]] macro | `vec.o` (about 340 bytes), plus `heap.o`, `io.o`, `str.o` |
 | any [[map.inc]] macro | `map.o` (about 880 bytes), plus `heap.o`, `vec.o` (for `nk_oom`), `io.o`, `str.o` |
 | any [[spawn.inc]] macro | `spawn.o` (about 3.5 KB), plus `args.o`, `file.o`, `heap.o`, `io.o`, `str.o` |
+| any [[hash.inc]] macro | `hash.o` (about 4.3 KB: code, SHA-256 constants), plus `simd.o` and `args.o` (for choosing the SHA-256 routine) and `io.o` |
 | any [[game.inc]] macro | `game.o` (about 2.4 KB of code) and `font5x7.o` (665 bytes of font data), plus `heap.o`, `io.o`, `str.o`; the program must link SDL2 |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]
