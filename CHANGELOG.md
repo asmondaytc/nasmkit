@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **test.inc**: programs that use the C library (`main`) can be tested too: the runner's `_start` is weak and it is also a `main`; `printf` output is flushed before each test's result. nkbuild finds `global main` (and layer includes) also in program files a source `%include`s.
 - **dupes**: options from an opts.inc table (main.asm 469 -> 266 lines); every option has a long name (`--min-size`, `--name`, `--depth`, `--jobs`, `--keep`, `--prefer`, `--delete`, `--link`, `--interactive` ...), `-h` in the standard layout, and mistakes say what is wrong (`dupes: -D, -i and -L do not mix`) before the usage line.
 - **seek**: its output goes through buf.inc (47 lines shorter, 64 KiB less stack per thread).
 ## 0.3.0 - 2026-12-16

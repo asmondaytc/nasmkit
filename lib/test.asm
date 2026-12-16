@@ -40,8 +40,9 @@ extern __start_nk_tests, __stop_nk_tests
 %define T_ULE    10
 
 section .bss
-global nk_test_failures
+global nk_test_failures, nk_test_flush
 nk_test_failures: resq 1                ; failed checks in the running test
+nk_test_flush:    resq 1                ; fflush, in a C-library program
 color:            resq 1                ; 1: stdout is a terminal
 
 section .rodata
@@ -274,6 +275,22 @@ nk_test_check_mem:
     add rsp, 16
     ret
 
+; flush_c() - fflush(NULL) when the program uses the C library, so what a
+; test printed with printf comes out before its PASS/FAIL line
+flush_c:
+    mov rax, [nk_test_flush]
+    test rax, rax
+    jz .none
+    push rbp
+    mov rbp, rsp
+    and rsp, -16
+    xor edi, edi
+    call rax
+    mov rsp, rbp
+    pop rbp
+.none:
+    ret
+
 ; ---- the runner -----------------------------------------------------------------
 ; wanted(name) -> ZF clear (jnz) if the test is to run: no arguments, or
 ; its name contains one of them
@@ -325,6 +342,7 @@ run_one:
     je .fork
     mov qword [nk_test_failures], 0     ; in this process
     call rbx
+    call flush_c
     xor eax, eax
     cmp qword [nk_test_failures], 0
     setne al
@@ -356,6 +374,7 @@ run_one:
     syscall
     mov qword [nk_test_failures], 0
     call rbx
+    call flush_c                        ; printf's buffer, if there is one
     xor edi, edi
     cmp qword [nk_test_failures], 0
     setne dil

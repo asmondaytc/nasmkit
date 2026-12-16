@@ -152,14 +152,27 @@ check_static() {
         esac
     done
 }
-has() { grep -Eq "$1" "${sources[@]}"; }
+# the sources and the program files they %include (a test file that
+# includes the program it tests: its libraries count too)
+scan=("${sources[@]}")
+for _ in 1 2; do
+    for f in "${scan[@]}"; do
+        while IFS= read -r inc; do
+            inc="$(dirname "$f")/$inc"
+            [[ -f "$inc" ]] || continue
+            inc="$(readlink -f "$inc")"
+            [[ " ${scan[*]} " == *" $inc "* ]] || scan+=("$inc")
+        done < <(sed -nE 's/^[[:space:]]*%include[[:space:]]+"([^"]+\.asm)".*/\1/p' "$f")
+    done
+done
+has() { grep -Eq "$1" "${scan[@]}"; }
 has '^[[:space:]]*global[[:space:]]+([^;]*,[[:space:]]*)?main\b' && use_c=1
 has '^[[:space:]]*%include[[:space:]]+"ncurses\.inc"' && want_pkg ncursesw
 has '^[[:space:]]*%include[[:space:]]+"gtk\.inc"' && want_pkg gtk+-3.0
 has '^[[:space:]]*%include[[:space:]]+"(sdl2|game)\.inc"' && want_pkg sdl2
 (( ${#pkgs[@]} )) && use_c=1
 check_static
-extra="$extra_libs $(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.*)$/\1/p' "${sources[@]}" | tr '\n' ' ')"
+extra="$extra_libs $(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.*)$/\1/p' "${scan[@]}" | tr '\n' ' ')"
 
 run() { echo "+ $*"; "$@"; }
 

@@ -46,18 +46,29 @@
 %define NK_TEST 1
 
 %ifndef NASMKIT_BUILDING_LIB
-extern nk_test_main, nk_test_check, nk_test_check_mem, nk_test_failures
+extern nk_test_main, nk_test_check, nk_test_check_mem, nk_test_failures, nk_test_flush
 %endif
 
-; the runner is this program's entry point
+; the runner is this program's entry point: _start for a program without
+; the C library (it is weak: with the C library, the C library's _start
+; wins and calls main, the other way in)
+extern fflush:weak                ; only there with the C library
 section .text
-global _start
+global _start:weak
+global main
 _start:
     args_init
+    jmp ..@nk_test_go
+main:
+    args_init_main
+    mov rax, fflush               ; 0 without the C library
+    mov [nk_test_flush], rax      ; the runner calls fflush(NULL) before a
+..@nk_test_go:                    ; test's process ends (printf output)
     crash_report
     jmp nk_test_main
 ; a program included after this keeps its own entry point out of the way
 %define _start nk_program_start
+%define main nk_program_main
 
 %assign __nk_test_n 0
 

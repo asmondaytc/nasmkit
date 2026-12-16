@@ -131,6 +131,7 @@ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I <nasmkit>/include/ -I <sou
 Details:
 
 - The patterns are matched at the start of a line (leading spaces allowed). A `global main` inside a comment does not count; `; global main` is not matched.
+- They are looked for in the sources and in the program files they `%include` (`%include "money.asm"`, two levels deep, files next to the source): a test file that includes a C-library program is linked with the C library ([[test.inc]]).
 - A layer include implies `gcc` even without `global main`, because the C libraries need libc. Your program must still define `main`, not `_start` (see [[Program Entry - _start vs main]]).
 - Several layer includes add up: a program with both `ncurses.inc` and `sdl2.inc` gets both sets of flags.
 - `; nk-libs:` lines may appear anywhere in the file, and several are joined. Use them for anything `pkg-config` does not cover: `-lm` for the maths library, `-lpthread`, `-L/some/dir -lfoo`, or `$(pkg-config ...)`-style flags typed out by hand.

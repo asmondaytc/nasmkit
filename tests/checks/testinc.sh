@@ -33,3 +33,7 @@ out=$(cd "$TMP/tproj" && make test 2>&1 NKTEST="$ROOT/tools/nktest" NKBUILD="$RO
 mkdir -p "$TMP/tdir" && cp $D/calc.asm $D/calc_test.asm "$TMP/tdir/" && cp "$TMP/tdir/calc.asm" "$TMP/tdir/other.asm"
 out=$(cd "$TMP/tdir" && "$ROOT/tools/nk" test -- adds 2>&1); rc=$?
 [[ $rc -eq 0 && "$out" == *"== calc_test.asm"*"PASS  adds two numbers"* ]] && ok "nk test in a folder with several programs runs its *_test.asm files" || bad "nk test folder" "rc=$rc $out"
+# a program that uses the C library (main): the runner comes in through main
+out=$("$ROOT/tools/nk" test $D/money.asm 2>&1 | cat); rc=${PIPESTATUS[0]}
+[[ "$out" == *"PASS  dollars with cents"*"PASS  dollars below one"*$'hello from printf\n  PASS  printf output comes before the PASS line'*"3 tests: 3 passed, 0 failed"* ]] && ok "a C-library program (main, printf, snprintf) is tested the same way; printf output is flushed before its PASS line, also into a pipe" || bad "test a libc program" "$out"
+[[ "$("$D/build/money" 98765)" == '$987.65' ]] && ok "the C-library program itself still runs normally" || bad "money program"
