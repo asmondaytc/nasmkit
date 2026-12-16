@@ -264,7 +264,7 @@ else
 fi
 
 echo "== applications"
-for app in todo notes snake breakout view ff httpd; do
+for app in todo notes snake breakout view ff httpd dupes; do
   out=$(tools/nkbuild "apps/$app" 2>&1) && ok "apps/$app builds" || bad "apps/$app builds" "$(echo "$out" | tail -5)"
 done
 T2="$TMP/todo.txt"

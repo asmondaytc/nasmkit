@@ -21,6 +21,9 @@
 ;    vec_remove V, I       delete item I, moving later items down
 ;    vec_clear V           len = 0, memory kept
 ;    vec_free V            release the memory
+;    vec_sort V, CMP       sort the items (stable merge sort); CMP is a
+;                          function cmp(addr_a, addr_b) -> rax < 0, 0, > 0
+;                          (C ABI: a proc works)
 ;  Fields: [V + Vec.data] (pointer to item 0), [V + Vec.len], [V + Vec.cap],
 ;  [V + Vec.esize]. Adding may move data: re-read addresses after vec_add/push.
 ;  Memory comes from heap.inc; running out stops the program with a message.
@@ -40,7 +43,7 @@ struc Vec
 endstruc
 
 %ifndef NASMKIT_BUILDING_LIB
-extern nk_vec_init, nk_vec_add, nk_vec_push, nk_vec_at, nk_vec_pop
+extern nk_vec_init, nk_vec_add, nk_vec_push, nk_vec_at, nk_vec_pop, nk_vec_sort
 extern nk_vec_remove, nk_vec_clear, nk_vec_free
 %endif
 
@@ -71,6 +74,10 @@ extern nk_vec_remove, nk_vec_clear, nk_vec_free
 %macro vec_clear 1.nolist
   __nk_load_c %1
   call nk_vec_clear
+%endmacro
+%macro vec_sort 2.nolist
+  __nk_load_c %1, %2
+  call nk_vec_sort
 %endmacro
 %macro vec_free 1.nolist
   __nk_load_c %1

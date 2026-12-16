@@ -41,6 +41,7 @@ Item `i` is at `data + i * esize`.
 | [[vec_remove]] | delete item I, keeping the order |
 | [[vec_clear]] | len = 0, memory kept |
 | [[vec_free]] | release the memory |
+| [[vec_sort]] | sort the items with your own comparison (stable) |
 
 ## Growth, and the rule that follows from it
 

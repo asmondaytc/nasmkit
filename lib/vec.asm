@@ -13,6 +13,7 @@
 ;  void  nk_vec_remove(Vec *v, long i)       delete item i, shifting the rest down
 ;  void  nk_vec_clear(Vec *v)                len = 0 (memory kept)
 ;  void  nk_vec_free(Vec *v)                 release the memory, len = cap = 0
+;  void  nk_vec_sort(Vec *v, cmp)            stable sort; cmp(a*, b*) -> <0, 0, >0
 ;
 ;  Growing doubles the capacity (starting at 8 items). Out of memory stops
 ;  the program with a message (exit status 1).
@@ -28,8 +29,8 @@ msg_oom_len equ $ - msg_oom
 
 section .text
 global nk_vec_init, nk_vec_add, nk_vec_push, nk_vec_at, nk_vec_pop
-global nk_vec_remove, nk_vec_clear, nk_vec_free, nk_oom
-extern nk_mem_realloc, nk_mem_free, nk_mem_set, nk_mem_copy, nk_exit
+global nk_vec_remove, nk_vec_clear, nk_vec_free, nk_oom, nk_vec_sort
+extern nk_mem_realloc, nk_mem_free, nk_mem_set, nk_mem_copy, nk_exit, nk_mem_alloc
 
 nk_vec_init:
     xor eax, eax
@@ -173,4 +174,155 @@ nk_vec_free:
     mov [rbx + Vec.len], rax
     mov [rbx + Vec.cap], rax
     pop rbx
+    ret
+
+; -----------------------------------------------------------------------------
+; nk_vec_sort(Vec *v, long (*cmp)(void *a, void *b))
+;   Sorts the items in place, stable (equal items keep their order): a
+;   bottom-up merge sort, O(n log n) compares, with a temporary copy of the
+;   items from nk_mem_alloc. cmp gets the ADDRESSES of two items and returns
+;   a negative number, 0 or a positive number (a < b, equal, a > b), in the C
+;   calling convention: a proc or a C function both work; it is called with
+;   the stack 16-byte aligned. Out of memory stops the program like vec_add.
+; -----------------------------------------------------------------------------
+%define VS_V      [rbp - 48]
+%define VS_CMP    [rbp - 56]
+%define VS_N      [rbp - 64]
+%define VS_ES     [rbp - 72]
+%define VS_SRC    [rbp - 80]
+%define VS_DST    [rbp - 88]
+%define VS_TMP    [rbp - 96]
+%define VS_WIDTH  [rbp - 104]
+%define VS_LO     [rbp - 112]
+%define VS_MID    [rbp - 120]
+%define VS_HI     [rbp - 128]
+nk_vec_sort:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 88
+    and rsp, -16                        ; callers' alignment is not known
+    mov VS_V, rdi
+    mov VS_CMP, rsi
+    mov rax, [rdi + Vec.len]
+    mov VS_N, rax
+    cmp rax, 2
+    jb .done
+    mov rcx, [rdi + Vec.esize]
+    mov VS_ES, rcx
+    test rcx, rcx
+    jz .done                            ; zero-size items: nothing to move
+    imul rdi, rax, 1
+    imul rdi, rcx
+    call nk_mem_alloc
+    test rax, rax
+    jz nk_oom
+    mov VS_TMP, rax
+    mov VS_DST, rax
+    mov rax, VS_V
+    mov rax, [rax + Vec.data]
+    mov VS_SRC, rax
+    mov qword VS_WIDTH, 1
+.pass:
+    mov rax, VS_WIDTH
+    cmp rax, VS_N
+    jae .passes_done
+    mov qword VS_LO, 0
+.run:
+    mov rax, VS_LO
+    cmp rax, VS_N
+    jae .run_done
+    ; mid = min(lo + width, n), hi = min(lo + 2*width, n)
+    mov rcx, VS_N
+    mov rdx, VS_WIDTH
+    lea rax, [rax + rdx]
+    cmp rax, rcx
+    cmova rax, rcx
+    mov VS_MID, rax
+    add rax, rdx
+    cmp rax, rcx
+    cmova rax, rcx
+    mov VS_HI, rax
+    ; merge src[lo, mid) and src[mid, hi) into dst[lo, hi)
+    mov r12, VS_LO                      ; i
+    mov r13, VS_MID                     ; j
+    mov r14, VS_LO                      ; k
+    mov r15, VS_ES
+.merge:
+    cmp r12, VS_MID
+    jae .take_j
+    cmp r13, VS_HI
+    jae .take_i
+    ; cmp(src + j*es, src + i*es) < 0 ? take j : take i  (ties: i, stable)
+    mov rdi, r13
+    imul rdi, r15
+    add rdi, VS_SRC
+    mov rsi, r12
+    imul rsi, r15
+    add rsi, VS_SRC
+    call VS_CMP
+    test rax, rax
+    js .take_j
+.take_i:
+    cmp r12, VS_MID
+    jae .merged
+    mov rsi, r12
+    inc r12
+    jmp .copy
+.take_j:
+    cmp r13, VS_HI
+    jae .merged
+    mov rsi, r13
+    inc r13
+.copy:
+    imul rsi, r15
+    add rsi, VS_SRC
+    mov rdi, r14
+    imul rdi, r15
+    add rdi, VS_DST
+    inc r14
+    cmp r15, 8
+    jne .copy_any
+    mov rax, [rsi]                      ; the common case: 8-byte items
+    mov [rdi], rax
+    jmp .merge
+.copy_any:
+    mov rdx, r15
+    call nk_mem_copy
+    jmp .merge
+.merged:
+    mov rax, VS_HI
+    mov VS_LO, rax
+    jmp .run
+.run_done:
+    mov rax, VS_SRC                     ; the merged runs are now in dst
+    mov rcx, VS_DST
+    mov VS_SRC, rcx
+    mov VS_DST, rax
+    shl qword VS_WIDTH, 1
+    jmp .pass
+.passes_done:
+    mov rax, VS_V
+    mov rdi, [rax + Vec.data]
+    cmp rdi, VS_SRC
+    je .free
+    mov rsi, VS_SRC                     ; the result is in the copy
+    mov rdx, VS_N
+    imul rdx, VS_ES
+    call nk_mem_copy
+.free:
+    mov rdi, VS_TMP
+    call nk_mem_free
+.done:
+    lea rsp, [rbp - 40]
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
     ret

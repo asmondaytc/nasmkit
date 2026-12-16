@@ -1,0 +1,51 @@
+; dupes.inc - shared declarations of dupes (a duplicate-file finder)
+%include "fmt.inc"
+%include "vec.inc"
+%include "heap.inc"
+%include "dir.inc"
+%include "hash.inc"
+%include "args.inc"
+
+; struct stat fields used (x86-64 Linux)
+%define ST_DEV          0
+%define ST_INO          8
+%define ST_MTIME        88
+%define AT_SYMLINK_NOFOLLOW_ 0x100
+
+%define HEAD_BYTES      4096            ; the first hash covers this much
+
+; one regular file found by the scan
+struc File
+    .path:   resq 1                     ; NUL-terminated, from mem_alloc
+    .size:   resq 1
+    .dev:    resq 1
+    .ino:    resq 1
+    .mtime:  resq 1
+    .state:  resq 1                     ; FS_* below
+    .h1:     resq 1                     ; xxh64 of the first HEAD_BYTES
+    .h2:     resq 1                     ; xxh64 of the whole file
+    .group:  resq 1                     ; 1, 2, ... = in that group of copies
+    .prim:   resq 1                     ; path of the file's first name (itself,
+                                        ; or the name a hard link belongs to)
+endstruc
+
+%define FS_CANDIDATE    0               ; may still have a copy
+%define FS_UNIQUE       1               ; ruled out: no other file like it
+%define FS_LINK         2               ; another name (hard link) of a file
+%define FS_ERROR        3               ; could not be read
+%define FS_REPEAT       4               ; the same path found twice (a folder
+                                        ; named twice): ignored
+
+; one group of identical files: items [first, first + count) of `files`
+; once match_files has sorted them by group
+struc Group
+    .size:   resq 1                     ; bytes of each file
+    .count:  resq 1                     ; how many identical files
+    .first:  resq 1                     ; index of the first one in `files`
+    .total:  resq 1                     ; items in `files`, hard links included
+endstruc
+
+; scan.asm
+extern scan_root, files, opt_min, opt_name, opt_hidden, opt_depth, errors
+; match.asm
+extern match_files, groups, links, repeats, bytes_hashed
