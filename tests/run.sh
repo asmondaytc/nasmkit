@@ -262,6 +262,26 @@ w,h=struct.unpack('<ii',d[18:26]); sys.exit(0 if d[:2]==b'BM' and (w,abs(h))==(7
 SDL_VIDEODRIVER=dummy HOME="$TMP" timeout 1 apps/snake/build/snake >/dev/null 2>&1; rc=$?
 [[ $rc -eq 124 ]] && ok "snake game loop runs (dummy video)" || bad "snake game loop" "rc=$rc"
 
+echo "== Lite XL plugin"
+LXAPP=$(ls "$HOME"/bin/LiteXL*.AppImage 2>/dev/null | head -1)
+if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then
+  luac5.4 -p editor/lite-xl/nasmkit.lua && ok "plugin: Lua syntax" || bad "plugin: Lua syntax"
+  mkdir -p "$TMP/lx/user/plugins" && (cd "$TMP/lx" && "$LXAPP" --appimage-extract >/dev/null 2>&1)
+  ln -s "$ROOT/editor/lite-xl/nasmkit.lua" "$TMP/lx/user/plugins/nasmkit.lua"
+  cp tests/lite-xl/plugin_test.lua "$TMP/lx/user/plugins/zz_test.lua"
+  ( cd "$TMP/lx" && SDL_VIDEODRIVER=dummy LITE_USERDIR="$TMP/lx/user" NK_ROOT="$ROOT" NK_TEST_RESULT="$TMP/lx/result" \
+      timeout -s KILL 60 "$TMP/lx/squashfs-root/usr/bin/lite-xl" >/dev/null 2>&1 )
+  if [[ -s "$TMP/lx/result" ]]; then
+    while read -r name verdict detail; do
+      [[ "$verdict" == ok ]] && ok "plugin: $name" || bad "plugin: $name" "$detail"
+    done < "$TMP/lx/result"
+  else
+    bad "plugin: headless Lite XL run" "no results"
+  fi
+else
+  skp "Lite XL plugin" "no ~/bin/LiteXL*.AppImage"
+fi
+
 echo "== documentation"
 if out=$(tools/doccheck 2>&1); then ok "docs: every macro has a note, links resolve"; else bad "docs (tools/doccheck)" "$(echo "$out" | head -20)"; fi
 

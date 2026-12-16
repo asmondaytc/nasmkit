@@ -10,6 +10,11 @@
 --    Shift+F9    nasmkit:debug-gdb      build, then gdb -tui in a terminal
 --    Ctrl+F7     nasmkit:show-log       open the last build's full output
 --    Ctrl+Alt+N  nasmkit:new-program    new .asm file from a template
+--    F1          nasmkit:help           the docs note for the word at the caret
+--    F12         nasmkit:goto-definition  find where a label/proc/macro is defined
+--    Ctrl+Alt+O  nasmkit:outline        jump to a proc/label/macro in this file
+--    F8          nasmkit:toggle-breakpoint  (Shift+F9 starts gdb at them)
+--    autocomplete: every nasmkit macro and x86 instruction, with a summary
 --
 --  On a failed build the cursor jumps to the first error line.
 --  Settings (put in ~/.config/lite-xl/init.lua to override):
@@ -168,6 +173,333 @@ local function build(on_ok)
   end)
 end
 
+
+-- =============================================================================
+--  Help (F1), go to definition (F12), outline (Ctrl+Alt+O), autocomplete,
+--  breakpoints (F8)
+-- =============================================================================
+local style    = require "core.style"
+local DocView  = require "core.docview"
+
+-- ---- the documentation vault: name -> { path, summary } --------------------
+local docs_index        -- built on first use
+local function note_summary(text)
+  local body = text:gsub("^%-%-%-\n.-\n%-%-%-\n", "")
+  local after = body:match("\n?# [^\n]*\n+(.-)\n\n") or ""
+  after = after:gsub("\n", " ")
+  if after:match("^%*%*") or after:match("^|") or after:match("^```") then return "" end
+  return (after:match("^(.-[%.!?])%s") or after):sub(1, 200)
+end
+
+local function build_docs_index()
+  docs_index = {}
+  local root = cfg().root .. PATHSEP .. "docs"
+  local files = {}
+  local function walk(dir, depth)
+    if depth > 6 then return end
+    for _, name in ipairs(system.list_dir(dir) or {}) do
+      if name:sub(1, 1) ~= "." then
+        local path = dir .. PATHSEP .. name
+        local info = system.get_file_info(path)
+        if info and info.type == "dir" then walk(path, depth + 1)
+        elseif name:match("%.md$") then table.insert(files, path) end
+      end
+    end
+  end
+  walk(root, 0)
+  -- macro notes win over instruction notes, which win over the rest
+  local function rank(path)
+    if path:find("04 Macros", 1, true) then return 1 end
+    if path:find("11 Instructions", 1, true) then return 2 end
+    return 3
+  end
+  table.sort(files, function(a, b)
+    if rank(a) ~= rank(b) then return rank(a) < rank(b) end
+    return a < b
+  end)
+  for _, path in ipairs(files) do
+    local f = io.open(path, "r")
+    if f then
+      local text = f:read(4096) or ""
+      f:close()
+      local stem = common.basename(path):sub(1, -4)
+      local entry = { path = path, summary = note_summary(text), rank = rank(path),
+                      shown = stem }
+      local names = { stem }
+      local fm = text:match("^%-%-%-\n(.-)\n%-%-%-")
+      if fm then
+        local list = fm:match("aliases:%s*%[(.-)%]")
+        if list then
+          for a in list:gmatch("[^,]+") do
+            a = a:gsub("^%s*[\"']?", ""):gsub("[\"']?%s*$", "")
+            if a ~= "" then table.insert(names, a) end
+          end
+        end
+        local m = fm:match("\nmacro:%s*\"?([^\"\n]+)\"?") or fm:match("^macro:%s*\"?([^\"\n]+)\"?")
+        if m then entry.shown = m end
+      end
+      for _, n in ipairs(names) do
+        local k = n:lower()
+        if not docs_index[k] then docs_index[k] = entry end
+      end
+    end
+  end
+  return docs_index
+end
+
+local function docs() return docs_index or build_docs_index() end
+
+-- the identifier under the caret (letters, digits, _ . @ $ ?)
+local function word_at_caret()
+  local view = core.active_view
+  local doc = view and view.doc
+  if not doc then return nil end
+  local line, col = doc:get_selection()
+  local text = doc.lines[line] or ""
+  local s, e = col, col - 1
+  while s > 1 and text:sub(s - 1, s - 1):match("[%w_%.@%$%?]") do s = s - 1 end
+  while e < #text and text:sub(e + 1, e + 1):match("[%w_%.@%$%?]") do e = e + 1 end
+  if e < s then return nil end
+  return text:sub(s, e), doc
+end
+
+local function show_help(word)
+  local idx = docs()
+  local entry = idx[word:lower()] or idx[(word:gsub("^%.", "")):lower()]
+                or idx[(word:gsub("%..*$", "")):lower()]
+  if not entry then
+    core.warn("nasmkit: no note for '%s' (docs: %s)", word, cfg().root .. "/docs")
+    return
+  end
+  core.root_view:open_doc(core.open_doc(entry.path))
+  if entry.summary ~= "" then core.log("%s: %s", entry.shown, entry.summary) end
+end
+
+-- ---- go to definition ----------------------------------------------------------
+local function project_root_of(file)
+  local dir = common.dirname(file)
+  local d = dir
+  while d and d ~= "" do
+    if system.get_file_info(d .. PATHSEP .. "nkproject") then return d end
+    local up = common.dirname(d)
+    if not up or up == d then break end
+    d = up
+  end
+  return dir
+end
+
+local function source_files(root)
+  local out = {}
+  local function walk(dir, depth)
+    if depth > 8 then return end
+    for _, name in ipairs(system.list_dir(dir) or {}) do
+      if name:sub(1, 1) ~= "." and name ~= "build" then
+        local path = dir .. PATHSEP .. name
+        local info = system.get_file_info(path)
+        if info and info.type == "dir" then walk(path, depth + 1)
+        elseif name:match("%.asm$") or name:match("%.inc$") then table.insert(out, path) end
+      end
+    end
+  end
+  walk(root, 0)
+  local inc = cfg().root .. PATHSEP .. "include"
+  if root ~= inc then
+    for _, name in ipairs(system.list_dir(inc) or {}) do
+      if name:match("%.inc$") then table.insert(out, inc .. PATHSEP .. name) end
+    end
+  end
+  return out
+end
+
+local function definition_patterns(word)
+  local w = word:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+  return {
+    "^%s*" .. w .. "%s*:",                       -- label:
+    "^%s*proc%s+" .. w .. "%s*[,;]", "^%s*proc%s+" .. w .. "%s*$",
+    "^%s*cfunc%s+" .. w .. "%s*$",
+    "^%s*%%i?macro%s+" .. w .. "[%s%.]",         -- %macro name n
+    "^%s*%%[ix]*define%s+" .. w .. "[%s%(]", "^%s*%%[ix]*define%s+" .. w .. "$",
+    "^%s*%%assign%s+" .. w .. "%s",
+    "^%s*" .. w .. "%s+equ%s",
+    "^%s*struc%s+" .. w .. "%s*$",
+    "^%s*cstr%s+" .. w .. "%s*,",
+    "^%s*extern%s+[^;]*%f[%w_]" .. w .. "%f[^%w_]", -- declared in a header
+  }
+end
+
+local function jump_to(path, line)
+  local doc = core.open_doc(path)
+  local dv = core.root_view:open_doc(doc)
+  doc:set_selection(line, 1)
+  dv:scroll_to_line(line, true, true)
+end
+
+local goto_definition
+function goto_definition(word, cur_doc)
+  local hits = {}
+  local pats = definition_patterns(word)
+  local files
+  if word:sub(1, 1) == "." then
+    files = { cur_doc.abs_filename }             -- a local label: this file
+  else
+    files = source_files(project_root_of(cur_doc.abs_filename))
+  end
+  for _, path in ipairs(files) do
+    local f = io.open(path, "r")
+    if f then
+      local n = 0
+      for text in f:lines() do
+        n = n + 1
+        for i, pat in ipairs(pats) do
+          if text:match(pat) then
+            table.insert(hits, { path = path, line = n, text = text, weak = (i == #pats) })
+            break
+          end
+        end
+      end
+      f:close()
+    end
+  end
+  -- prefer real definitions over "extern" declarations
+  local strong = {}
+  for _, h in ipairs(hits) do if not h.weak then table.insert(strong, h) end end
+  if #strong > 0 then hits = strong end
+  if #hits == 0 and word:find(".", 2, true) then
+    -- Struct.field: go to the struc (or label) before the dot
+    return goto_definition(word:match("^([^%.]+)"), cur_doc)
+  end
+  if #hits == 0 then
+    core.warn("nasmkit: no definition of '%s' found", word)
+  elseif #hits == 1 then
+    jump_to(hits[1].path, hits[1].line)
+  else
+    local items = {}
+    for _, h in ipairs(hits) do
+      table.insert(items, { text = common.basename(h.path) .. ":" .. h.line .. "  " .. h.text:gsub("^%s+", ""),
+                            hit = h })
+    end
+    core.command_view:enter("Definitions of " .. word, {
+      suggest = function(text)
+        local res = {}
+        for _, it in ipairs(items) do
+          if it.text:lower():find(text:lower(), 1, true) then table.insert(res, it) end
+        end
+        return res
+      end,
+      validate = function(_, item) return item ~= nil end,
+      submit = function(_, item) jump_to(item.hit.path, item.hit.line) end,
+    })
+  end
+end
+
+-- ---- outline of the current file ------------------------------------------------
+local function outline(doc)
+  local items = {}
+  for n, text in ipairs(doc.lines) do
+    local kind, name
+    name = text:match("^%s*proc%s+([%w_%.]+)")
+    if name then kind = "proc" end
+    if not name then name = text:match("^%s*cfunc%s+([%w_%.]+)"); if name then kind = "cfunc" end end
+    if not name then name = text:match("^([%a_][%w_]*):"); if name then kind = "label" end end
+    if not name then name = text:match("^%s*%%i?macro%s+([%.%w_]+)"); if name then kind = "macro" end end
+    if not name then name = text:match("^%s*struc%s+([%w_]+)"); if name then kind = "struc" end end
+    if name then
+      table.insert(items, { text = name, info = kind .. "  line " .. n, line = n })
+    end
+  end
+  if #items == 0 then core.warn("nasmkit: nothing to list in this file"); return end
+  core.command_view:enter("Go to symbol", {
+    suggest = function(text)
+      local res = {}
+      for _, it in ipairs(items) do
+        if text == "" or it.text:lower():find(text:lower(), 1, true) then table.insert(res, it) end
+      end
+      return res
+    end,
+    validate = function(_, item) return item ~= nil end,
+    submit = function(_, item) jump_to(doc.abs_filename, item.line) end,
+  })
+end
+
+-- ---- autocomplete: every macro and instruction, with its summary -------------
+core.add_thread(function()
+  local ok, autocomplete = pcall(require, "plugins.autocomplete")
+  if not ok then return end
+  local items = {}
+  for name, entry in pairs(docs()) do
+    if entry.rank == 1 then
+      if name == entry.shown:lower() or name == entry.shown then
+        items[entry.shown] = { info = "nasmkit", desc = entry.summary }
+      end
+    elseif entry.rank == 2 and name:match("^[%a][%w]*$") then
+      items[name] = { info = "instruction", desc = entry.summary }
+    end
+  end
+  autocomplete.add { name = "nasmkit", files = { "%.asm$", "%.inc$" }, items = items }
+end)
+
+-- ---- breakpoints: F8 toggles; Shift+F9 starts gdb stopped at them -------------
+local breakpoints = {}           -- [abs_filename] = { [line] = true }
+
+local function toggle_breakpoint()
+  local doc = core.active_view and core.active_view.doc
+  if not (doc and doc.abs_filename) then return end
+  local line = doc:get_selection()
+  local set = breakpoints[doc.abs_filename] or {}
+  breakpoints[doc.abs_filename] = set
+  set[line] = (not set[line]) or nil
+  core.log_quiet("nasmkit: breakpoint %s at %s:%d", set[line] and "set" or "removed",
+                 common.basename(doc.abs_filename), line)
+end
+
+local function gdb_breakpoint_args()
+  local args, n = {}, 0
+  for file, set in pairs(breakpoints) do
+    for line in pairs(set) do
+      table.insert(args, "-ex " .. shell_quote("break " .. file .. ":" .. line))
+      n = n + 1
+    end
+  end
+  return table.concat(args, " "), n
+end
+
+local breakpoint_color = { common.color "#e0524a" }
+local draw_line_gutter = DocView.draw_line_gutter
+function DocView:draw_line_gutter(line, x, y, width)
+  local lh = draw_line_gutter(self, line, x, y, width)
+  local set = self.doc and self.doc.abs_filename and breakpoints[self.doc.abs_filename]
+  if set and set[line] then
+    local size = math.floor(self:get_line_height() * 0.5)
+    renderer.draw_rect(x + style.padding.x / 2, y + (self:get_line_height() - size) / 2,
+                       size, size, breakpoint_color)
+  end
+  return lh
+end
+
+command.add(nil, {
+  ["nasmkit:help"] = function()
+    local word = word_at_caret()
+    if word then show_help(word) end
+  end,
+  ["nasmkit:goto-definition"] = function()
+    local word, doc = word_at_caret()
+    if word and doc and doc.abs_filename then goto_definition(word, doc) end
+  end,
+  ["nasmkit:outline"] = function()
+    local doc = core.active_view and core.active_view.doc
+    if doc then outline(doc) end
+  end,
+  ["nasmkit:toggle-breakpoint"] = toggle_breakpoint,
+  ["nasmkit:clear-breakpoints"] = function()
+    breakpoints = {}
+    core.log("nasmkit: all breakpoints removed")
+  end,
+  ["nasmkit:reload-docs"] = function()
+    build_docs_index()
+    core.log("nasmkit: documentation index rebuilt")
+  end,
+})
+
 -- -------------------------------------------------------------- commands ---
 command.add(nil, {
   ["nasmkit:build"] = function() build() end,
@@ -186,7 +518,9 @@ command.add(nil, {
 
   ["nasmkit:debug-gdb"] = function()
     build(function(bin, dir)
-      in_terminal("gdb -q -tui " .. shell_quote(bin), dir)
+      local bps, n = gdb_breakpoint_args()
+      if n > 0 then bps = bps .. " -ex run" end      -- run to the first breakpoint
+      in_terminal("gdb -q -tui " .. bps .. " " .. shell_quote(bin), dir)
     end)
   end,
 
@@ -253,4 +587,8 @@ keymap.add {
   ["shift+f9"] = "nasmkit:debug-gdb",
   ["ctrl+f7"]  = "nasmkit:show-log",
   ["ctrl+alt+n"] = "nasmkit:new-program",
+  ["f1"]         = "nasmkit:help",
+  ["f12"]        = "nasmkit:goto-definition",
+  ["ctrl+alt+o"] = "nasmkit:outline",
+  ["f8"]         = "nasmkit:toggle-breakpoint",
 }
