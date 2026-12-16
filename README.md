@@ -330,17 +330,39 @@ ln -s ~/development/nasmkit/editor/lite-xl/nasmkit.lua ~/.config/lite-xl/plugins
 ```
 
 | Key | Command |
-|-----|---------|
+|---|---|
+| **Build and run** | |
 | F7 | build current file (saves first; on error jumps to the line) |
-| F5 | build and run in a terminal |
-| F9 | build and open in edb |
-| Shift+F9 | build and open `gdb -tui` in a terminal |
 | Shift+F7 | show the last build's full output |
-| Ctrl+Alt+N | new program from a template (pick template, then path) |
+| F5 | build and run in a terminal |
+| Shift+F5 | build and run with the output in a panel (exit status, time limit) |
+| Ctrl+Shift+F5 | run the program again after every save (like `nk watch`) |
+| F6 / Shift+F6 | run the tests of the file or project / only the test at the cursor; failed checks marked at their lines |
+| F4 / Shift+F4 | next / previous error or warning (build, tests, live nklint) |
+| **Find your way** | |
 | F1 | the docs note for the macro or instruction under the cursor |
 | F12 | go to the definition of a label, proc, macro, constant or struc |
+| Shift+F12 | every use of the name under the cursor, in a panel |
+| F2 | rename the name under the cursor in the program |
+| Ctrl+Alt+G | search the project with seek (`-i`, `re:` for a pattern) |
 | Ctrl+Alt+O | outline: jump to a proc/label/macro in the file |
-| F8 | toggle a breakpoint (Shift+F9 starts gdb with them set) |
+| (mouse) | rest on a word: numbers in dec/hex/bin, struct field offset and size, what nklint knows about a register, a macro's syntax |
+| **Write** | |
+| Tab | expand a snippet (`proc`, `.if`, `testcase`, any macro name) |
+| Ctrl+Alt+S | list the snippets |
+| Ctrl+Alt+A | line up the file or the selection in columns (nkfmt) |
+| Ctrl+Alt+N | new program from a template (pick template, then path) |
+| Ctrl+Alt+M | machine code next to each line (offset, bytes, sizes) |
+| Ctrl+Alt+E | what the line at the cursor expands to |
+| **Debug** | |
+| F8 | toggle a breakpoint (they follow edits and are kept between sessions) |
+| Ctrl+Shift+F9 | debug in the editor: run to the breakpoints, registers, stack and call stack panel; again while it runs: pause |
+| F10 / Shift+F10 | (debugging) step over a line / step into a call |
+| F5 / Shift+F5 / Ctrl+Shift+F10 | (debugging) continue / stop / run to the cursor |
+| F9 | build and open in edb |
+| Shift+F9 | build and open nkgdb (gdb) in a terminal |
+
+No key uses Ctrl+F1..F12 or Ctrl+Alt+L/F/T/D, which Xfce takes (workspaces, lock screen, file manager ...). All commands are also in the command palette (Ctrl+Shift+P, type `nasmkit`); see docs/01 Getting Started/Lite XL Workflow.md.
 
 The plugin's default colour theme is **energy-green** (neon green on black);
 a theme set in your `init.lua` takes precedence, and
