@@ -92,7 +92,7 @@ Using them makes the output differ on every build. `--reproducible` asks NASM to
 `%!NAME` expands to the value of the environment variable NAME, as bare text. Turn it into a string with `%defstr` or `%str()`:
 
 ```nasm
-%defstr H %!HOME           ; H = '/home/ted'
+%defstr H %!HOME           ; H = '/home/you'
 db %str(%!USER)            ; db 'ted'
 ```
 
