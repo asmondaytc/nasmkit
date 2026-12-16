@@ -45,6 +45,25 @@ if tools/nkbuild "$TMP/cmp/cmp.asm" >/dev/null 2>&1 && diff <("$TMP/cmp/build/cm
 out=$(tests/build/str_test 2>&1)
 if diff <(echo "$out") tests/str_test.expected >"$TMP/d"; then ok "str.inc functions"; else bad "str.inc functions" "$(cat "$TMP/d")"; fi
 
+echo "== heap and collections"
+out=$(tests/build/collections_test 2>&1)
+if diff <(echo "$out") tests/collections_test.expected >"$TMP/d"; then ok "heap/vec/map basics"; else bad "heap/vec/map basics" "$(cat "$TMP/d")"; fi
+python3 -I -c "
+s=88172645463325252; M=2**64-1; d={}
+for _ in range(200000):
+    s^=(s<<13)&M; s^=s>>7; s^=(s<<17)&M
+    k='k%d'%(s%3000)
+    if (s>>32)&3==0: d.pop(k,None)
+    else: d[k]=s>>40
+print('\\n'.join(sorted('%s %d'%(k,v) for k,v in d.items())))" > "$TMP/stress.expected"
+if diff <(tests/build/map_stress_test | LC_ALL=C sort) "$TMP/stress.expected" >/dev/null; then ok "map matches a Python dict after 200000 random operations"; else bad "map stress"; fi
+for f in double_free invalid_free; do
+  tools/nkbuild tests/runtime_fail/$f.asm >/dev/null 2>&1
+  out=$(tests/runtime_fail/build/$f 2>&1); rc=$?
+  [[ $rc -eq 134 && "$out" == *"nasmkit: mem_free"* ]] && ok "mem_free stops on $f" || bad "mem_free $f" "rc=$rc $out"
+done
+rm -rf tests/runtime_fail/build
+
 echo "== files"
 head -c 400000 /dev/urandom | tr -d '\0' | head -c 300001 > "$TMP/big2"
 out=$(tests/build/file_test "$TMP/f.txt" "$TMP/big2" 2>"$TMP/err")

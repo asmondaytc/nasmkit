@@ -1,0 +1,13 @@
+alloc 10 -> size 16, address mod 16 = 0
+freed block reused: 1
+big realloc keeps data: A, size >= 5000000: 5001200
+small->big keeps data: abc
+alloc_zero sum 0
+vec len 100000 last 99999 out-of-range 0
+after remove first=1 popped=99999 len=99998
+count=1000 key7=20 found=1
+missing -> 0 found=0
+del -> 1, then found=0 count=999
+re-set -> 777
+walk: 1000 entries, values sum 20757
+count after free 0
