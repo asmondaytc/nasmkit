@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - seek
 
-Search files for a piece of text, or with `-E` for a regular expression, and print the lines that contain it, like `grep -rnF` (`grep -rnE`), in about 790 lines of assembly in one source file. Folders are read by all CPU cores at once with [[dir_walk_parallel]], and each file is searched with the SIMD routine [[mem_find]] (AVX2: 32 positions per step). On a copy of `/usr/include` and Python's library (about 50,000 files, 1 GB) it is faster than ripgrep and about 20 times faster than GNU grep (45, 61 and 939 ms); see [How fast is it?](#how-fast-is-it).
+Search files for a piece of text, or with `-E` for a regular expression, and print the lines that contain it, like `grep -rnF` (`grep -rnE`), in about 750 lines of assembly in one source file. Folders are read by all CPU cores at once with [[dir_walk_parallel]], and each file is searched with the SIMD routine [[mem_find]] (AVX2: 32 positions per step). On a copy of `/usr/include` and Python's library (about 50,000 files, 1 GB) it is faster than ripgrep and about 20 times faster than GNU grep (45, 61 and 939 ms); see [How fast is it?](#how-fast-is-it).
 
 ```text
 $ seek -g '*.asm' dir_walk_parallel apps
@@ -67,7 +67,7 @@ Exit status, as with grep: 0 when something was found, 1 when nothing was, 2 whe
 
 **Patterns (`-E`).** The pattern is compiled once, before the walk, and the threads share it (a compiled [[regex.inc]] pattern is read-only). For each file, [[regex_find_line]] finds the next line that matches: it jumps with [[mem_find]] to the text every match must contain (`needle` in `ne(e)?dle`, when there is one) and tests the lines around it with a small automaton built as it goes, so most of the file is still skipped at SIMD speed. Within a matching line, [[regex_search_from]] gives each match for the colors and for `-w`; the match's own length is what gets marked.
 
-**Output.** Each file's output is built in a 64 KiB buffer on the stack and written with one `write` under a lock, so lines of different files never mix. A file with more output than that takes the lock until it is done and writes as it goes. Error messages have their own lock.
+**Output.** Each file's output is built in a growable buffer ([[buf.inc]]: [[buf_add]], [[buf_udec]] ...; its memory is taken only once a file has output) and written with one `write` under a lock ([[buf_flush]]), so lines of different files never mix. A file with more than 64 KiB of output takes the lock until it is done and writes as it goes, so memory stays small. Error messages have their own lock.
 
 ## How fast is it?
 

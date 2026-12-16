@@ -26,6 +26,7 @@
 %include "args.inc"
 %include "opts.inc"
 %include "regex.inc"
+%include "buf.inc"
 %include "heap.inc"
 %include "debug.inc"
 
@@ -36,11 +37,10 @@
 %define MAXGLOBS  16
 %define TCGETS    0x5401
 
-struc Out                       ; one file's output, on the searching
-  .len:    resq 1               ; thread's stack
-  .locked: resq 1               ; 1: holds out_lock (too much for .data)
-  .data:   resb OUTSZ
-endstruc
+struc Out                       ; one file's output, built in a buffer
+  .buf:    resb NkBuf_size      ; (buf.inc; memory only once there is output)
+  .locked: resq 1               ; 1: holds out_lock (more than OUTSZ: written
+endstruc                        ; as it comes, the lock kept to the end)
 
 opts_begin seek_opts, "seek [options] TEXT [PATH...]", `Print the lines that contain TEXT (plain text, or with -E a regular\nexpression) in the files below each PATH (default: the current folder, or standard input if it is\na pipe or a file), as PATH:LINE:text.`
   opts_operands 1, -1                   ; TEXT
@@ -100,23 +100,8 @@ global _start
 
 ; ---- output --------------------------------------------------------------
 
-; write_all(fd, buf, len) - all of it, or exit 2 (stdout closed, disk full)
-proc write_all, fd, buf, len
-    .while qword [len] > 0
-        sys_write qword [fd], qword [buf], qword [len]
-        .if rax == -EINTR
-            .continue
-        .endif
-        .if rax <= 0
-            sys_exit 2
-        .endif
-        add [buf], rax
-        sub [len], rax
-    .endw
-endproc
-
-; out_drain(o) - the buffer is full: from now on this file's output goes
-; straight to stdout, so take the lock until out_end
+; out_drain(o) - more than OUTSZ bytes for one file: from now on its output
+; goes to stdout as it comes, so take the lock until out_end
 proc out_drain, o
     uses rbx
     mov rbx, [o]
@@ -124,93 +109,61 @@ proc out_drain, o
         mutex_lock out_lock
         mov qword [rbx + Out.locked], 1
     .endif
-    lea rax, [rbx + Out.data]
-    invoke write_all, 1, rax, qword [rbx + Out.len]
-    mov qword [rbx + Out.len], 0
+    buf_flush rbx, 1                    ; (Out.buf is at offset 0)
+    .if rax < 0
+        sys_exit 2                      ; stdout closed, disk full ...
+    .endif
 endproc
 
-; out_end(o) - this file is done: write what is left as one piece
+; out_end(o) - this file is done: write what is left as one piece, give
+; the buffer back
 proc out_end, o
     uses rbx
     mov rbx, [o]
-    .if qword [rbx + Out.len] == 0 && qword [rbx + Out.locked] == 0
-        return
+    .if qword [rbx + Out.buf + NkBuf.len] != 0 || qword [rbx + Out.locked] != 0
+        .if qword [rbx + Out.locked] == 0
+            mutex_lock out_lock
+        .endif
+        buf_flush rbx, 1
+        .if rax < 0
+            sys_exit 2
+        .endif
+        mov qword [rbx + Out.locked], 0
+        mutex_unlock out_lock
     .endif
-    .if qword [rbx + Out.locked] == 0
-        mutex_lock out_lock
+    buf_free rbx
+endproc
+
+; out_full(o) - after adding: past OUTSZ, write it out
+proc out_full, o
+    mov rax, [o]
+    .if qword [rax + Out.buf + NkBuf.len] u>= OUTSZ
+        invoke out_drain, rax
     .endif
-    lea rax, [rbx + Out.data]
-    invoke write_all, 1, rax, qword [rbx + Out.len]
-    mov qword [rbx + Out.len], 0
-    mov qword [rbx + Out.locked], 0
-    mutex_unlock out_lock
 endproc
 
 ; out_put(o, ptr, len) - add bytes
 proc out_put, o, ptr, len
-    uses rbx, r12, r13
-    mov rbx, [o]
-    mov r12, [ptr]
-    mov r13, [len]
-    .while r13 > 0
-        mov rcx, OUTSZ
-        sub rcx, [rbx + Out.len]
-        .if rcx == 0
-            invoke out_drain, rbx
-            .continue
-        .endif
-        .if rcx > r13
-            mov rcx, r13
-        .endif
-        push rcx
-        push rcx
-        mov rdi, [rbx + Out.len]
-        lea rdi, [rbx + Out.data + rdi]
-        mem_copy rdi, r12, rcx
-        pop rcx
-        pop rcx
-        add [rbx + Out.len], rcx
-        add r12, rcx
-        sub r13, rcx
-    .endw
+    buf_add qword [o], qword [ptr], qword [len]
+    invoke out_full, qword [o]
 endproc
 
 ; out_byte(o, byte)
 proc out_byte, o, value
-    mov rcx, [o]
-    mov rax, [rcx + Out.len]
-    .if rax == OUTSZ
-        invoke out_drain, rcx
-        mov rcx, [o]
-        mov rax, [rcx + Out.len]
-    .endif
-    mov dl, [value]
-    mov [rcx + Out.data + rax], dl
-    inc qword [rcx + Out.len]
+    buf_byte qword [o], qword [value]
+    invoke out_full, qword [o]
 endproc
 
 ; out_str(o, s) - a NUL-terminated string
 proc out_str, o, s
-    strlen qword [s]
-    invoke out_put, qword [o], qword [s], rax
+    buf_str qword [o], qword [s]
+    invoke out_full, qword [o]
 endproc
 
 ; out_num(o, n) - n in decimal
 proc out_num, o, n
-    local digits:24
-    lea rcx, [digits + 24]              ; filled from the end
-    mov rax, [n]
-    mov r8d, 10
-    .repeat
-        xor edx, edx
-        div r8
-        add dl, '0'
-        dec rcx
-        mov [rcx], dl
-    .until rax == 0
-    lea rdx, [digits + 24]
-    sub rdx, rcx
-    invoke out_put, qword [o], rcx, rdx
+    buf_udec qword [o], qword [n]
+    invoke out_full, qword [o]
 endproc
 
 ; out_color(o, code, len) - an escape sequence, if colors are on
@@ -529,8 +482,8 @@ endproc
 proc search_file, path, name
     uses rbx, r12, r13
     local o:Out_size, st:STAT_SIZE, buf:BUFSZ
-    mov qword [o + Out.len], 0
-    mov qword [o + Out.locked], 0
+    lea rax, [o]
+    mem_set rax, 0, Out_size            ; an empty buffer, not locked
     sys_open qword [path], O_RDONLY | O_CLOEXEC
     .if rax < 0
         invoke complain, qword [path], rax
@@ -671,8 +624,8 @@ endproc
 proc search_stdin
     uses rbx, r12, r13
     local o:Out_size
-    mov qword [o + Out.len], 0
-    mov qword [o + Out.locked], 0
+    lea rax, [o]
+    mem_set rax, 0, Out_size            ; an empty buffer, not locked
     mov r12, 1 << 20                    ; room
     mem_alloc r12
     mov rbx, rax
