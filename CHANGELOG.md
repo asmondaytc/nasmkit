@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **opts.inc**: optional values, GNU style (`opt_optional VALUE` after an option: `--color[=WHEN]`, `-c[WHEN]`; alone it gets VALUE, a value only attached; the help shows the brackets).
+- **opts.inc**: negative numbers in `opt_number` when MIN < 0 (`-o -5`, `--offset=-5`, `-o-5`, `+5`; signed ranges, `OPTS_INT_MIN`/`OPTS_INT_MAX`, "at least"/"at most" messages); `-5` alone is still an option, as with GNU getopt.
+- **opts.inc**: subcommands (`opts_command NAME, TABLE, HELP`, like `git commit -m X`): global options before the command, each command with its own table (options, operands, `prog CMD -h`), `prog -h` lists the commands, nesting; `opts_parse` returns the table used in `rcx` and the number chosen in `NkOpts.command`.
+- **opts.inc**: `opt_size` takes the units in either case (`1m` = `1M`, `2g`, `1t`), as dupes did before it used opts.inc.
+- **regex.inc**: no more known differences from Python's `re`. `$` (without `REGEX_MULTILINE`) also matches just before a final `\n` (`\Z`: only the very end; `regex_find_line` is unchanged). Loops around something that can match empty (`(a?)*`, `(|a)+`, `(a*)*`, `(?:\b|a){2,5}`) follow Python's rule: an optional iteration that took no byte is the last one; groups and spans now agree with Python. Still linear time. `(?:^)*` compiles, as in Python.
 - **httpd**: every answer is built in growing buffers (buf.inc) and sent with one send; the log line too, never cut. Directory listings have no limits any more (before: silently cut at 4096 entries or a 1 MiB page); names sorted with vec_sort_unstable; ~3 MB less .bss.
 - **httpd**: options with opts.inc: long names (`--port`, `--bind`, `--timeout`), `-h`, and new `--no-listing`, `-l`/`--log FILE`, `-q`/`--quiet`. A usage mistake is now named before the usage line (exit 2).
 - **httpd -c FILE / --config FILE**: settings from an INI file (ini.inc): port, bind, root (relative to the file), timeout, listing, log (yes/no/FILE); the command line wins; unknown keys warn with FILE:LINE, bad values stop with FILE:LINE and the key (exit 2). See `apps/httpd/httpd.ini.example`.
