@@ -1374,7 +1374,7 @@ cnode:
     NODE rax, r13d
     cmp dword [rax + N_NEXT], -1
     je .alt_last
-    mov esi, [rbx + RxC.ninst]
+    mov esi, dword [rbx + RxC.ninst]
     inc esi
     mov edi, OP_SPLIT
     xor edx, edx
@@ -1388,7 +1388,7 @@ cnode:
     call emit
     mov r14d, eax
     INST rax, r15
-    mov ecx, [rbx + RxC.ninst]
+    mov ecx, dword [rbx + RxC.ninst]
     mov [rax + I_Y], ecx
     NODE rax, r13d
     mov r13d, [rax + N_NEXT]
@@ -1396,7 +1396,7 @@ cnode:
 .alt_last:
     mov edi, r13d
     call cnode
-    mov ecx, [rbx + RxC.ninst]
+    mov ecx, dword [rbx + RxC.ninst]
 .alt_patch:
     cmp r14d, -1
     je .ret
@@ -1458,13 +1458,13 @@ cnode:
     mov esi, r14d
     xor edx, edx
     call emit
-    mov r15d, [rbx + RxC.ninst]          ; out
+    mov r15d, dword [rbx + RxC.ninst]          ; out
     lea r13d, [r14d + 1]                ; the loop body
     INST rcx, r14
     jmp .set_split
 .plus:
     ; x+:  L: x; SPLIT L, out; out:
-    mov r14d, [rbx + RxC.ninst]
+    mov r14d, dword [rbx + RxC.ninst]
     mov edi, [rax + N_A]
     call cnode
     mov edi, OP_SPLIT
@@ -1506,7 +1506,7 @@ cnode:
     dec r13d
     jmp .opt_loop
 .opt_patch:
-    mov r15d, [rbx + RxC.ninst]          ; out
+    mov r15d, dword [rbx + RxC.ninst]          ; out
 .opt_p:
     cmp r14d, -1
     je .ret
@@ -1555,12 +1555,12 @@ cnode:
     mov edx, -1
     call copy_body
     mov r13d, eax                       ; an iteration starts in B0
-    mov r15d, [rbx + RxC.ninst]          ; out
+    mov r15d, dword [rbx + RxC.ninst]          ; out
     INST rcx, r14
     jmp .set_split
 .nul_plus:
     ; x+:  B1: x; L: SPLIT B0, out; B0: copy of B1; out:
-    mov r14d, [rbx + RxC.ninst]
+    mov r14d, dword [rbx + RxC.ninst]
     mov edi, [rax + N_A]
     call cnode
     mov edi, OP_SPLIT
@@ -1574,7 +1574,7 @@ cnode:
     call copy_body
     mov r13d, eax
     INST rcx, r15
-    mov r15d, [rbx + RxC.ninst]          ; out
+    mov r15d, dword [rbx + RxC.ninst]          ; out
     jmp .set_split
 .nul_bounded:
     ; x{n,m}: m - n optional copies. Each but the last:
@@ -1622,13 +1622,13 @@ cnode:
     pop rax
     pop rax
     INST rcx, rax
-    mov edx, [rbx + RxC.ninst]
+    mov edx, dword [rbx + RxC.ninst]
     mov [rcx + I_X], edx                ; next
 .nb_next:
     dec r13d
     jmp .nb_loop
 .nb_patch:
-    mov edx, [rbx + RxC.ninst]           ; out
+    mov edx, dword [rbx + RxC.ninst]           ; out
 .nb_jmps:
     cmp r15d, -1
     je .nb_splits
@@ -1730,7 +1730,7 @@ copy_body:
     mov r15d, edi                       ; start
     mov r13d, esi                       ; end
     mov r14d, edx                       ; exit
-    mov eax, [rbx + RxC.ninst]
+    mov eax, dword [rbx + RxC.ninst]
     push rax                            ; the copy's first instruction
     push rax
     mov ecx, edi
@@ -3087,7 +3087,7 @@ dfa_step:
     xor r12d, r12d
     mov r8, [rbx + Vm.l0 + L_DENSE]
     mov r9, [rbx + Vm.prog]
-    mov edx, [rbx + Dfa.c]
+    mov edx, dword [rbx + Dfa.c]
 .t:
     cmp r12, [rbx + Vm.l0 + L_CNT]
     jae .made

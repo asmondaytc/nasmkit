@@ -207,8 +207,74 @@ _start:
     add rax, rdx
     add rax, rcx
 proc f2
+    xor eax, eax
+    xor edx, edx
 endproc
 """, ["5 rcx"]),
+    ("a proc that leaves nothing in rax: rax after invoke is stale", """
+_start:
+    mov rax, 1
+    invoke show
+    .if rax
+        sys_exit 1
+    .endif
+proc show
+    print "x"
+endproc
+""", ["4 rax"]),
+    ("a proc that returns a value: rax after invoke is its result", """
+_start:
+    invoke two
+    .if rax
+        sys_exit 1
+    .endif
+proc two
+    print "x"
+    return 2
+endproc
+""", []),
+    ("a proc returning a macro's result, then data in its own section", """
+_start:
+    invoke len
+    .if rax
+        sys_exit 1
+    .endif
+proc len
+    lea rdi, [.s]
+    strlen rdi
+[section .rodata]
+.s: db "abc", 0
+__SECT__
+endproc
+""", []),
+    ("a proc that sets rax on one path only", """
+_start:
+    invoke half, 1
+    .if rax
+        sys_exit 1
+    .endif
+proc half, x
+    .if qword [x] == 0
+        mov rax, 5
+    .endif
+endproc
+""", ["3 rax"]),
+    ("sprint with rax as the buffer: rax is the length after it", """
+_start:
+    mem_alloc 64
+    sprint rax, 64, "%d", 5
+    mov rbx, rax
+""", ["4 rax"]),
+    ("each macro body starts with nothing known", """
+%macro one 0
+    call rdx
+%endmacro
+%macro two 0
+    mov rax, [rsi]
+%endmacro
+_start:
+    sys_exit 0
+""", []),
     ("code after jmp is not reached", """
 _start:
     print "x"

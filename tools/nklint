@@ -215,6 +215,8 @@ class Lint:
         self.reg_annot = {}                     # line -> [(reg, struct)]  "; rbx: Item*"
         self.arg_annot = {}                     # name -> struct            "; it: Item*"
         self.vec_elem = {}                      # vec name -> struct  (vec_init V, X_size)
+        self.collect = None                     # proc -> [returns a value in rax?] (first pass)
+        self.void = set()                       # procs of this file that leave nothing in rax
 
     def warn(self, lineno, reg, why):
         key = (lineno, reg)
@@ -280,6 +282,7 @@ class Lint:
         # parse once: (lineno, kind, name, operands, quiet)
         stmts = []
         in_text = True
+        back_to_text = False
         scope = ""                              # the label .x belongs to
         self.scope_at = {}                      # line -> scope
         globals_ = set()
@@ -307,7 +310,21 @@ class Lint:
                 if i in self.reg_annot:
                     stmts.append((i, "op", "@annot", [], quiet))
                 continue
+            m = re.match(r"\[\s*(?:section|segment)\s+([^\]\s]+)", line, re.I)
+            if m:                               # [section .rodata] ... __SECT__
+                if in_text:
+                    in_text = "text" in m.group(1)
+                    back_to_text = True
+                else:
+                    in_text = "text" in m.group(1)
+                continue
+            if line == "__SECT__":
+                in_text = back_to_text or in_text
+                back_to_text = False
+                continue
             m = re.match(r"([A-Za-z_.$?@][\w.$?@#~]*):\s*(.*)$", line)
+            if m and not in_text:
+                continue                        # a label in data
             if m:
                 lab = m.group(1)
                 if not lab.startswith(".") and not lab.startswith("..@"):
@@ -317,6 +334,10 @@ class Lint:
                 line = m.group(2).strip()
                 if not line:
                     continue
+            if re.match(r"%(?:i?macro|endmacro)\b", line, re.I):
+                # a macro body is not code that follows the line above it
+                stmts.append((i, "label", "..@nklint_macro_%d" % i, [], quiet))
+                continue
             if line.startswith("%") or line.startswith("["):
                 continue
             parts = line.split(None, 1)
@@ -360,18 +381,27 @@ class Lint:
                         self.jtarget[ln] = full
                     else:
                         other.add(full)
-        self.followed = labels - other - procs
+        self.followed = {l for l in labels - other - procs if not l.startswith("..@nklint_macro_")}
+        # a first pass finds the procs that leave nothing in rax
+        self.collect = {}
+        self.fixpoint()
+        self.void = {p for p, v in self.collect.items() if not any(v)} & procs
+        self.collect = None
+        self.out, self.warned = [], set()
+        self.fixpoint()
+        return self.out
+
+    def fixpoint(self):
         # run until the states at the followed labels stop growing
         self.label_in = {}
         for _ in range(6):
             self.jumps_in = {}
             Lint.loops, Lint.cont = [], []
             self.before = {}
-            self.exec_block(0, len(stmts), {"@from": "the top of the file"}, top=True)
+            self.exec_block(0, len(self.stmts), {"@from": "the top of the file"}, top=True)
             if self.bare(self.jumps_in) == self.bare(self.label_in):
                 break
             self.label_in = self.jumps_in
-        return self.out
 
     def exec_block(self, start, end, state, top=False):
         """run statements [start, end); return the state at the end"""
@@ -490,7 +520,24 @@ class Lint:
             return st
         if state is not None and not quiet:
             self.type_check(state, lineno, name, ops)
+        if self.collect is not None and state is not None and name in ("endproc", "return"):
+            if name == "return" and ops:
+                value = True
+            else:
+                # a printer's byte count is not what a proc returns
+                made = [d for d, _ in state.get("@set", {}).get("rax", ())]
+                value = "rax" not in state and ("rax" in state.get("@user", ()) or
+                                                any(not re.match(r"the result of `(e|f|s)?print", d) for d in made))
+            self.collect.setdefault(self.scope_at.get(lineno, ""), []).append(value)
         st = self.exec_core(state, lineno, name, ops, quiet)
+        if st is not None and state is not None and ops:
+            target = ops[0].strip()
+            if name in ("invoke", "call", "ccall") and target in self.void:
+                st = dict(st)
+                st["rax"] = ("`%s %s` (%s leaves nothing in rax)" % (name, target, target), lineno)
+            elif name == "sprint" and norm(target) == "rax":
+                st = dict(st)
+                st["rax"] = ("`sprint` (it returns the length in rax, not the buffer)", lineno)
         if st is not None and state is not None and st is not state:
             st = self.type_update(state, st, lineno, name, ops)
         return st

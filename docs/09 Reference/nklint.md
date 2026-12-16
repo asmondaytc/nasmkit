@@ -98,6 +98,21 @@ prog.asm:16: warning: reads 8 bytes at x, which has 4: also reads the data after
 
 Run over the whole kit, the checks found a `printf` call in the SSE note that read 4 bytes past a 4-byte variable, and four places that read the low half of an 8-byte variable on purpose (now written `dword [...]`).
 
+## A result that is not there
+
+A macro or call that gives a result in rax is normally taken at its word: reading rax after it is reading the result. Two cases where there is no such result are reported:
+
+- **A proc of the program that leaves nothing in rax.** nklint first goes over every `proc` of the file and notes those that end, on every path, without putting a value in rax (a printer's byte count does not count). Reading rax after `invoke`, `call` or `ccall` of one of them reads whatever was left there:
+
+  ```text
+  ui.asm:212: warning: rax is read here, but `invoke move` (move leaves nothing in rax) on line 211 changed it
+  ```
+
+  A value the program computed in rax before the call is gone too. Keep it in rbx or r12-r15, or make the proc `return` it.
+- **`sprint rax, ...`** with the buffer in rax: afterwards rax is the length written, not the buffer.
+
+Code in `%macro` bodies is not taken to follow the line above it, and labels in data sections (`[section .rodata]` ... `__SECT__` inside a proc) are not code.
+
 ## Pointer types: the right struct
 
 The size check knows how big `Item.flag` is, but not whether `rbx` really points to an `Item`. nklint also follows what registers point to, and reports a field of one struct used through a pointer to another:

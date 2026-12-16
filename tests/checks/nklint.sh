@@ -3,8 +3,8 @@
 echo "== nklint (registers changed by macros)"
 out=$(python3 -I tests/nklint_cases.py 2>&1)
 [[ "$out" == *" cases, 0 wrong" ]] && ok "nklint: $(tail -1 <<< "$out" | cut -d" " -f1) small programs flagged (or left alone) exactly as expected: branches, loops, .break, labels, calls, syscall, rep, xmm" || bad "nklint cases" "$out"
-out=$(find apps examples tests course templates bench -name '*.asm' -not -path '*/build/*' -not -name trap_clobber.asm -not -path course/15-everyday/first_try.asm -print0 | xargs -0 python3 -I tools/nklint 2>&1)
-[[ -z "$out" ]] && ok "nklint: every program in the kit is clean (apps, examples, tests, course, templates)" || bad "nklint on the kit" "$(head -5 <<< "$out")"
+out=$(find apps examples tests course templates bench lib -name '*.asm' -not -path '*/build/*' -not -name trap_clobber.asm -not -path course/15-everyday/first_try.asm -print0 | xargs -0 python3 -I tools/nklint 2>&1)
+[[ -z "$out" ]] && ok "nklint: every program in the kit is clean (apps, examples, tests, course, templates, the library)" || bad "nklint on the kit" "$(head -5 <<< "$out")"
 out=$(python3 -I tools/nklint --explain read_line)
 [[ "$out" == *"returns in: rax, rcx, rdx"* ]] && ok "nklint --explain: what a macro changes and returns (from its note)" || bad "nklint --explain" "$out"
 out=$(tools/nkbuild -f course/03-arithmetic/trap_clobber.asm 2>&1)
