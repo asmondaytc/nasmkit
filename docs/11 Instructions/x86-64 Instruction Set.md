@@ -239,3 +239,4 @@ These have no note of their own. Most are either rarely needed, invalid in 64-bi
 - [[Registers and Calling Conventions]]
 - [[Doubles and SSE Registers]]
 - [[Glossary]]
+- [[proc.inc]]: functions and `.if`/`.while`, built from `call`, `ret`, `cmp` and `jcc`

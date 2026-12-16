@@ -32,6 +32,8 @@ Search this page (Ctrl+F) for a few words of your message. Assembler messages ha
 | garbage after the text you wrote | [[#Garbage after print_lit (rdx clobbered)]] |
 | `Unknown error` from `eprint_errno` | [[#eprint_errno prints Unknown error]] |
 | `macro argument ... uses rsp` | [[#rsp-relative macro arguments]] |
+| `fatal: condition ... needs a size`, `put spaces around the operator`, `.endif without a matching .if`, `unclosed .while before endproc`, `proc inside a proc`… | [[#proc and control-flow errors]] |
+| segfault right after `invoke` returns | [[#Segfault after invoke returns]] |
 | `printf` output appears late or out of order | [[#printf output out of order or missing]] |
 | `cannot open display`, `No available video device` | [[#No display]] |
 | gdb: `No source file named prog.asm.` | [[#gdb does not know the source file]] |
@@ -247,6 +249,26 @@ from `word: dq 0`.
 
 ---
 
+### proc and control-flow errors
+
+The macros in [[proc.inc]] check their structure and stop the build at the first mistake with `fatal:` (NASM's `%fatal`, so the message is never hidden behind follow-on errors). Every message, its cause and fix:
+
+| Message | Cause | Fix |
+|---|---|---|
+| `fatal: condition operand [x] needs a size: write byte/word/dword/qword [...]` | memory on the left of a condition without a size | `.if qword [x] > 5` |
+| `fatal: condition rax>5: put spaces around the operator (rax > 10, not rax>10)` | operator written without spaces | `.if rax > 5` |
+| `fatal: a condition cannot mix && and \|\|: use nested .if or .elseif` | `&&` and `\|\|` in one condition | split into nested `.if` blocks, or `.elseif` |
+| `fatal: .elseif without a matching .if` (also `.else`, `.endif`) | the block was never opened, or already closed | check the pairing; indent blocks to see it |
+| `fatal: .endw without a matching .while (or an unclosed .if inside it)` | a missing `.endif` inside the loop, usually | close the inner `.if` first |
+| `fatal: .until without a matching .repeat (or an unclosed .if inside it)` | same, for `.repeat` | same |
+| `fatal: .break outside a .while/.repeat loop` (also `.continue`) | no loop is open | use a plain `jmp`, or put it inside the loop |
+| `fatal: unclosed .if before endproc` (also `.while`, `.repeat`) | a block is still open when the proc ends | add the missing `.endif` / `.endw` / `.until` |
+| `fatal: proc inside a proc: close the previous one with endproc` | a missing `endproc` before the next `proc` | add `endproc` |
+| `fatal: endproc without proc`, `return outside a proc`, `local outside a proc`, `uses outside a proc` | used outside a proc | move it inside `proc` … `endproc` |
+| `fatal: proc argument names must be identifiers` | e.g. `proc f, 5` | use names |
+| ``symbol `..@4.next0' not defined`` (any number) | an `.if` never closed, outside a proc | add the `.endif` |
+| `invalid register set size` inside a proc | an argument or local named like a register: `proc f, rax` | rename it |
+
 ## Linker errors
 
 ### undefined reference to ... at link time
@@ -343,6 +365,16 @@ Segmentation fault         ./build/noexit
 **Cause:** a `_start` program that does not end with [[sys_exit]]. After the last instruction the CPU runs on into whatever follows; a `ret` from `_start` jumps to `argc` as an address.
 
 **Fix:** end every path through `_start` with `sys_exit STATUS` (or [[fail]], [[die]]).
+
+### Segfault after invoke returns
+
+```text
+Segmentation fault         ./build/forgot_uses
+```
+
+**Cause:** the called proc changed `rbx` (or `r12`–`r15`) without declaring it with [[uses]]. [[invoke]] and [[ccall]] keep the caller's stack pointer in `rbx` during the call, so the caller restores a garbage `rsp` and crashes on its next instruction. A C library calling your proc as a callback can fail the same way.
+
+**Fix:** list every callee-saved register the proc changes: `uses rbx, r12`. See [[uses]].
 
 ### Segfault inside a C function
 

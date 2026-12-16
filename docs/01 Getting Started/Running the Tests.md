@@ -38,6 +38,8 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | errno messages | its stderr is exactly `No such file or directory` and `close: Bad file descriptor (errno 9)`: [[eprint_errno]] and [[or_die]] |
 | | or_die exit status | `or_die` exits with status 1 |
 | | ccallf double arguments | `tests/ccallf_test` (linked with `-lm`) passes doubles in every accepted form (xmm register, `qword [mem]`, literal, negated `%define`) to `printf` and `pow`: [[ccallf]] |
+| **proc and control flow** | proc/local/uses/.if/.while/.repeat | `tests/proc_test` output equals `tests/proc_test.expected`: six arguments, recursion, `.if`/`.elseif`/`.else` with signed and unsigned operators, `&&`, `\|\|`, flag names, nested `.repeat`/`.while` with `.break`, buffers and their alignment, [[uses]] keeping `rbx`/`r15`, and names removed at `endproc` (a global `count` and a label named like an argument work afterwards). See [[proc.inc]]. |
+| | proc as a C callback (qsort) | `tests/proc_c_test` sorts an array with libc's `qsort`, calling a [[proc]] as the comparator |
 | **files** | read_file / write_file / next_line | `tests/file_test` writes a file, reads it back, splits lines (with and without a final newline), reads a 300 001-byte file and `/proc/self/status` (size 0 in `stat`): [[read_file]], [[write_file]], [[next_line]] |
 | | read_file missing file | the error message for a missing file |
 | | wc matches wc(1) | `examples/wc` gives the same counts as the system `wc` on three files |
@@ -53,6 +55,8 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | ccallf rejects bare label | `tests/should_fail/ccallf_bare_label.asm` must **fail** to build, with the message `must be a literal with a decimal point` ([[ccallf]]) |
 | | macros reject narrow arguments | `tests/should_fail/narrow_argument.asm` (`print_udec ax`) must **fail** to build with `is not 64 bits` ([[How Macro Arguments Are Passed#What you may pass]]) |
 | | macros reject rsp arguments | `tests/should_fail/rsp_argument.asm` (`print_udec qword [rsp+8]`) must **fail** to build with `uses rsp` |
+| | .if rejects unsized memory | `tests/should_fail/unsized_condition.asm` (`.if [x] > 5`) must **fail** with `needs a size` ([[if\|.if]]) |
+| | .if requires spaces around operators | `tests/should_fail/condition_spaces.asm` (`.if rax>5`) must **fail** with `put spaces around the operator` |
 | | nksizecheck flags unsized memory operands | building a file with `mov [x], 5` prints the `memory operand has no size` warning for that line and not for the `mov qword [x], 5` line ([[Building with nkbuild#The size check]]) |
 | | term_raw twice then term_restore | calling [[term_raw]] twice, then [[term_restore]] once, leaves the terminal in normal mode (`stty -a` shows `icanon` and `echo`) |
 | | fail restores terminal | [[fail]] in raw mode shows the cursor, leaves the alternate screen, restores the mode and exits with 1 |

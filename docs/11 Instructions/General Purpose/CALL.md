@@ -58,3 +58,4 @@ Inside the callee, `[rsp]` holds the return address. Checked on this machine: ri
 - [[JMP]]: one-way jump; tail calls
 - [[Stack Alignment]], [[Registers and Calling Conventions]]
 - [[ccall]], [[cfunc]], [[cret]]
+- [[invoke]] / [[proc]]: nasmkit's way to write and call functions with named arguments

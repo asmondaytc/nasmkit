@@ -76,3 +76,4 @@ The names describe `cmp`, but the flags come from whatever ran last:
 - [[Jcc]], [[SETcc]], [[CMOVcc]]
 - [[CMP]], [[TEST]]
 - [[x86-64 Instruction Set]]
+- [[if|.if]]: nasmkit's condition operators and the jumps they produce

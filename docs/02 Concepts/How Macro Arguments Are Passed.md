@@ -25,7 +25,7 @@ There are two loaders, used by every macro:
 | Loader | Targets, in argument order | Used by |
 |---|---|---|
 | `__nk_load_sys` | `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` | [[sys]] and every `sys_*` macro, [[print_lit]], [[eprint_lit]] |
-| `__nk_load_c` | `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` | [[ccall]], [[ccallf]], and the [[io.inc]], [[file.inc]], [[term_ansi.inc]] macros that call `nk_*` routines |
+| `__nk_load_c` | `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` | [[ccall]], [[ccallf]], [[invoke]], and the [[io.inc]], [[file.inc]], [[term_ansi.inc]] macros that call `nk_*` routines |
 
 [[ccallf]] passes doubles the same way: it pushes them, then pops them into `xmm0`–`xmm7` (see [[Doubles and SSE Registers]]).
 
@@ -195,6 +195,10 @@ relocation R_X86_64_32S against `.rodata' can not be used when making a PIE obje
 Shared libraries (`.so`) have the same restriction, so nasmkit code cannot go into one as it is.
 
 Plain memory references such as `mov rax, [counter]` are RIP-relative because [[syscalls.inc]] sets `default rel`; those would be fine in a PIE. It is the label-as-immediate (`push label`, `mov eax, label`) and `[label + reg*8]` addressing that need non-PIE.
+
+## Proc argument and local names
+
+Inside a [[proc]], argument and [[local]] names are `rbp`-relative addresses, so they are fine as macro arguments: `print_udec qword [count]` or `invoke f, [count]` pushes `[rbp - 16]`, and `rbp` does not move. (A bare `[count]` works because `push` defaults to `qword`; `qword [count]` says so.)
 
 ## The stack below rsp
 

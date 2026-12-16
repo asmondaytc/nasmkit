@@ -23,6 +23,8 @@ Terms used throughout this vault, in alphabetical order. Each entry links to the
 
 **Clobber.** To overwrite a register as a side effect. "`print_lit` clobbers `rdx`." [[Clobbered Registers]].
 
+**Condition (nasmkit).** The text after [[if|.if]], [[while|.while]], [[until|.until]], [[break|.break]] or [[continue|.continue]]: `rax u< rbx`, `qword [n] == 0`, `!zero`. It becomes `cmp`/`test` plus a conditional jump.
+
 **C string.** See *NUL-terminated string*.
 
 **Default rel.** A NASM directive that makes `[label]` operands RIP-relative. Set by [[syscalls.inc]]. [[Sections and Data#default rel]].
@@ -46,6 +48,8 @@ Terms used throughout this vault, in alphabetical order. Each entry links to the
 **Immediate.** A constant written in the instruction itself: `mov eax, 5`, `push 1`. Macro arguments that are immediates must fit in a signed 32-bit value. [[How Macro Arguments Are Passed#The 32-bit immediate limit]].
 
 **Include guard.** The `%ifndef NASMKIT_IO_INC` / `%define` / `%endif` wrapper in every layer, which makes including the same file twice harmless.
+
+**Invoke.** Calling a function through nasmkit's [[invoke]] macro, which loads the arguments into the C argument registers, aligns the stack and calls.
 
 **Label.** A name for an address. `name:` defines it; `name` in an instruction is the address, `[name]` the contents. A **local label** starts with a dot (`.loop`) and belongs to the last ordinary label. [[Sections and Data]].
 
@@ -75,6 +79,8 @@ Terms used throughout this vault, in alphabetical order. Each entry links to the
 
 **Preprocessor.** The first stage of NASM, which handles `%include`, `%define`, `%macro`, `%if` and friends before assembly.
 
+**Proc.** A function written with nasmkit's [[proc]] … [[endproc]]: named arguments and locals in an `rbp`-based stack frame, following the C calling convention. [[proc.inc]].
+
 **Prologue / epilogue.** The instructions at the start and end of a function that set up and tear down its stack frame and save/restore registers. [[cfunc]] and [[cret]] are nasmkit's.
 
 **ptrace.** The kernel interface debuggers use to control another process. [[Troubleshooting#edb or gdb cannot attach (ptrace)]].
@@ -102,6 +108,8 @@ Terms used throughout this vault, in alphabetical order. Each entry links to the
 **Stack.** The memory area `rsp` points into, growing downwards. `push` stores and moves `rsp` down; `pop` loads and moves it up; `call` pushes the return address. [[Stack Alignment]].
 
 **Stack alignment.** The rule that `rsp` is a multiple of 16 at every call to C code. [[Stack Alignment]].
+
+**Stack frame.** The part of the stack that belongs to one running function: its saved `rbp`, return address, arguments stored there and local variables. In a [[proc]], `rbp` points into it, so arguments are at `[rbp-8]`… and stay put while `rsp` moves. [[local]].
 
 **Static archive (.a).** A bundle of object files from which the linker copies only what a program uses. `libnasmkit.a` is one.
 

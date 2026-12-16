@@ -26,16 +26,16 @@ Build, run and debug work on the **active document**, which must be a saved file
 2. `nkbuild FILE.asm` runs in the background, in the file's directory. The editor stays usable. Pressing F7 again while it runs shows `nasmkit: a build is already running`.
 3. All output (stdout and stderr together) is written to the build log.
 4. On success the status bar shows `nasmkit: built /path/to/build/prog`.
-5. On failure it shows the first line that contains `error:`, then `(Ctrl+F7 for full log)`, and the cursor jumps to that error.
+5. On failure it shows the first line that contains `error:` or `fatal:` (or, for a link failure, `undefined reference`), then `(Ctrl+F7 for full log)`, and the cursor jumps to that error.
 
 ### Jumping to the error
 
-The plugin looks for the first line of the form `FILE.ext:LINE: error:`, which is how NASM reports errors. It opens that file (if it is not the current one) and moves the cursor to the line. An error inside an include file therefore opens the include file.
+The plugin looks for the first line of the form `FILE.ext:LINE: error:` or `FILE.ext:LINE: fatal:`, which is how NASM reports errors. `fatal:` is what [[proc.inc]]'s checks print (`fatal: .endif without a matching .if`). It opens that file (if it is not the current one) and moves the cursor to the line. An error inside an include file therefore opens the include file.
 
 Things that are **not** jumped to:
 
 - warnings (`FILE:LINE: warning: ...`). The build succeeds and the warning is only in the log. Some NASM warnings matter, for example `signed dword exceeds bounds` (see [[Troubleshooting#signed dword exceeds bounds]]). Look at the log with Ctrl+F7 after a build that printed more than usual.
-- linker errors (`undefined reference to ...`). They have a different format. For a `gcc`-linked program the status bar shows `collect2: error: ld returned 1 exit status`; for an `ld`-linked one, which prints no `error:` line, it shows `exit code 1`. The details are in the log.
+- linker errors (`undefined reference to ...`). They have a different format. The status bar shows the first `undefined reference` line (or, failing that, the last line of output); the details are in the log.
 
 ### The build log (Ctrl+F7)
 

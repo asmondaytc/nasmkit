@@ -311,9 +311,12 @@ These old directives name `rbp`-relative stack slots. They need a context (`%pus
 - Use `%%` labels for every internal label.
 - Document which registers the macro clobbers ([[Clobbered Registers]]).
 - Check arguments with `%ifid`, `%ifnum`, `%ifstr`, `%ifidni` and stop with `%error` ([[Conditional Assembly]]).
+- When a mistake would make the macro emit broken code, use `%fatal` instead of `%error`. `%error` messages are only printed in NASM's final pass; if the broken code makes pass 1 fail first, the user sees NASM's follow-on error (`operands differ by a non-scalar`) and never your message. nasmkit's [[proc.inc]] uses `%fatal` for this reason (see [[Conditional Assembly#Messages: %error, %warning, %fatal, %note]]).
+- For a large, real example of argument parsing in the preprocessor (`%defstr`, `%substr`, `%deftok`, `%rotate`, contexts), read `include/proc.inc`: it parses conditions such as `rax u<= qword [limit]` as text.
 - Read [[Recipe - Add a New Macro]] for nasmkit's conventions.
 
 ## See also
+- [[proc.inc]]: a large set of macros built with these features
 - [[Single-line Macros]]
 - [[Conditional Assembly]]
 - [[Repetition]]

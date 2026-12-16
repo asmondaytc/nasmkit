@@ -40,3 +40,4 @@ func:
 - [[ENTER]], [[RET]], [[POP]]
 - [[Stack Alignment]]
 - [[Debugging with edb and gdb]]: frames and backtraces rely on the `rbp` chain
+- [[endproc]]: nasmkit's epilogue ends with `leave` / `ret`

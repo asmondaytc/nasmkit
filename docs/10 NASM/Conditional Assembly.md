@@ -122,6 +122,9 @@ The text is macro-expanded first, so `%warning value is N` shows N's value. Quot
 > [!note] `%warning` appears only in the final pass
 > When assembling (not with `-E`), user warnings are printed in the last pass. A `%fatal` stops NASM before that pass, so warnings from earlier lines may never appear. Use `%error` when you want to see everything.
 
+> [!warning] `%error` can be hidden too
+> Like warnings, `%error` messages are collected and printed in the final pass. If the macro that raised the error goes on to emit code that NASM cannot assemble, assembly can stop in pass 1 with that follow-on error, and your `%error` text is never shown. For example, a macro that reports "put spaces around the operator" with `%error` but still emits `cmp rax>5, 0` shows only `` `>': operands differ by a non-scalar ``. Use `%fatal`, or make sure no broken code is emitted after `%error`. nasmkit's [[proc.inc]] uses `%fatal` for its structural errors.
+
 `-w-user` hides `%warning` output; `-Werror=user` turns it into errors. See [[NASM Warnings]].
 
 ## A complete example

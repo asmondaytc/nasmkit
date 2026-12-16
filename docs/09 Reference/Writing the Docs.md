@@ -25,6 +25,8 @@ How this vault is organised, and the rules every note follows. Read this before 
 
 Note names are unique across the vault, so a plain `[[name]]` always works.
 
+**Macros whose names start with a dot** (`.if`, `.while`, …) are documented in a note named **without** the dot (`if.md`): file names starting with a dot are hidden on Linux and by Obsidian. The note lists the real name in its frontmatter, `aliases: [".if"]` and `macro: ".if"` (which `tools/docindex` shows in the Macro Index), uses `# .if` as its title, and is linked as `[[if|.if]]` (in a table: `[[if\|.if]]`). `tools/doccheck` enforces this.
+
 ## Linking
 
 - Link the **first** mention of any macro, concept, constant group or layer in a note: `[[sys_write]]`, `[[Error Handling]]`, `[[io.inc]]`.

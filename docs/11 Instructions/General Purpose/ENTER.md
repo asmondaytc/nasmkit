@@ -40,3 +40,4 @@ Checked on this machine: inside the function `rbp − rsp` = 32 and `[rbp]` hold
 - [[LEAVE]]: the matching teardown
 - [[PUSH]], [[POP]], [[CALL]], [[RET]]
 - [[Stack Alignment]]
+- [[proc]]: nasmkit's prologue uses `push rbp` / `mov rbp, rsp` / `sub rsp, N` instead of `enter`

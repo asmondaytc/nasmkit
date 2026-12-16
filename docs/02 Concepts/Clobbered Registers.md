@@ -22,6 +22,10 @@ The short version: **`rbx`, `rbp`, `r12`, `r13`, `r14`, `r15` and `rsp` survive 
 | C calls | [[ccall]], [[ccall_raw]], [[g_signal_connect]] | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11`, **all `xmm` registers** | `rbx`, `rbp`, `r12`–`r15`, `rsp` |
 | C calls with doubles | [[ccallf]] | as `ccall`; `r11` is also used as scratch while loading the doubles | `rbx`, `rbp`, `r12`–`r15`, `rsp` |
 | function frame | [[cfunc]], [[cret]] | `cfunc` sets `rbp` to the frame; `cret` restores `rbx`, `rbp`, `r12`–`r15` to the caller's values | — |
+| procedures | [[proc]], [[endproc]], [[uses]], [[local]], [[return]] | `proc` sets `rbp`/`rsp` to the new frame (restored by `endproc`); [[return]] `VALUE` sets `rax`; `local` emits no code | all argument registers, and the [[uses]] registers for the caller |
+| calling procs | [[invoke]] | same as [[ccall]] (it **is** `ccall`) | `rbx`, `rbp`, `r12`–`r15`, `rsp` |
+| control flow | [[if\|.if]], [[elseif\|.elseif]], [[while\|.while]], [[until\|.until]], [[break\|.break]], [[continue\|.continue]] with a condition | **flags only** (`cmp`/`test`) | every register |
+| block ends | [[else\|.else]], [[endif\|.endif]], [[endw\|.endw]], [[repeat\|.repeat]] | nothing (jumps and labels) | everything, flags included |
 | data | [[cstr]] | nothing: it only defines data | all |
 
 "Result registers" are part of the clobber list: `rax` for every call that returns something, plus `rdx` for [[read_file]] (size), [[parse_udec]] (end pointer), [[next_line]] and [[read_line]] (length), and `rcx` for `next_line` and `read_line` (had a newline). Their notes say exactly what each register holds afterwards.

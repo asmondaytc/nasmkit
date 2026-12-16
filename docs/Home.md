@@ -22,6 +22,7 @@ You write plain assembly. The macros remove boilerplate; they never hide what th
 4. [[Lite XL Workflow]]: F7 build, F5 run, F9 debug
 5. [[Starting a Program with nknew]]: templates for each kind of program
 6. [[Debugging with edb and gdb]]
+7. [[Recipe - Structured Programs with proc]]: functions with named arguments, `.if` and `.while`, once the basics feel familiar
 
 ## Concepts worth reading once
 
@@ -49,6 +50,7 @@ Each include file is a layer. Include only what a program needs.
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
 | [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys | nothing |
 | [[ccall.inc]] | calling any C function, callbacks, `main` | libc (gcc) |
+| [[proc.inc]] | functions with named arguments and locals (`proc`, `invoke`), `.if`/`.while`/`.repeat` | nothing |
 | [[ncurses.inc]] | curses terminal UIs | ncursesw |
 | [[gtk.inc]] | GTK 3 windows and widgets, Cairo drawing | gtk+-3.0 |
 | [[sdl2.inc]] | SDL2 windows, rendering, input, games | sdl2 |
@@ -87,6 +89,7 @@ The everyday ones: [[MOV]], [[LEA]], [[ADD]], [[SUB]], [[CMP]], [[Jcc]], [[CALL]
 
 ## How do I…
 
+- [[Recipe - Structured Programs with proc]]
 - [[Recipe - Read a File Line by Line]]
 - [[Recipe - Process Command-Line Arguments]]
 - [[Recipe - Interactive Terminal Program]]

@@ -135,7 +135,7 @@ The only difference from the C convention is the 4th argument: `r10` instead of 
 
 That gives the working rule for nasmkit programs: **keep long-lived values in `rbx`, `rbp`, `r12`, `r13`, `r14`, `r15`**. Six registers are usually enough; use memory (`.bss` variables) for the rest.
 
-The other side of the contract: a function that C calls (`main`, a GTK callback, a `qsort` comparator) must itself preserve `rbx`, `rbp`, `r12`–`r15`. [[cfunc]] and [[cret]] save and restore all of them for you.
+The other side of the contract: a function that C calls (`main`, a GTK callback, a `qsort` comparator) must itself preserve `rbx`, `rbp`, `r12`–`r15`. [[cfunc]] and [[cret]] save and restore all of them for you; a [[proc]] saves the ones you list with [[uses]].
 
 ## Cheat sheet
 
@@ -157,4 +157,4 @@ The other side of the contract: a function that C calls (`main`, a GTK callback,
 - [[How Macro Arguments Are Passed]]
 - [[Stack Alignment]]
 - [[Doubles and SSE Registers]]
-- [[ccall]], [[cfunc]]
+- [[ccall]], [[cfunc]], [[proc]], [[invoke]]

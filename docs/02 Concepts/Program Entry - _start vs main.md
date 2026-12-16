@@ -130,6 +130,7 @@ $ echo $?
 Things to know:
 
 - `main` is a function called by C, so it must preserve `rbx`, `rbp` and `r12`–`r15`, and return with `ret`. [[cfunc]] / [[cret]] do both, and make those six registers free for your own use inside.
+- [[proc]] works for `main` too, with named arguments: `proc main, argc, argv` stores `rdi`/`rsi` at `[argc]` and `[argv]`. `argc` is a C `int`, so only its low 32 bits are defined: read it as `dword [argc]` (`movsxd rax, dword [argc]`), [[uses]] saves only what you change, and [[return]] `0` ends it. `tests/proc_c_test.asm` is a complete `proc main` program.
 - `argc` is a C `int`: read `edi`, not `rdi` (the upper half is not guaranteed). `mov r12d, edi` also clears the upper half of `r12`.
 - The return value in `eax` becomes the exit status. Only the low 8 bits reach the shell: `return 256` exits with 0.
 - Returning from `main` runs C's `exit`: `atexit` handlers run and `stdio` buffers are flushed. [[sys_exit]] skips all of that: unflushed `printf` output is lost.

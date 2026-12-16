@@ -75,3 +75,4 @@ Not affected (it only reads them).
 - [[CMP]], [[TEST]]: set flags without storing a result
 - [[SETcc]], [[CMOVcc]]: branch-free use of the same conditions
 - [[JMP]], [[LOOP]], [[JRCXZ]]
+- [[if|.if]], [[while|.while]]: nasmkit picks the right `jcc` from `<`, `u<`, `==`…

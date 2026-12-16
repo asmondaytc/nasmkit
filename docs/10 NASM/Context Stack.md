@@ -150,6 +150,17 @@ The standard `struc` macro pushes an unnamed context to remember the structure n
 
 See [[Structures and Alignment#Under the hood]].
 
+## How nasmkit's .if and loops use it
+
+nasmkit's [[proc.inc]] is a full-size, real-world use of the context stack:
+
+- [[if|.if]] does `%push nkif` and keeps a counter `%$n`; each [[elseif|.elseif]] and [[else|.else]] defines the label `%$next%[%$n]` for the previous branch and increments the counter; [[endif|.endif]] defines the last `%$next…` and `%$end`, then `%pop`. Because every block has its own context, `.if` blocks nest to any depth with no label clashes, and the labels come out as `..@12.end`, which never disturbs `.local` labels.
+- `.endif` checks `%ifnctx nkif` first, so a stray or mismatched `.endif` stops with `fatal: .endif without a matching .if` instead of a confusing assembler error.
+- [[while|.while]] and [[repeat|.repeat]] also push a context (`nkwhile`, `nkrepeat`) for the same pairing checks. But [[break|.break]] must find the innermost **loop** even from inside several `.if` contexts, and `%$` only reaches the innermost context. So loops additionally get file-wide numbers kept on a stack of single-line macros (`__nk_lstack1`, `__nk_lstack2`, …) and labels like `..@nkloop3_end`.
+- [[proc]] does not use the context stack at all, for the same reason: [[return]] inside nested `.if` blocks must reach the proc's exit label.
+
+Read `include/proc.inc` for the details.
+
 ## Stack frames with %arg and %local
 
 `%arg` and `%local` give names to `rbp`-relative stack slots. They need a context and `%stacksize` to know the frame layout. In 64-bit code use `%stacksize flat64`:
@@ -173,6 +184,7 @@ f:
 `%arg` assumes arguments on the stack. In the System V ABI the first six integer arguments arrive in **registers** (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`), so `%arg` only fits the 7th argument onwards. `%local` is still handy for named locals. See [[Registers and Calling Conventions]], [[ENTER]], [[LEAVE]] and [[Stack Alignment]].
 
 ## See also
+- [[proc.inc]]: nasmkit's `.if`/`.while`/`proc`, built on this
 - [[Multi-line Macros]]
 - [[Conditional Assembly]]
 - [[Structures and Alignment]]

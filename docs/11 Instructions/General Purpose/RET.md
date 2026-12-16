@@ -55,3 +55,4 @@ Checked on this machine: `rsp` after the call equals `rsp` before the two pushes
 - [[POP]]
 - [[Stack Alignment]]
 - [[cfunc]], [[cret]]: function prologue/epilogue macros
+- [[return]] / [[endproc]]: how a nasmkit [[proc]] returns
