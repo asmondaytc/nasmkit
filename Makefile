@@ -56,7 +56,7 @@ PREFIX  ?= $(HOME)/.local
 KITDIR   = $(PREFIX)/share/nasmkit
 BINDIR   = $(PREFIX)/bin
 VERSION := $(shell cat VERSION)
-BIN_TOOLS := nkbuild nknew nkaddr       # linked into BINDIR / /usr/bin
+BIN_TOOLS := nkbuild nknew nkaddr nkgdb # linked into BINDIR / /usr/bin
 KIT_FILES := include templates tools docs editor course VERSION README.md
 
 .PHONY: install uninstall install-editor dist deb

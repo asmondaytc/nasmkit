@@ -103,10 +103,10 @@ ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bi
 
 | Command | What it does |
 |---|---|
-| `make install` | the kit (include files, library, tools, templates, docs, the course programs, the editor plugin) to `~/.local/share/nasmkit`, `nkbuild`, `nknew` and `nkaddr` linked into `~/.local/bin` |
+| `make install` | the kit (include files, library, tools, templates, docs, the course programs, the editor plugin) to `~/.local/share/nasmkit`, `nkbuild`, `nknew`, `nkaddr` and `nkgdb` linked into `~/.local/bin` |
 | `make install PREFIX=/opt/nk` | the same under another prefix (`PREFIX/share/nasmkit`, `PREFIX/bin`); `/usr/local` needs `sudo` |
 | `make uninstall [PREFIX=...]` | removes both again |
-| `make deb` | a Debian package, `nasmkit_VERSION-1_amd64.deb`: the kit in `/usr/share/nasmkit`, `nkbuild`, `nknew`, `nkaddr` in `/usr/bin`. Install it with `sudo apt install ./nasmkit_0.1.0-1_amd64.deb` (apt also installs `nasm`, `binutils`, `gcc`, `make`, `python3` and `pkg-config` if they are missing, and recommends `gdb`, `tmux` and `libncurses-dev`); remove it with `sudo apt remove nasmkit` |
+| `make deb` | a Debian package, `nasmkit_VERSION-1_amd64.deb`: the kit in `/usr/share/nasmkit`, `nkbuild`, `nknew`, `nkaddr`, `nkgdb` in `/usr/bin`. Install it with `sudo apt install ./nasmkit_0.1.0-1_amd64.deb` (apt also installs `nasm`, `binutils`, `gcc`, `make`, `python3` and `pkg-config` if they are missing, and recommends `gdb`, `tmux` and `libncurses-dev`); remove it with `sudo apt remove nasmkit` |
 | `make install-editor` | links the Lite XL plugin from the checkout into `~/.config/lite-xl/plugins` and the theme into the `colors` directory next to it (`LITEXL_PLUGINS=...` for another directory) |
 | `make install-editor EDITOR_KIT=~/.local/share/nasmkit` | the same, linked to the installed kit, so the checkout can be deleted |
 | `make dist` | `nasmkit-VERSION.tar.gz` to copy to another machine: the last commit in a git checkout, the current files otherwise |
@@ -115,7 +115,7 @@ ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bi
 $ make install
 ...
 installed nasmkit 0.1.0 in /home/you/.local/share/nasmkit
-commands: /home/you/.local/bin/nkbuild, /home/you/.local/bin/nknew, /home/you/.local/bin/nkaddr  (is /home/you/.local/bin on your PATH?)
+commands: /home/you/.local/bin/nkbuild, /home/you/.local/bin/nknew, /home/you/.local/bin/nkaddr, /home/you/.local/bin/nkgdb  (is /home/you/.local/bin on your PATH?)
 $ ls ~/.local/share/nasmkit
 build  course  docs  editor  include  README.md  templates  tools  VERSION
 $ make uninstall

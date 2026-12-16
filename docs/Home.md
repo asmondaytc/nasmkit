@@ -154,6 +154,8 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 
 [[Troubleshooting]] lists real assembler, linker and runtime errors with their causes and fixes. [[Glossary]] explains the terms.
 
+To look inside a running program: [[nkgdb]] is gdb with nasmkit commands (registers with changes marked, what a macro line expands to, heap blocks, Vec and Map contents, and an explanation of a crash), and `NK_HEAP_DEBUG=1` makes memory bugs crash at the faulty line ([[heap.inc#Debug mode: NK_HEAP_DEBUG=1]]).
+
 ## About these docs
 
 This vault lives in `docs/` next to the code. `make test` runs `tools/doccheck`, which fails if a macro has no note or a link is broken. To add or change a note, see [[Writing the Docs]] and [[Running the Tests]].

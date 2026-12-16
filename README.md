@@ -12,7 +12,7 @@ From a checkout (needs NASM, binutils, gcc, make, python3, pkg-config;
 `tools/nkcheck` lists what is missing and the Debian package for it):
 
 ```sh
-make install                 # kit -> ~/.local/share/nasmkit, nkbuild/nknew/nkaddr -> ~/.local/bin
+make install                 # kit -> ~/.local/share/nasmkit, nkbuild/nknew/nkaddr/nkgdb -> ~/.local/bin
 make install PREFIX=/opt/nk  # elsewhere
 make deb                     # a Debian package (sudo apt install ./nasmkit_*.deb)
 make install-editor          # link the Lite XL plugin into ~/.config/lite-xl/plugins
@@ -80,6 +80,8 @@ tests/              make test: everything, ~1 minute (make audit: only the rando
 tools/nkbuild       build one .asm file
 tools/nknew         new program from a template
 tools/nkaddr        source line -> code address (breakpoints in edb)
+tools/nkgdb         gdb set up for nasmkit: Intel syntax, -b breakpoints, nk-* commands
+                    (nk-regs, nk-macro, nk-next, nk-why, nk-heap, nk-vec, nk-map ...)
 tools/doccheck      check the docs vault against the code
 tools/docindex      regenerate docs/09 Reference/Macro Index.md
 docs/               the manual: an Obsidian vault
