@@ -60,7 +60,7 @@ usage: noopts [FILE...]   (noopts -h: help)
 - Every [[opts_begin]] needs its `opts_end`; a missing one is reported by NASM at the end of the file ("`%push` without matching `%pop`").
 
 ## Under the hood
-Writes the end entry (kind 0) and defines the header's `mode`, `min`, `max`, `status`, `version` and `epilog` symbols, then `%pop`s the context.
+Writes the end entry (kind 0) and defines the header's `mode`, `min`, `max`, `status`, `version` and `epilog` symbols (and the [[opt_optional]] symbols of the last option, 0 if it had none), checks that a table with [[opts_command]] lines has no [[opts_operands]] and is not `OPTS_OPERANDS_FIRST`, then `%pop`s the context.
 
 ## See also
 - [[opts_begin]]

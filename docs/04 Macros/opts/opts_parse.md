@@ -18,6 +18,7 @@ opts_parse NAME
 
 ## Result
 - `rax` = number of operands, `rdx` = address of their array: qwords pointing at the strings, with a 0 after the last one. They stay valid for the whole run; [[opts_operand]] gets one by number.
+- `rcx` = the table that read the last arguments: with [[opts_command]], the chosen command's table (compare it: `.if rcx == add_opts`); without commands, `NAME` itself. `qword [T + NkOpts.command]` = the number of the command chosen in table `T` (0 for its first [[opts_command]]; -1 if none).
 - `-h`/`--help`: the help on stdout, exit 0. `--version`: the version, exit 0.
 - A mistake: one line `PROGRAM: what is wrong` and the usage line on stderr, exit 2 (or [[opts_status]]).
 
@@ -75,13 +76,14 @@ usage: lines [options] FILE...   (lines -h: help)
 ## Notes
 - Call it once, after [[args_init]], before the program does anything else.
 - **Forms:** short options together (`-qw6` = `-q -w 6`), values attached or as the next argument (`-w6`, `-w 6`, `--width=6`, `--width 6`), long names shortened while unambiguous (`--wid`), `--` ends the options, `-` alone is an operand (often standard input).
-- **Messages**, as GNU tools word them: `unknown option -k`, `unknown option --foo`, `option --ver is ambiguous: --verbose --version`, `option -w needs a value`, `option --quiet takes no value`, `option -w: 'x' is not a number`, `option -j: '0' is out of range (1 to 64)`, `missing operand`, `extra operand 'c'`, each followed by `usage: ... (PROGRAM -h: help)`.
+- **Commands** ([[opts_command]]): options before the command are read with `NAME`, the first operand is the command, the arguments after it are read with the command's table (its own operands, `-h`, messages; the hint says `PROGRAM COMMAND -h`).
+- **Messages**, as GNU tools word them: `unknown option -k`, `unknown option --foo`, `option --ver is ambiguous: --verbose --version`, `option -w needs a value`, `option --quiet takes no value`, `option -w: 'x' is not a number`, `option -j: '0' is out of range (1 to 64)`, `missing operand`, `extra operand 'c'`, `missing command`, `unknown command 'x'`, each followed by `usage: ... (PROGRAM -h: help)`.
 - Not thread-safe (one table, one parse), and nothing to free: the operand array is one `mmap`ed block for the whole run.
 
 ## Under the hood
-[[nk_opts_parse]] counts the table's entries and adds the automatic `-h`/`--help` and `--version` entries, maps an array with room for every argument, then reads `nk_argv` from 1: operands go into the array, options are looked up (short: by letter; long: an exact name, else the one name it starts) and applied by kind. Messages are built in a 4 KiB buffer and written with one `write`, then [[quit]].
+[[nk_opts_parse]] counts the table's entries and adds the automatic `-h`/`--help` and `--version` entries, maps an array with room for every argument, then reads `nk_argv` from 1: operands go into the array, options are looked up (short: by letter; long: an exact name, else the one name it starts) and applied by kind. In a table with commands the first operand is looked up among them (exact names only) and the loop goes on with the command's table, from the next argument. Messages are built in a 4 KiB buffer and written with one `write`, then [[quit]].
 
 ## See also
-- [[opts_begin]], [[opts_operand]], [[opts_fail]]
+- [[opts_begin]], [[opts_operand]], [[opts_fail]], [[opts_command]]
 - [[Recipe - Command-Line Options]]
 - [[opts.inc]]

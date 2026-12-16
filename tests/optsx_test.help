@@ -1,0 +1,136 @@
+@@ top 0
+usage: optx [options] COMMAND [ARGS...]
+Test commands, optional values and negative numbers.
+
+Options:
+  -v, --verbose   more output
+  -c, --color[=never|always|auto]
+                  colour the output (alone: always)
+  -o, --offset=N  an offset (-100 to 100)
+  -h, --help      show this help and exit
+      --version   show the version and exit
+
+Commands:
+  run     run a program
+  list    list things
+  remote  manage remotes
+          (it has commands of its own)
+
+optx COMMAND -h: the options of a command.
+@@ run 0
+usage: optx run [options] PROG [ARG...]
+Run PROG.
+
+Options:
+  -x, --trace          trace
+  -v, --verbose        more output (the same as before the command)
+  -n, --nice=N         any signed number
+  -p, --prio=N         at least -20
+  -q, --quota=N        at most 10
+  -j, --jobs[=N]       1 to 64 (alone: 4)
+  -l, --log[=FILE]     log to FILE (alone: run.log)
+  -m, --mem[=SIZE]     memory (alone: 1m)
+  -d, --debug[=LEVEL]  a hex level (alone: 1)
+  -e, --env=VAR        a value that must be given
+  -h, --help           show this help and exit
+@@ list 0
+usage: optx list [options] [PATTERN...]
+List things.
+
+Options:
+  -1, --one                    one per line (a digit option)
+  -a, --all                    all of them
+  -g, --glob[=GLOB]            only GLOB (alone: *)
+  -s, --sort[=name|size|time]  sort (alone: name)
+  -o, --offset=N               the global -o, here too
+  -h, --help                   show this help and exit
+@@ remote 0
+usage: optx remote [options] COMMAND [ARGS...]
+
+Options:
+  -n, --dry-run  only say what would be done
+  -h, --help     show this help and exit
+
+Commands:
+  add     add a remote
+  remove  remove a remote
+  rm      the same as remove
+@@ remote-add 0
+usage: optx remote add [options] NAME URL
+
+Options:
+  -f, --fetch  fetch it at once
+  -h, --help   show this help and exit
+@@ remote-remove 0
+usage: optx remote remove NAME
+
+Options:
+  -h, --help  show this help and exit
+@@ top 4
+usage: optx [options] COMMAND [ARGS...]
+Test commands, optional values and negative numbers.
+
+Options:
+  -v, -verbose   more output
+  -c, -color[=never|always|auto]
+                 colour the output (alone: always)
+  -o, -offset N  an offset (-100 to 100)
+  -h, -help      show this help and exit
+  -version       show the version and exit
+
+Commands:
+  run     run a program
+  list    list things
+  remote  manage remotes
+          (it has commands of its own)
+
+optx COMMAND -h: the options of a command.
+@@ run 4
+usage: optx run [options] PROG [ARG...]
+Run PROG.
+
+Options:
+  -x, -trace          trace
+  -v, -verbose        more output (the same as before the command)
+  -n, -nice N         any signed number
+  -p, -prio N         at least -20
+  -q, -quota N        at most 10
+  -j, -jobs[=N]       1 to 64 (alone: 4)
+  -l, -log[=FILE]     log to FILE (alone: run.log)
+  -m, -mem[=SIZE]     memory (alone: 1m)
+  -d, -debug[=LEVEL]  a hex level (alone: 1)
+  -e, -env VAR        a value that must be given
+  -h, -help           show this help and exit
+@@ list 4
+usage: optx list [options] [PATTERN...]
+List things.
+
+Options:
+  -1, -one                    one per line (a digit option)
+  -a, -all                    all of them
+  -g, -glob[=GLOB]            only GLOB (alone: *)
+  -s, -sort[=name|size|time]  sort (alone: name)
+  -o, -offset N               the global -o, here too
+  -h, -help                   show this help and exit
+@@ remote 4
+usage: optx remote [options] COMMAND [ARGS...]
+
+Options:
+  -n, -dry-run  only say what would be done
+  -h, -help     show this help and exit
+
+Commands:
+  add     add a remote
+  remove  remove a remote
+  rm      the same as remove
+@@ remote-add 4
+usage: optx remote add [options] NAME URL
+
+Options:
+  -f, -fetch  fetch it at once
+  -h, -help   show this help and exit
+@@ remote-remove 4
+usage: optx remote remove NAME
+
+Options:
+  -h, -help  show this help and exit

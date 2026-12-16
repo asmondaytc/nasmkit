@@ -2,8 +2,9 @@
 ;  lib/opts.asm - command-line options from a table, for opts.inc    (nasmkit)
 ; =============================================================================
 ;  long  nk_opts_parse(NkOpts *table)   rax = operand count, rdx = their
-;                                       array; exits on -h, --version and
-;                                       on mistakes
+;                                       array, rcx = the table that read the
+;                                       last arguments (a command's); exits
+;                                       on -h, --version and on mistakes
 ;  char *nk_opts_operand(long i)        operand i, or 0
 ;  void  nk_opts_help(NkOpts *table)    the help text on stdout
 ;  nk_opts_fail_begin()                 "PROGRAM: " on stderr (keeps every
@@ -57,6 +58,10 @@ s_ver_text:   db "show the version and exit", 0
 s_value:      db "VALUE", 0
 s_minus:      db "-h", 0
 s_dash2:      db "--", 0
+s_commands:   db 10, "Commands:", 10, 0
+s_nocmd:      db "missing command", 0
+s_unkcmd:     db "unknown command '", 0
+s_atmost:     db "at most ", 0
 
 section .data
 ; the automatic -h/--help and --version entries (filled in by init)
@@ -75,6 +80,10 @@ nvirt:      resq 1              ; automatic entries (0-2)
 virt:       resq 2
 longonly:   resq 1              ; 1: OPTS_LONG_ONLY
 anyshort:   resq 1              ; 1: some entry has a short name
+hascmd:     resq 1              ; 1: the table has commands
+%define MAXPATH 8
+npath:      resq 1              ; commands chosen so far (for the hint)
+path:       resq MAXPATH        ; their names
 argi:       resq 1              ; next argument to read
 nm_ptr:     resq 1              ; the option as typed, for messages
 nm_len:     resq 1
@@ -193,6 +202,29 @@ proc out_prog
     invoke out_mem, rsi, rdx
 endproc
 
+; out_path() - " CMD" for each command chosen so far
+proc out_path
+    uses rbx
+    xor ebx, ebx
+    .while rbx u< qword [npath]
+        invoke out_ch, ' '
+        invoke out_str, qword [path + rbx*8]
+        inc rbx
+    .endw
+endproc
+
+; out_sdec(value) - a signed number
+proc out_sdec, value
+    mov rax, [value]
+    .if rax < 0
+        invoke out_ch, '-'
+        mov rax, [value]
+        neg rax                         ; (INT_MIN stays 2^63: right unsigned)
+        mov [value], rax
+    .endif
+    invoke out_udec, qword [value]
+endproc
+
 ; out_dash() - "-" for OPTS_LONG_ONLY, else "--": the long option prefix
 proc out_dash
     .if qword [longonly] != 0
@@ -232,8 +264,15 @@ proc init, table
     mov r13d, 1                         ; 1: -h is free
     mov r14d, 3                         ; bit 0: --help free, 1: --version free
     mov qword [anyshort], 0
+    mov qword [hascmd], 0
     lea rbx, [rbx + NkOpts.entries]
     .while byte [rbx + NkOpt.kind] != NK_OPT_END
+        .if byte [rbx + NkOpt.kind] == NK_OPT_COMMAND
+            mov qword [hascmd], 1
+            inc r12
+            add rbx, NkOpt_size
+            .continue
+        .endif
         .if byte [rbx + NkOpt.short] != 0
             mov qword [anyshort], 1
             .if byte [rbx + NkOpt.short] == 'h'
@@ -351,6 +390,10 @@ proc find_long, name, len
     .while rbx u< r12
         invoke entry_at, rbx
         mov r8, rax
+        .if byte [r8 + NkOpt.kind] == NK_OPT_COMMAND
+            inc rbx
+            .continue
+        .endif
         push r8
         push r8
         invoke prefix_of, qword [name], qword [len], qword [r8 + NkOpt.long]
@@ -402,12 +445,14 @@ proc err_end
         .if byte [help_entry + NkOpt.short] != 0
             invoke out_str, s_hint1
             invoke out_prog
+            invoke out_path
             invoke out_ch, ' '
             invoke out_str, s_minus
             invoke out_str, s_hint2
         .elseif qword [help_entry + NkOpt.long] != 0
             invoke out_str, s_hint1
             invoke out_prog
+            invoke out_path
             invoke out_ch, ' '
             invoke out_dash
             invoke out_str, s_help
@@ -451,6 +496,10 @@ proc e_ambiguous, name, len
     .while rbx u< r12
         invoke entry_at, rbx
         mov r8, rax
+        .if byte [r8 + NkOpt.kind] == NK_OPT_COMMAND
+            inc rbx
+            .continue
+        .endif
         push r8
         push r8
         invoke prefix_of, qword [name], qword [len], qword [r8 + NkOpt.long]
@@ -511,6 +560,30 @@ proc e_choice, value, words
         .endif
         inc rbx
     .endw
+    invoke err_end
+endproc
+
+; e_srange(value, min, max) - the same, signed: "(-5 to 5)", "(at least
+; -5)" if MAX is OPTS_INT_MAX, "(at most 5)" if MIN is OPTS_INT_MIN
+proc e_srange, value, min, max
+    invoke err_option
+    invoke out_str, s_quote
+    invoke out_str, qword [value]
+    invoke out_str, s_range
+    mov rax, OPTS_INT_MAX
+    mov rcx, OPTS_INT_MIN
+    .if qword [max] == rax
+        invoke out_str, s_atleast
+        invoke out_sdec, qword [min]
+    .elseif qword [min] == rcx
+        invoke out_str, s_atmost
+        invoke out_sdec, qword [max]
+    .else
+        invoke out_sdec, qword [min]
+        invoke out_str, s_to
+        invoke out_sdec, qword [max]
+    .endif
+    invoke out_ch, ')'
     invoke err_end
 endproc
 
@@ -581,8 +654,41 @@ proc parse_number, text
     xor edx, edx
 endproc
 
+; parse_signed(text) -> rax = value, rdx = 1 ok / 0 not a number: an
+; optional - or +, then digits; -2^63 to 2^63-1
+proc parse_signed, text
+    uses rbx
+    mov rsi, [text]
+    xor ebx, ebx                        ; 1: negative
+    .if byte [rsi] == '-'
+        mov ebx, 1
+        inc rsi
+    .elseif byte [rsi] == '+'
+        inc rsi
+    .endif
+    invoke parse_number, rsi
+    .if rdx == 0
+        return
+    .endif
+    mov rcx, OPTS_INT_MIN               ; 2^63
+    .if rbx != 0
+        .if rax u> rcx
+            xor edx, edx
+            return
+        .endif
+        neg rax
+    .else
+        .if rax u>= rcx
+            xor edx, edx
+            return
+        .endif
+    .endif
+    mov edx, 1
+endproc
+
 ; parse_size(text) -> rax = bytes, rdx = 1 ok / 0 not a size
-;   digits, then nothing or c (bytes), k/K (KiB), M (MiB), G (GiB), T (TiB)
+;   digits, then nothing or c (bytes), k/K (KiB), M/m (MiB), G/g (GiB),
+;   T/t (TiB)
 proc parse_size, text
     mov rsi, [text]
     xor eax, eax
@@ -609,11 +715,11 @@ proc parse_size, text
     .elseif edx == 'c'
     .elseif edx == 'k' || edx == 'K'
         mov ecx, 10
-    .elseif edx == 'M'
+    .elseif edx == 'M' || edx == 'm'
         mov ecx, 20
-    .elseif edx == 'G'
+    .elseif edx == 'G' || edx == 'g'
         mov ecx, 30
-    .elseif edx == 'T'
+    .elseif edx == 'T' || edx == 't'
         mov ecx, 40
     .else
         jmp .bad
@@ -674,6 +780,16 @@ proc apply, entry, value
     .elseif eax == NK_OPT_COUNT
         inc qword [r12]
     .elseif eax == NK_OPT_NUMBER
+      test byte [rbx + NkOpt.flags], NK_OPTF_SIGNED
+      .if !zero
+        invoke parse_signed, qword [value]
+        .if rdx == 0
+            invoke e_bad, qword [value], s_number
+        .endif
+        .if rax < qword [rbx + NkOpt.a] || rax > qword [rbx + NkOpt.c]
+            invoke e_srange, qword [value], qword [rbx + NkOpt.a], qword [rbx + NkOpt.c]
+        .endif
+      .else
         invoke parse_number, qword [value]
         .if rdx == 0
             invoke e_bad, qword [value], s_number
@@ -681,6 +797,7 @@ proc apply, entry, value
         .if rax u< qword [rbx + NkOpt.a] || rax u> qword [rbx + NkOpt.c]
             invoke e_range, qword [value], qword [rbx + NkOpt.a], qword [rbx + NkOpt.c]
         .endif
+      .endif
         mov [r12], rax
     .elseif eax == NK_OPT_SIZE
         invoke parse_size, qword [value]
@@ -701,14 +818,14 @@ proc apply, entry, value
         mov [rcx + rax*8], rdx
         inc qword [r12]
     .elseif eax == NK_OPT_CHOICE
-        invoke choice_index, qword [rbx + NkOpt.b], qword [value]
+        invoke choice_index, qword [rbx + NkOpt.a], qword [value]
         .if rax == -1
-            invoke e_choice, qword [value], qword [rbx + NkOpt.b]
+            invoke e_choice, qword [value], qword [rbx + NkOpt.a]
         .endif
         mov [r12], rax
     .elseif eax == NK_OPT_CALL || eax == NK_OPT_CALL0
         mov rdi, [value]
-        mov r11, [rbx + NkOpt.b]
+        mov r11, [rbx + NkOpt.a]
         ccall_raw r11                   ; (ccall would zero rax first)
         .if rax != 0
             invoke e_reason, rax
@@ -740,11 +857,18 @@ proc next_arg
 endproc
 
 ; take(entry, value, has) - apply, fetching the value from the next
-; argument if the option needs one and has none
+; argument if the option needs one and has none (an optional value: the
+; table's value instead)
 proc take, entry, value, has
     invoke needs_value, qword [entry]
     .if rax != 0
-        .if qword [has] == 0
+        mov rcx, [entry]
+        movzx eax, byte [rcx + NkOpt.flags]
+        and eax, NK_OPTF_OPTIONAL
+        .if qword [has] == 0 && rax != 0
+            mov rax, [rcx + NkOpt.b]
+            mov [value], rax
+        .elseif qword [has] == 0
             invoke next_arg
             .if rax == 0
                 invoke e_needs
@@ -864,16 +988,43 @@ endproc
 ; =============================================================================
 ; nk_opts_parse(table) -> rax = number of operands, rdx = their array
 ; =============================================================================
+; find_cmd(name) -> rax = the command's number in the table, or -1;
+; rdx = its entry
+proc find_cmd, name
+    uses rbx, r12, r13
+    mov rbx, [tab]
+    lea rbx, [rbx + NkOpts.entries]
+    xor r12d, r12d                      ; command number
+    .while byte [rbx + NkOpt.kind] != NK_OPT_END
+        .if byte [rbx + NkOpt.kind] == NK_OPT_COMMAND
+            mov rdi, [rbx + NkOpt.long]
+            mov rsi, [name]
+            call nk_str_eq
+            .if rax != 0
+                mov rax, r12
+                mov rdx, rbx
+                return
+            .endif
+            inc r12
+        .endif
+        add rbx, NkOpt_size
+    .endw
+    mov rax, -1
+    xor edx, edx
+endproc
+
+; start_table(table) - read the next arguments with this table
+proc start_table, table
+    invoke init, qword [table]
+    mov rax, [tab]
+    mov qword [rax + NkOpts.command], -1
+endproc
+
 proc nk_opts_parse, table
     uses rbx, r12, r13, r14, r15
     local seen, stopped, order
-    invoke init, qword [table]
-    mov rax, [tab]
-    mov rax, [rax + NkOpts.mode]
-    and rax, 3
-    mov [order], rax
-    mov qword [seen], 0
-    mov qword [stopped], 0
+    mov qword [npath], 0
+    invoke start_table, qword [table]
     ; room for every argument, and a 0 after them
     mov rsi, [nk_argc]
     lea rsi, [rsi*8 + 8 + 4095]
@@ -887,12 +1038,39 @@ proc nk_opts_parse, table
     mov r15, rax                        ; the operands
     xor r14d, r14d                      ; how many
     mov qword [argi], 1
+.table:                                 ; (again for a command's table)
+    mov rax, [tab]
+    mov rax, [rax + NkOpts.mode]
+    and rax, 3
+    mov [order], rax
+    mov qword [seen], 0
+    mov qword [stopped], 0
     .while 1
         invoke next_arg
         .break rax == 0
         mov r12, rax
         .if qword [stopped] != 0 || byte [r12] != '-' || byte [r12 + 1] == 0
-            ; an operand
+            ; an operand: in a table with commands, the command
+            .if qword [hascmd] != 0
+                invoke find_cmd, r12
+                .if rax == -1
+                    invoke err_begin
+                    invoke out_str, s_unkcmd
+                    invoke out_str, r12
+                    invoke out_ch, 39
+                    invoke err_end
+                .endif
+                mov rbx, rdx
+                mov rcx, [tab]
+                mov [rcx + NkOpts.command], rax
+                mov rax, [npath]
+                .if rax u< MAXPATH
+                    mov [path + rax*8], r12
+                    inc qword [npath]
+                .endif
+                invoke start_table, qword [rbx + NkOpt.var]
+                jmp .table
+            .endif
             .if qword [order] == OPTS_OPERANDS_FIRST && qword [seen] != 0 && qword [stopped] == 0
                 invoke err_begin
                 invoke out_ch, 39
@@ -921,6 +1099,11 @@ proc nk_opts_parse, table
             invoke do_short, rax
         .endif
     .endw
+    .if qword [hascmd] != 0
+        invoke err_begin
+        invoke out_str, s_nocmd
+        invoke err_end
+    .endif
     mov qword [r15 + r14*8], 0
     ; how many operands
     mov rbx, [tab]
@@ -944,6 +1127,7 @@ proc nk_opts_parse, table
     mov [nk_opts_list], r15
     mov rax, r14
     mov rdx, r15
+    mov rcx, rbx
 endproc
 
 ; nk_opts_operand(i) -> rax = operand i, or 0
@@ -969,7 +1153,7 @@ proc meta_of, entry
     .endif
     mov rcx, [entry]
     .if byte [rcx + NkOpt.kind] == NK_OPT_CHOICE
-        mov rax, [rcx + NkOpt.b]
+        mov rax, [rcx + NkOpt.a]
         return
     .endif
     mov rax, [rcx + NkOpt.meta]
@@ -1002,12 +1186,23 @@ proc left, entry
     invoke meta_of, rbx
     mov r12, rax
     .if r12 != 0
-        .if qword [rbx + NkOpt.long] != 0 && qword [longonly] == 0
-            invoke out_ch, '='
+        movzx eax, byte [rbx + NkOpt.flags]
+        and eax, NK_OPTF_OPTIONAL
+        .if rax != 0                    ; -c[WHEN], --color[=WHEN]
+            invoke out_ch, '['
+            .if qword [rbx + NkOpt.long] != 0
+                invoke out_ch, '='
+            .endif
+            invoke out_str, r12
+            invoke out_ch, ']'
         .else
-            invoke out_ch, ' '
+            .if qword [rbx + NkOpt.long] != 0 && qword [longonly] == 0
+                invoke out_ch, '='
+            .else
+                invoke out_ch, ' '
+            .endif
+            invoke out_str, r12
         .endif
-        invoke out_str, r12
     .endif
 endproc
 
@@ -1018,6 +1213,34 @@ proc width, entry
     invoke left, qword [entry]
     mov qword [dry], 0
     mov rax, [drycount]
+endproc
+
+; out_helptext(text, col) - a help text whose further lines start in
+; column col, and a newline
+proc out_helptext, text, col
+    uses rbx
+    mov rbx, [text]
+    .while byte [rbx] != 0
+        movzx eax, byte [rbx]
+        invoke out_ch, rax
+        .if byte [rbx] == 10 && byte [rbx + 1] != 0
+            invoke out_spaces, qword [col]
+        .endif
+        inc rbx
+    .endw
+    mov rax, [text]
+    .if rbx == rax || byte [rbx - 1] != 10
+        invoke out_ch, 10
+    .endif
+endproc
+
+; is_cmd(index) -> rax = 1 if entry index is a command
+proc is_cmd, index
+    invoke entry_at, qword [index]
+    .if byte [rax + NkOpt.kind] == NK_OPT_COMMAND
+        return 1
+    .endif
+    return 0
 endproc
 
 proc nk_opts_help, table
@@ -1038,16 +1261,24 @@ proc nk_opts_help, table
     xor r13d, r13d                      ; widest left column
     xor r14d, r14d
     .while r14 u< r12
-        invoke entry_at, r14
-        invoke width, rax
-        .if rax u> r13 && rax u<= HELPCOL - 2   ; too wide ones do not count
-            mov r13, rax
+        invoke is_cmd, r14
+        .if rax == 0
+            invoke entry_at, r14
+            invoke width, rax
+            .if rax u> r13 && rax u<= HELPCOL - 2   ; too wide ones do not count
+                mov r13, rax
+            .endif
         .endif
         inc r14
     .endw
     add r13, 2
     xor r14d, r14d
     .while r14 u< r12
+        invoke is_cmd, r14
+        .if rax != 0
+            inc r14
+            .continue
+        .endif
         invoke entry_at, r14
         mov rbx, rax
         invoke left, rbx
@@ -1063,22 +1294,60 @@ proc nk_opts_help, table
                 sub rcx, rax
                 invoke out_spaces, rcx
             .endif
-            .while byte [r15] != 0
-                movzx eax, byte [r15]
-                invoke out_ch, rax
-                .if byte [r15] == 10 && byte [r15 + 1] != 0
-                    invoke out_spaces, r13
-                .endif
-                inc r15
-            .endw
-            .if byte [r15 - 1] != 10
-                invoke out_ch, 10
-            .endif
+            invoke out_helptext, r15, r13
         .else
             invoke out_ch, 10
         .endif
         inc r14
     .endw
+    ; the commands: "  NAME  HELP", in a column of their own
+    .if qword [hascmd] != 0
+        invoke out_str, s_commands
+        xor r13d, r13d                  ; longest name
+        xor r14d, r14d
+        .while r14 u< r12
+            invoke is_cmd, r14
+            .if rax != 0
+                invoke entry_at, r14
+                mov rdi, [rax + NkOpt.long]
+                call nk_strlen
+                .if rax u> r13 && rax u<= HELPCOL - 4
+                    mov r13, rax
+                .endif
+            .endif
+            inc r14
+        .endw
+        add r13, 4                      ; the column of the help texts
+        xor r14d, r14d
+        .while r14 u< r12
+            invoke is_cmd, r14
+            .if rax != 0
+                invoke entry_at, r14
+                mov rbx, rax
+                invoke out_spaces, 2
+                invoke out_str, qword [rbx + NkOpt.long]
+                mov rdi, [rbx + NkOpt.long]
+                call nk_strlen
+                lea rcx, [rax + 4]
+                mov r15, [rbx + NkOpt.help]
+                .if byte [r15] == 0
+                    invoke out_ch, 10
+                .else
+                    .if rcx u> r13
+                        invoke out_ch, 10
+                        invoke out_spaces, r13
+                    .else
+                        mov rcx, r13
+                        sub rcx, rax
+                        sub rcx, 2
+                        invoke out_spaces, rcx
+                    .endif
+                    invoke out_helptext, r15, r13
+                .endif
+            .endif
+            inc r14
+        .endw
+    .endif
     mov rbx, [tab]
     .if qword [rbx + NkOpts.epilog] != 0
         invoke out_ch, 10
