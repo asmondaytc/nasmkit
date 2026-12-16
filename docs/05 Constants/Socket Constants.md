@@ -33,6 +33,23 @@ Options take a pointer to the value and its length: `sys_setsockopt fd, SOL_SOCK
 
 Networks send numbers big-endian (most significant byte first); x86 stores them little-endian. A port number in a `sockaddr_in` must therefore have its bytes swapped: `dw htons(8080)` stores the bytes `1F 90`. `htons` works at assembly time on constants; for a port in a register use `xchg al, ah` or `rol ax, 8`. For an address given as four numbers a.b.c.d, write `db a, b, c, d`.
 
+## More from net.inc
+[[net.inc]] defines these too (each only if it is not defined already), for its own routines and for programs that go one step below its macros:
+
+| Name | Value | Meaning |
+|---|---|---|
+| `SOCK_NONBLOCK` | 0x800 | [[sys_socket]] type flag: the socket starts non-blocking |
+| `SOCK_CLOEXEC` | 0x80000 | [[sys_socket]] type flag: closed when the program runs another with `execve` |
+| `SO_ERROR` | 4 | [[sys_getsockopt]]: the result of a non-blocking `connect` (0 or an errno) |
+| `SO_RCVTIMEO`, `SO_SNDTIMEO` | 20, 21 | read / write time limit, a `struct timeval` (see [[sock_timeout]]) |
+| `MSG_NOSIGNAL` | 0x4000 | [[sys_sendto]] flag: a closed peer gives `-EPIPE`, no SIGPIPE |
+| `SHUT_WR` | 1 | `shutdown`: no more sending (the other side reads end of data) |
+| `POLLERR`, `POLLHUP` | 0x8, 0x10 | [[sys_poll]] results: error, hang-up |
+| `SIGPIPE`, `SIG_IGN` | 13, 1 | the signal a write to a closed socket raises; the "ignore" handler |
+| `SOCKADDR_IN_SIZE` | 16 | `sizeof(struct sockaddr_in)` |
+| `NK_CONNECT_TIMEOUT` | 10000 | default time limit of [[tcp_connect]], in ms |
+| `SYS_rt_sigaction`, `SYS_sendfile`, `SYS_shutdown`, `SYS_getsockname`, `SYS_getpeername`, `SYS_accept4`, `SYS_openat2` | 13, 40, 48, 51, 52, 288, 437 | system call numbers, for `sys NUMBER, args...` ([[sys]]) |
+
 ## struct sockaddr_in
 16 bytes, used by [[sys_bind]], [[sys_connect]], [[sys_accept]] and [[sys_sendto]]:
 
@@ -79,6 +96,7 @@ bound to 127.0.0.1:8080, port bytes in memory: 0x901f
 The word reads back as `0x901f` because x86 loads the stored bytes `1F 90` little-endian; `0x1F90` = 8080.
 
 ## See also
+- [[net.inc]]: TCP without building `sockaddr_in` by hand
 - [[Recipe - TCP Server]]
 - [[Example - echo_server]]
 - [[sys_socket]], [[sys_bind]], [[sys_listen]], [[sys_accept]], [[sys_connect]]

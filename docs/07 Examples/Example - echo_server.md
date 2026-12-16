@@ -188,6 +188,7 @@ The child reads up to 4096 bytes with [[sys_read]] and writes the same number of
 5. Write a client: [[sys_socket]], then [[sys_connect]] to the same address, [[sys_send]] a line and [[sys_recv]] the answer.
 
 ## See also
+- [[net.inc]], [[Example - http_get]], [[Application - httpd]]
 - [[Recipe - TCP Server]]
 - [[Recipe - Run Another Program]]: more on `fork` and `wait4`
 - [[Process and Signal Constants]]
