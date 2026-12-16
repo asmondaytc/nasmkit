@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - dupes
 
-A duplicate-file finder in about 2100 lines over five source files and a header: it walks folders, finds files with identical contents, reports them with the space they waste, and, if you ask, removes the extra copies by deleting them or by replacing them with hard links, by a rule or chosen by hand on a full screen. It shows how the layers fit together on a real job: [[dir_walk]] to collect files, [[vec_sort]] to narrow them down, [[xxh64_file]] to hash them, and [[mem_eq]] (SIMD) to compare them byte by byte.
+A duplicate-file finder in about 2100 lines over five source files and a header: it walks folders, finds files with identical contents, reports them with the space they waste, and, if you ask, removes the extra copies by deleting them or by replacing them with hard links, by a rule or chosen by hand on a full screen. It shows how the layers fit together on a real job: [[dir_walk_parallel]] to collect files on all cores, [[vec_sort]] to narrow them down, [[xxh64_file]] to hash them, and [[mem_eq]] (SIMD) to compare them byte by byte.
 
 ```text
 $ dupes ~/Pictures
@@ -36,7 +36,7 @@ dupes [options] [DIR|FILE ...]       (default: the current folder)
 | `-p` | machine-readable output: one line per file, `GROUP SIZE PATH` (no hard-link names, no summary) |
 | `-q` | only the summary line |
 | `-v` | also statistics on stderr: files, hard links, bytes read, errors |
-| `-j N` | hash and compare with N threads (default: one per CPU; `-j 1`: one thread, for a spinning hard disk, where reading many files at once makes the heads jump) |
+| `-j N` | walk the folders, hash and compare with N threads (default: one per CPU; `-j 1`: one thread, and the folders are walked depth first with [[dir_walk]]: for a spinning hard disk, where reading many files at once makes the heads jump) |
 | `-i` | choose on a full screen which copies to delete or link (see *Choosing by hand*) |
 | `-D` | delete the extra copies, keeping one file of each group (see *Removing copies*) |
 | `-L` | replace the extra copies with hard links to the file kept: the space is freed and every name stays |
@@ -142,9 +142,11 @@ Each step sorts the whole list by the key so far (state, size, first hash, full 
 
 ## Using all cores
 
+**The walk** runs on every CPU with [[dir_walk_parallel]]: several folders are read at once, and the callback (`on_entry`, which applies the options, `stat`s the file and adds it to the list) runs on several threads at the same time. So its `struct stat` is a [[local]] (one per call, on that thread's stack) instead of a buffer in `.bss`, and adding a `File` to the shared list and printing an error line both happen under one mutex (`scan_lock`): an error line with a long path is printed whole, never mixed with another thread's. The files are collected in a different order each run, which does not matter: every later step sorts them. With `-j 1` the folders are walked by [[dir_walk]] in one thread, depth first, as before.
+
 The hashing and the byte comparisons run on every CPU ([[parallel_for]] from [[thread.inc]]): each step first collects its jobs (one per file to hash, one per run of files to compare), then the threads take them one at a time from a shared counter. Threads print nothing: a file that cannot be read keeps its error code in the file's entry, and the messages are printed in order after the step. Group numbers come from an atomic counter (gaps do not matter: the groups are sorted afterwards). The answer is the same with `-j 1` and `-j 12`; `make test` runs the model on random trees with all cores.
 
-On the 6-core test machine (12 threads) it is about 2.3 times faster on many small files (walking the folders is still one thread), 2.1 times on a mix, and 3.6 times on large files (see [[Benchmark - Assembly, C++ and Python]]).
+On the 6-core test machine (12 threads) it is about 2.3 times faster on many small files, 2.1 times on a mix, and 3.6 times on large files (see [[Benchmark - Assembly, C++ and Python]]; those numbers were measured while the folders were still walked by one thread). Walking on all threads as well brought a run over 40,000 small files from about 100 to 66 ms on the same machine (Ryzen 5 5600X), with the same output.
 
 ## How it is organised
 ```text
@@ -152,7 +154,8 @@ apps/dupes/
   nkproject
   include/dupes.inc    the layers, struc File (path, size, device, inode, time, hashes,
                        group), struc Group, states, externs
-  src/scan.asm         dir_walk callback: options -n -s -d -m, fstatat, one File per file
+  src/scan.asm         the walk (dir_walk_parallel, or dir_walk for -j 1) and its callback:
+                       options -n -s -d -m, fstatat, one File per file (under scan_lock)
   src/match.asm        hard links, the four steps, groups; sort comparisons
   src/act.asm          -D / -L: choosing the copy to keep, the plan, asking, the
                        last check and the removal
@@ -169,8 +172,10 @@ The result of `match_files` is kept apart from the report: a list of groups, eac
 - `tests/dupes/ui_check.sh` drives `dupes -i` through tmux on fresh copies of the test folder: marking, the rule (`a`, `A`), the refusal to un-keep the last copy, linking (`l`: the two names become one file), deleting a hard-linked file (all its names go), Esc (nothing changed), `--dry-run`, a 34-column window (no line wider than the window, paths shortened) and no terminal.
 - The test folder's report and `--dry-run` plan are compared word for word, the dry run must change no byte, and without a terminal `-D` must change nothing.
 - A fixed tree checks the human report word for word, overlapping folders, `-z`, the no-duplicates message, an unreadable folder (reported, exit 1, the rest still found) and bad options.
+- A tree with 40 unreadable folders, walked by all threads: exactly 40 error lines, each whole, and the same report as `-j 1`.
 - On `/usr/share/doc` of the development machine (59799 files) it found the same 2340 groups as a Python script using SHA-256.
 
 ## See also
 - [[dir.inc]], [[hash.inc]], [[vec_sort]], [[Recipe - Walk a Directory Tree]]
 - [[Application - ff]]: the other `dir_walk` program
+- [[dir_walk_parallel]], [[Recipe - Use All CPU Cores#Walking a tree on all cores]]

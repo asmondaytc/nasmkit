@@ -3,7 +3,7 @@ tags: [recipe, layer/thread]
 ---
 # Recipe - Use All CPU Cores
 
-**Goal:** make a program that computes a lot run several times faster by spreading the work over every CPU of the machine, with [[parallel_for]] from [[thread.inc]].
+**Goal:** make a program that computes a lot run several times faster by spreading the work over every CPU of the machine, with [[parallel_for]] from [[thread.inc]], or with a work queue when the pieces are not known in advance.
 
 The pattern is always the same:
 1. Cut the work into **pieces** that do not depend on each other: ranges of numbers, items of a list, files.
@@ -262,6 +262,64 @@ fingerprint eecb44e4fab8cb1e, 0 unreadable
 ```
 About 7 to 8 times faster. Both timed passes read files that are already in the page cache (the first, untimed pass put them there): this measures hashing and system calls, not the disk. From a cold disk the disk sets the pace, but several threads still help, an SSD in particular, since it serves several reads at once.
 
+## Method 3: a work queue
+`parallel_for` needs to know the number of pieces before it starts. Sometimes nobody knows it: the work is found while it is being done (the folders of a tree, the positions of a game, the links of a web site), or it arrives from a producer while the workers are already busy (lines read from a pipe, requests from a socket). Then the pieces go through a **work queue** ([[queue_init]] and its family in [[thread.inc]]):
+
+1. `queue_init`, [[queue_push]] the work known at the start (for a tree: its root), [[queue_close]] if nothing more will come from outside.
+2. Start the workers: `cpu_count` then `parallel_for rax, worker, ctx, rax` (one call per thread), or [[thread_start]] them.
+3. Each worker loops: [[queue_pop]] (0 = finished: stop), handle the item, [[queue_push]] any new work it found, [[queue_done]].
+4. When `parallel_for` returns (or the threads are joined), all work is done; [[queue_free]].
+
+```nasm
+proc worker, index, ctx
+    uses rbx
+    .next:
+    queue_pop q                         ; sleeps while the queue is empty but
+    jz .finished                        ; others still work; 0 = all done
+    mov rbx, rax                        ; the item: often a pointer to a struc
+    ; ... the work; queue_push q, NEW for every new piece it finds ...
+    queue_done q                        ; after those pushes, never before
+    jmp .next
+    .finished:
+endproc
+```
+
+The complete program in [[queue_done]] counts the solutions of the 10 queens puzzle this way: one item (the empty board) to start with, 35539 boards handled in the end, and no thread stops before the last one is done, although the queue is often empty for a moment while a worker is about to push.
+
+The piece-size rule of [[#Choosing the piece size]] applies even more here: every item costs a lock and unlock of the queue for the push, the pop and the done, all threads share that one lock, and a thread that finds the queue empty goes to sleep and must be woken. Items of a few nanoseconds of work (one queen on one board) spend most of their time on the queue. For real work, make items bigger: push the boards of the first two or three rows and let each worker solve its board to the end in an ordinary loop or recursion; push a folder, not a file; push a batch of 1000 lines, not one line.
+
+## Walking a tree on all cores
+Method 2 walks the tree in one thread and only then hashes on all of them. For a tree of many small files, the walk itself (reading directories, a `stat` per file in the callback) is a large part of the time, and it can run on all CPUs too: [[dir_walk_parallel]] takes the same callback as [[dir_walk]] and reads the directories on several threads, through a work queue as in Method 3 (a directory is an item; reading it pushes its subdirectories).
+
+What changes is the callback: it now runs on several threads at once. In `hashtree` above, `collect` adds to one Vec and one total, so those need a lock (or an atomic add):
+
+```nasm
+proc collect, path, type, depth, ctx
+    uses rbx, r12
+    .if qword [type] == DT_REG
+        file_size qword [path]          ; its own stat buffer: thread-safe
+        .if rax >= 0
+            atomic_add bytes, rax       ; one number: atomic
+        .endif
+        strlen qword [path]
+        lea rbx, [rax + 1]
+        mem_alloc rbx                   ; the heap is thread-safe
+        mov r12, rax
+        mem_copy r12, qword [path], rbx
+        mutex_lock files_lock           ; the Vec is shared: one thread at a time
+        vec_add files
+        mov [rax + Item.path], r12
+        mutex_unlock files_lock
+    .endif
+    return WALK_CONTINUE
+endproc
+    ; ...
+    dir_walk_parallel rbx, collect, 0   ; instead of dir_walk
+```
+(with `files_lock: resd 1` in `.bss`). The files then come in a different order each run, which does not matter for the XORed fingerprint; sort them if the order matters.
+
+Things to watch, from [[dir_walk_parallel]]'s notes: a shared static buffer in the callback (a `struct stat` in `.bss`) must become a [[local]]; a callback that prints long paths must lock around the [[print]] (a `print` is written in 512-byte pieces, which another thread's line can come between); and `WALK_STOP` stops the other threads soon, not at once. [[Application - dupes|dupes]] made this change: a run over 40,000 small files went from about 100 to 66 ms on 12 threads, with the same output.
+
 ## Things to keep in mind
 - **Measure.** Not everything gets faster: work that waits for one disk, or that is mostly one shared data structure, may not. [[time_mono]] around the `parallel_for`, with `THREADS` = 1 and 0, as above, tells you.
 - **Results to private places.** `results[i]` or one `Item` per piece needs no lock. A shared total needs [[atomic_add]], once per piece. A shared structure (a [[map.inc|Map]] of words, a Vec everyone appends to) needs a [[mutex_lock]]; better still, give each piece its own and merge them at the end.
@@ -271,4 +329,5 @@ About 7 to 8 times faster. Both timed passes read files that are already in the 
 
 ## See also
 - [[parallel_for]], [[thread_start]], [[atomic_add]], [[cpu_count]]
+- [[queue_pop]], [[queue_done]], [[dir_walk_parallel]]
 - [[thread.inc]], [[time.inc]], [[Recipe - Walk a Directory Tree]], [[hash.inc]]

@@ -3,11 +3,12 @@ tags: [layer]
 ---
 # dir.inc
 
-Directories and paths: read a directory entry by entry, walk a whole tree with a callback, take paths apart and put them together, ask what is at a path, and match file names against shell patterns (`*.asm`). System calls only, no libc.
+Directories and paths: read a directory entry by entry, walk a whole tree with a callback (in one thread, or on every CPU), take paths apart and put them together, ask what is at a path, and match file names against shell patterns (`*.asm`). System calls only, no libc.
 
 ```nasm
 %include "dir.inc"
     dir_walk "src", visit, my_data      ; visit(path, type, depth, context)
+    dir_walk_parallel "src", visit, my_data ; the same on all CPUs (visit thread-safe)
     glob_match "*.asm", rax             ; rax = 1 / 0
 ```
 
@@ -16,7 +17,7 @@ Programs that work on files they did not get one by one on the command line: sea
 
 ## What it includes and needs
 - Includes [[str.inc]], [[io.inc]] and [[proc.inc]], so [[str_eq]], [[str_copy]], [[or_die]], [[proc]] and `.if` come with it.
-- Runtime: `lib/dir.asm` in `libnasmkit.a`, linked automatically. System calls only. Handles of [[dir_open]] come from the kit's heap ([[heap.inc]]).
+- Runtime: `lib/dir.asm` (and `lib/pwalk.asm` for [[dir_walk_parallel]], which uses [[thread.inc]]'s threads and work queue) in `libnasmkit.a`, linked automatically. System calls only. Handles of [[dir_open]] come from the kit's heap ([[heap.inc]]).
 - Constants: `DT_*` entry types, `WALK_*` callback results, `PATH_MAX` (4096), `NK_WALK_MAX_DEPTH` (512), `O_NOFOLLOW`; see [[File and IO Constants#Directory entry types]].
 
 ## Macros
@@ -27,6 +28,7 @@ Programs that work on files they did not get one by one on the command line: sea
 | [[dir_next]] `H` | next entry (`.` and `..` skipped) | name, 0 at the end; `rdx` = type |
 | [[dir_close]] `H` | close, free the handle | 0 or `-errno` |
 | [[dir_walk]] `PATH, CALLBACK, CONTEXT` | call `CALLBACK(path, type, depth, context)` for a whole tree | 0 or 1 (stopped); `rdx` = errors |
+| [[dir_walk_parallel]] `PATH, CALLBACK, CONTEXT [, THREADS]` | the same, directories read by several threads at once | 0 or 1 (stopped); `rdx` = errors |
 | [[path_join]] `DST, A, B, SIZE` | `A/B` with one slash | length (≥ `SIZE`: cut) |
 | [[path_base]] `S` | last part: `c` of `a/b/c` | pointer into `S` |
 | [[path_dir]] `DST, S, SIZE` | all but the last part: `a/b` | length |
@@ -123,8 +125,19 @@ dirsum: /nonexistent: No such file or directory
 biggest:  (0 bytes)
 ```
 
+## Walking on several threads
+[[dir_walk_parallel]] takes the same arguments and the same callback as [[dir_walk]], reports the same paths, types, depths and errors, and returns the same result, but reads several directories at once, one thread per CPU unless `THREADS` says otherwise. On a big tree, and with a callback that does system calls of its own (a `stat` per file), it is faster: [[Application - dupes|dupes]] on 40,000 small files takes 66 ms instead of about 100 on 12 threads.
+
+The price is that the callback runs **on several threads at the same time**:
+- Whatever it changes that is shared must be updated atomically ([[atomic_inc]], [[atomic_add]]) or under a [[mutex_lock]]. `dirsum` above would make its counters atomic and put the biggest-file check (a size and a path that belong together) under a mutex; [[dir_walk_parallel]]'s example `pdu` is exactly that program.
+- No shared scratch buffers: a `struct stat` for [[sys_fstatat]] goes into a [[local]] variable, not `.bss`.
+- **Printing:** a [[print]] writes in pieces of 512 bytes, so a line with a long path can be cut by another thread's line. Lock a mutex around printing in the callback when paths can be long.
+- The order is not depth first and changes from run to run (a directory still comes before what is in it, so `WALK_SKIP` works). Sort if you need an order.
+
+`dir_walk` stays the right choice for small trees, for a callback that must see a fixed order, for a slow spinning disk, and where a tree may be changed by others while a program deletes in it (see the notes of [[dir_walk_parallel]]).
+
 ## Pitfalls
-- **Names and paths are borrowed.** The name from [[dir_next]] lives until the next `dir_next`; the path given to a [[dir_walk]] callback lives until the callback returns. Copy what you keep ([[str_copy]] into your own buffer, as `dirsum` does for the biggest file).
+- **Names and paths are borrowed.** The name from [[dir_next]] lives until the next `dir_next`; the path given to a [[dir_walk]] or [[dir_walk_parallel]] callback lives until the callback returns. Copy what you keep ([[str_copy]] into your own buffer, as `dirsum` does for the biggest file).
 - **`rdx` is part of some results** ([[dir_next]]'s type, [[dir_walk]]'s error count) and the next macro or print overwrites it. Move it to rbx or r12–r15 straight away.
 - **Errors are negative.** [[dir_open]], [[file_type]] and [[file_size]] return `-errno`; test with [[jerr]], `or_die` or `.if rax < 0` before using the value.
 - **The callback is a function**: it must keep rbx, rbp and r12–r15 (`uses` in a [[proc]]) and return a `WALK_*` value in `rax`. Forgetting the `return` leaves whatever the last macro put in `rax`, which may be `WALK_STOP` (2) by accident.
@@ -132,7 +145,7 @@ biggest:  (0 bytes)
 - **Order:** entries come in the file system's order, not sorted.
 
 ## See also
-- [[Recipe - Walk a Directory Tree]], [[Application - ff]]
+- [[Recipe - Walk a Directory Tree]], [[Application - ff]], [[Recipe - Use All CPU Cores#Walking a tree on all cores]]
 - [[file.inc]] (reading the files you found), [[str.inc]]
 - [[sys_getdents64]], [[sys_fstatat]], [[sys_openat]]: the system calls underneath
 - [[libnasmkit Routines#lib/dir.asm]]

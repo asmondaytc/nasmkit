@@ -158,4 +158,5 @@ Which worker did which jobs changes from run to run; the answers do not, because
 
 ## See also
 - [[mutex_lock]], [[mutex_trylock]], [[vec_pop]]
+- [[queue_pop]]: a ready-made work queue, also for work that is added while the threads run
 - [[thread.inc]]

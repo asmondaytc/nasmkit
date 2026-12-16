@@ -167,6 +167,21 @@ aliases:
   - nk_mutex_trylock
   - nk_mutex_unlock
   - nk_threads_active
+  - nk_cond_wait
+  - nk_cond_signal
+  - nk_cond_broadcast
+  - nk_queue_init
+  - nk_queue_push
+  - nk_queue_pop
+  - nk_queue_done
+  - nk_queue_close
+  - nk_queue_free
+  - nk_dir_walk_parallel
+  - nk_mem_find
+  - nk_mem_find_nocase
+  - nk_mem_chr
+  - nk_mem_rchr
+  - nk_mem_count
 ---
 # libnasmkit Routines
 
@@ -177,7 +192,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 - **Arguments** in `rdi`, `rsi`, `rdx`, `rcx`, `r8` (in that order; most take three or fewer).
 - **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
 - **Preserved:** rbx, rbp, r12–r15 (and rsp).
-- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10. (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
+- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10, for the searches of [[#lib/memfind.asm]] xmm0–xmm7 (also the upper halves, `ymm`). (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
 - **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
 - **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `net` and `time` routines keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec` or `Map` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
@@ -214,6 +229,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_read_line` | `lib/file.asm` | [[read_line]] | next line from a reader |
 | `nk_dir_open`, `nk_dir_open_at`, `nk_dir_next`, `nk_dir_close` | `lib/dir.asm` | [[dir_open]], [[dir_open_at]], [[dir_next]], [[dir_close]] | read a directory entry by entry |
 | `nk_dir_walk` | `lib/dir.asm` | [[dir_walk]] | walk a tree with a callback |
+| `nk_dir_walk_parallel` | `lib/pwalk.asm` | [[dir_walk_parallel]] | the same, directories read by several threads |
 | `nk_path_join`, `nk_path_base`, `nk_path_dir`, `nk_path_ext` | `lib/dir.asm` | [[path_join]], [[path_base]], [[path_dir]], [[path_ext]] | put paths together, take them apart |
 | `nk_file_type`, `nk_file_size`, `nk_is_dir` | `lib/dir.asm` | [[file_type]], [[file_size]], [[is_dir]] | what is at a path |
 | `nk_glob_match` | `lib/dir.asm` | [[glob_match]] | shell wildcard patterns |
@@ -229,6 +245,8 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_next_token` | `lib/str.asm` | [[next_token]] | next delimited field |
 | `nk_parse_sdec`, `nk_parse_hex` | `lib/str.asm` | [[parse_sdec]], [[parse_hex]] | parse signed decimal / hex |
 | `nk_mem_copy`, `nk_mem_set`, `nk_mem_eq` | `lib/str.asm` | [[mem_copy]], [[mem_set]], [[mem_eq]] | copy (overlap-safe) / fill / compare bytes |
+| `nk_mem_find`, `nk_mem_find_nocase` | `lib/memfind.asm` | [[mem_find]], [[mem_find_nocase]] | find bytes in memory (`memmem`), ASCII case ignored or not |
+| `nk_mem_chr`, `nk_mem_rchr`, `nk_mem_count` | `lib/memfind.asm` | [[mem_chr]], [[mem_rchr]], [[mem_count]] | first / last copy of a byte, how many there are |
 | `nk_mem_alloc` | `lib/heap.asm` | [[mem_alloc]] | allocate a block |
 | `nk_mem_alloc_zero` | `lib/heap.asm` | [[mem_alloc_zero]] | allocate a zeroed block |
 | `nk_mem_realloc` | `lib/heap.asm` | [[mem_realloc]] | resize a block |
@@ -261,6 +279,8 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_parallel_for` | `lib/thread.asm` | [[parallel_for]] | `func(i, ctx)` for `i` in 0 .. n-1 on several threads |
 | `nk_mutex_lock`, `nk_mutex_trylock`, `nk_mutex_unlock` | `lib/mutex.asm` | [[mutex_lock]], [[mutex_trylock]], [[mutex_unlock]] | the futex mutex |
 | `nk_threads_active` | `lib/mutex.asm` | none (data) | set by the first thread start; the heap locks itself from then on |
+| `nk_cond_wait`, `nk_cond_signal`, `nk_cond_broadcast` | `lib/queue.asm` | [[cond_wait]], [[cond_signal]], [[cond_broadcast]] | condition variables (futex sequence numbers) |
+| `nk_queue_init` … `nk_queue_free` | `lib/queue.asm` | [[queue_init]], [[queue_push]], [[queue_pop]], [[queue_done]], [[queue_close]], [[queue_free]] | a work queue for several threads that knows when the work is finished |
 | `nk_ip_parse`, `nk_ip_format` | `lib/net.asm` | [[ip_parse]], [[ip_format]] | IPv4 address text ↔ value |
 | `nk_resolve` | `lib/net.asm` | [[resolve]] | host name → address (hosts file, DNS) |
 | `nk_tcp_connect` | `lib/net.asm` | [[tcp_connect]] | TCP connection with a timeout |
@@ -423,6 +443,16 @@ System calls only; handles come from `nk_mem_alloc` ([[#lib/heap.asm]]). See [[d
 ### nk_glob_match
 `long nk_glob_match(const char *pattern, const char *s)` → 1 / 0, as `fnmatch(pattern, s, 0) == 0` in the C locale. No memory, no recursion: one remembered `*` with backtracking.
 
+## lib/pwalk.asm
+The parallel walk behind [[dir_walk_parallel]], built on [[#lib/queue.asm]] and [[#nk_parallel_for]].
+
+### nk_dir_walk_parallel
+`nk_dir_walk_parallel(const char *path, long (*cb)(const char *path, long type, long depth, void *ctx), void *ctx, long threads)` → `rax` = 0, or 1 if `cb` returned `WALK_STOP`; `rdx` = number of errors passed to `cb`. The same calls of `cb` as [[#nk_dir_walk]], in another order, from several threads at once.
+- The start is `fstatat`ed (`AT_SYMLINK_NOFOLLOW`) and reported at depth 0 by the calling thread. If it is a directory, an item (depth, path length, path; one heap block) goes into an `NkQueue` on the caller's stack, the queue is closed, and `nk_parallel_for(threads, worker, state, threads)` runs one worker per thread (`threads` ≤ 0: `nk_cpu_count()`; at most 64).
+- A worker: `nk_queue_pop` an item; `openat(AT_FDCWD, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)`; read it with `nk_dir_next` into the worker's own `NkDir` (32 KiB buffer, allocated once per worker), building each path in a `PATH_MAX` buffer on the worker's stack; call `cb`; for a subdirectory that was not skipped, `nk_queue_push` a new item; then close, free the item and `nk_queue_done`.
+- Errors as in [[#nk_dir_walk]]; also `-ENOMEM` when an item cannot be allocated or queued (reported for that subdirectory, which is left out). The error count is a `lock inc`. `WALK_STOP` sets a flag that the workers check before each entry; the items still queued are then only freed.
+- `cb` is called with `rsp` 16-byte aligned, from any of the threads. Uses one open descriptor per thread at a time.
+
 ## lib/fmt.asm
 
 ### nk_vfprint
@@ -492,6 +522,24 @@ All routines take NUL-terminated strings unless a length is given, make no syste
 
 ### nk_mem_eq
 `long nk_mem_eq(const void *a, const void *b, unsigned long n)` → 1 if the `n` bytes are equal (also for `n` = 0), else 0. SSE2 with unaligned loads, 16 bytes per step; the last step re-reads the final 16 bytes (overlapping), and blocks under 16 bytes are compared as two overlapping qwords or dwords, or byte by byte: it never reads outside `a[0..n)` and `b[0..n)`. Saves and restores `xmm0`, `xmm1`.
+
+## lib/memfind.asm
+Searching memory with SIMD, behind the memory searches of [[str.inc]]. AVX2 (32 bytes per step) when the CPU has it, else SSE2 (16): the first call of any of them asks `nk_cpu_has(CPU_AVX2)` once and keeps the answer in a byte (`nk_mem_vec_mode`: 1 SSE2, 2 AVX2; the tests set 1 to run the SSE2 code on an AVX2 machine). No system calls, no stack use beyond saved registers; nothing is read outside the blocks given, at any alignment. Clobbers `xmm0`–`xmm7` (`ymm`), and executes `vzeroupper` before returning from AVX2 code. `tests/memfind_test.asm` checks 100,000 random cases on both code paths against byte loops, every buffer ending at a `PROT_NONE` page.
+
+### nk_mem_find
+`char *nk_mem_find(const void *hay, size_t len, const void *needle, size_t nlen)` → address of the first copy of `needle` in `hay`, or 0 (`memmem`); `nlen` = 0 gives `hay`. The needle's first and last byte are compared at 32 positions at once (Wojciech Muła's method); only positions where both match are compared in full, 8 bytes at a time. `nlen` = 1 goes to `nk_mem_chr`. Wrapped by [[mem_find]].
+
+### nk_mem_find_nocase
+`char *nk_mem_find_nocase(const void *hay, size_t len, const void *needle, size_t nlen)` → the same with ASCII `A`–`Z` equal to `a`–`z`: both cases of the first and last byte are compared, candidates are checked with the letters folded. Wrapped by [[mem_find_nocase]].
+
+### nk_mem_chr
+`char *nk_mem_chr(const void *buf, size_t len, int byte)` → address of the first `byte` (low 8 bits), or 0 (`memchr`). Wrapped by [[mem_chr]].
+
+### nk_mem_rchr
+`char *nk_mem_rchr(const void *buf, size_t len, int byte)` → address of the last `byte`, or 0 (`memrchr`). Works from the end, 32 bytes per step, `bsr` on the mask. Wrapped by [[mem_rchr]].
+
+### nk_mem_count
+`size_t nk_mem_count(const void *buf, size_t len, int byte)` → how many bytes equal `byte`. AVX2: byte-wide counters (`vpcmpeqb` / `vpsubb`, four blocks per step), summed with `vpsadbw` every 252 blocks before they can overflow; then `vpmovmskb` + `popcnt` and single bytes for the rest. Wrapped by [[mem_count]].
 
 ## lib/heap.asm
 The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) in that note. Thread-safe: once [[#nk_thread_start]] has run (`nk_threads_active` = 1), `nk_mem_alloc`, `nk_mem_free`, `nk_mem_realloc` and `nk_mem_size` each take one mutex (`heap_lock`, with [[#nk_mutex_lock]]) around the work; before that there is no locking at all. `nk_mem_alloc_zero` goes through `nk_mem_alloc`.
@@ -770,6 +818,36 @@ The futex mutex, after Ulrich Drepper's "Futexes Are Tricky" (the three-state mu
 
 ### nk_threads_active
 A byte, 0 until the first `nk_thread_start`, then 1 for good. `lib/heap.asm` reads it on every call to decide whether to take its lock, so single-threaded programs pay one compare.
+
+## lib/queue.asm
+Condition variables and the work queue of [[thread.inc]], built on the futex system call and [[#lib/mutex.asm]]. Each routine keeps every register but rax, rcx, rdx, rsi, rdi, r8–r11. `tests/checks/thread.sh` runs 300,000 items from one producer through 6 waiting consumers (each taken exactly once) and a self-feeding tree of 200,000 items on 8 threads; both checks fail if the wake-up in `nk_queue_push` or the final broadcast is removed.
+
+### nk_cond_wait
+`void nk_cond_wait(int *c, int *m)`. The condition is a sequence number. Reads `*c` while `m` is still held, unlocks `m`, `futex(c, FUTEX_WAIT_PRIVATE, value)` (sleeps only while `*c` still holds the value read, so a signal in between is not lost), then locks `m` again. May return without a signal: callers wait in a loop. Wrapped by [[cond_wait]].
+
+### nk_cond_signal
+`void nk_cond_signal(int *c)`. `lock inc dword [c]`, then `futex(c, FUTEX_WAKE_PRIVATE, 1)`. Wrapped by [[cond_signal]].
+
+### nk_cond_broadcast
+`void nk_cond_broadcast(int *c)`. The same, waking up to `INT_MAX` threads. Wrapped by [[cond_broadcast]].
+
+### nk_queue_init
+`void nk_queue_init(NkQueue *q)`. Clears the 64 bytes and sets `pending` = 1 (the producer's share, until `nk_queue_close`). The fields are in [[queue_init#Under the hood]]; the queue's mutex is its first dword, so `q` is also the mutex's address. Wrapped by [[queue_init]].
+
+### nk_queue_push
+`long nk_queue_push(NkQueue *q, long item)` → 0, or -ENOMEM (the item is not added). Under the mutex: grows the ring if it is full (first 64 slots, then twice the size; the items are copied to the start of the new block in order), stores `item` at `(head + count) & (cap - 1)`, adds 1 to `count` and `pending`, and calls `nk_cond_signal` if `waiters` > 0. `item` must not be 0. Wrapped by [[queue_push]].
+
+### nk_queue_pop
+`long nk_queue_pop(NkQueue *q)` → the oldest item, or 0 once `pending` is 0. Under the mutex: takes the item at `head` if `count` > 0; else returns 0 if `pending` is 0; else counts itself in `waiters`, `nk_cond_wait`s and looks again. Wrapped by [[queue_pop]] (which adds `test rax, rax`).
+
+### nk_queue_done
+`void nk_queue_done(NkQueue *q)`. Under the mutex: `pending` −1; at 0, `nk_cond_broadcast` if `waiters` > 0. Wrapped by [[queue_done]].
+
+### nk_queue_close
+`void nk_queue_close(NkQueue *q)`. The same code as `nk_queue_done` (a second label): gives back the 1 of `nk_queue_init`. Wrapped by [[queue_close]].
+
+### nk_queue_free
+`void nk_queue_free(NkQueue *q)`. `nk_mem_free` of the ring (if any), then clears the 64 bytes. Wrapped by [[queue_free]].
 
 ## lib/game.asm
 Text and sound for [[game.inc]]. Unlike the rest of the library these routines **call SDL2** (and through it libc), so they belong in programs linked with SDL and need a 16-byte aligned stack: use the macros, which go through [[ccall]]. All sound routines return at once when no audio device is open.
