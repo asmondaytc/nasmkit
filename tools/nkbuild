@@ -134,7 +134,10 @@ extra="$extra_libs $(sed -nE 's/^[[:space:]]*;[[:space:]]*nk-libs:[[:space:]]*(.
 
 run() { echo "+ $*"; "$@"; }
 
-make -s -C "$ROOT" lib
+# a source checkout keeps libnasmkit.a up to date; an installed kit
+# (make install) ships it ready-made
+[[ -f "$ROOT/Makefile" && -d "$ROOT/lib" ]] && make -s -C "$ROOT" lib
+[[ -f "$LIB" ]] || { echo "nkbuild: $LIB is missing (run make in $ROOT)" >&2; exit 2; }
 mkdir -p "$outdir"
 
 # object path for a source: mirror its path below basedir

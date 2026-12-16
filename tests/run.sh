@@ -273,6 +273,15 @@ d=open(sys.argv[1],'rb').read(); w,h=struct.unpack('<ii',d[18:26]); sys.exit(0 i
   && ok "breakout draws a frame without a window" || bad "breakout --shot"
 SDL_VIDEODRIVER=dummy timeout 1 apps/breakout/build/breakout >/dev/null 2>&1; [[ $? -eq 124 ]] && ok "breakout game loop runs (dummy video)" || bad "breakout game loop"
 
+echo "== install"
+make -s install PREFIX="$TMP/prefix" >/dev/null 2>&1
+mkdir -p "$TMP/elsewhere"
+( cd "$TMP/elsewhere" && "$TMP/prefix/bin/nknew" structured hi >/dev/null && "$TMP/prefix/bin/nkbuild" hi.asm >/dev/null 2>&1 ) \
+  && [[ "$("$TMP/elsewhere/build/hi")" == *"5 4 3 2 1"* ]] && ok "make install: installed nknew/nkbuild work anywhere" || bad "make install"
+grep -q "prefix/share/nasmkit/include" <("$TMP/prefix/bin/nkbuild" -f "$TMP/elsewhere/hi.asm" 2>&1) && ok "installed nkbuild uses the installed headers" || bad "installed nkbuild headers"
+make -s uninstall PREFIX="$TMP/prefix" >/dev/null && [[ ! -e "$TMP/prefix/bin/nkbuild" ]] && ok "make uninstall" || bad "make uninstall"
+tools/nkcheck >/dev/null && ok "nkcheck: requirements present" || bad "nkcheck"
+
 echo "== Lite XL plugin"
 LXAPP=$(ls "$HOME"/bin/LiteXL*.AppImage 2>/dev/null | head -1)
 if [[ -n "$LXAPP" ]] && command -v luac5.4 >/dev/null; then

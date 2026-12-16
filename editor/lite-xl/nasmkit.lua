@@ -18,7 +18,9 @@
 --
 --  On a failed build the cursor jumps to the first error line.
 --  Settings (put in ~/.config/lite-xl/init.lua to override):
---    config.plugins.nasmkit.root     = "/path/to/nasmkit"
+--    config.plugins.nasmkit.root     = "/path/to/nasmkit"   (found by itself:
+--                                     $NASMKIT_HOME, ~/.local/share/nasmkit,
+--                                     /usr/local/share/nasmkit, ~/development/nasmkit)
 --    config.plugins.nasmkit.terminal = { "xfce4-terminal", "-x" }
 -- =============================================================================
 local core    = require "core"
@@ -28,8 +30,21 @@ local config  = require "core.config"
 local common  = require "core.common"
 local syntax  = require "core.syntax"
 
+-- where nasmkit lives: $NASMKIT_HOME, an installed kit (make install), or
+-- the source checkout; the first one that has include/syscalls.inc
+local function find_root()
+  local home = os.getenv("HOME") or ""
+  for _, dir in ipairs({ os.getenv("NASMKIT_HOME") or "",
+                         home .. "/.local/share/nasmkit",
+                         "/usr/local/share/nasmkit",
+                         home .. "/development/nasmkit" }) do
+    if dir ~= "" and system.get_file_info(dir .. "/include/syscalls.inc") then return dir end
+  end
+  return home .. "/development/nasmkit"
+end
+
 config.plugins.nasmkit = common.merge({
-  root     = os.getenv("HOME") .. "/development/nasmkit",
+  root     = find_root(),
   terminal = { "xfce4-terminal", "-x" },   -- command prefix; program follows
 }, config.plugins.nasmkit)
 

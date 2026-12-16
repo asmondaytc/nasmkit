@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# nkcheck - is everything nasmkit needs installed?  (run on a new machine)
+# Prints each requirement with OK or MISSING and the Debian package to
+# install; exit status 1 if something required is missing.
+missing=0; optional_missing=0
+need() {      # NAME, PACKAGE, required(1)/optional(0), test command...
+    local name=$1 pkg=$2 req=$3; shift 3
+    if "$@" >/dev/null 2>&1; then
+        printf '  OK       %-16s\n' "$name"
+    elif (( req )); then
+        printf '  MISSING  %-16s (sudo apt install %s)\n' "$name" "$pkg"; missing=1
+    else
+        printf '  missing  %-16s (optional: sudo apt install %s)\n' "$name" "$pkg"; optional_missing=1
+    fi
+}
+echo "nasmkit requirements:"
+need nasm          nasm              1 command -v nasm
+need ld            binutils          1 command -v ld
+need addr2line     binutils          1 command -v addr2line
+need objcopy       binutils          1 command -v objcopy
+need gcc           gcc               1 command -v gcc
+need make          make              1 command -v make
+need python3       python3           1 command -v python3
+need pkg-config    pkg-config        1 command -v pkg-config
+echo "debugging and editing:"
+need gdb           gdb               0 command -v gdb
+need edb           edb-debugger      0 command -v edb
+need "Lite XL"     "(AppImage from lite-xl.com)" 0 bash -c 'command -v lite-xl || ls ~/bin/LiteXL*.AppImage'
+echo "libraries for the optional layers:"
+need ncursesw      libncurses-dev    0 pkg-config --exists ncursesw
+need gtk+-3.0      libgtk-3-dev      0 pkg-config --exists gtk+-3.0
+need sdl2          libsdl2-dev       0 pkg-config --exists sdl2
+v=$(nasm -v 2>/dev/null | grep -o '[0-9][0-9.]*' | head -1)
+if [[ -n "$v" && "${v%%.*}" -lt 3 ]]; then
+    echo "note: NASM $v found; nasmkit is tested with NASM 3.x (2.16 mostly works)"
+fi
+(( missing )) && { echo "Install the MISSING items above."; exit 1; }
+echo "All required tools are present."

@@ -5,6 +5,22 @@ system calls, ANSI terminal control, ncurses, GTK 3 and SDL2, a one-command
 build that picks the right linker and libraries, and a Lite XL plugin that
 builds, runs and opens programs in edb or gdb.
 
+## Installing
+
+From a checkout (needs NASM, binutils, gcc, make, python3, pkg-config;
+`tools/nkcheck` lists what is missing and the Debian package for it):
+
+```sh
+make install                 # kit -> ~/.local/share/nasmkit, nkbuild/nknew -> ~/.local/bin
+make install PREFIX=/opt/nk  # elsewhere
+make install-editor          # link the Lite XL plugin into ~/.config/lite-xl/plugins
+make uninstall               # remove it again
+make dist                    # nasmkit-VERSION.tar.gz to copy to another machine
+```
+
+The tools and the Lite XL plugin find the kit by themselves (`$NASMKIT_HOME`,
+`~/.local/share/nasmkit`, `/usr/local/share/nasmkit`, or this checkout).
+
 ## Documentation
 
 The full manual is an Obsidian vault in [`docs/`](docs/Home.md): open the
@@ -55,6 +71,7 @@ examples/           hello, cat, wc, echo_server, ansi_demo, curses_demo, gtk_hel
 apps/todo/          a full-screen to-do list (3 source files, terminal)
 apps/notes/         a GTK text editor (2 source files)
 apps/snake/         a Snake game with SDL2 (3 source files)
+apps/breakout/      Breakout with double-precision ball physics (3 source files)
 templates/          starting points for new programs (see nknew)
 tests/              make test
 tools/nkbuild       build one .asm file
@@ -288,6 +305,10 @@ ln -s ~/development/nasmkit/editor/lite-xl/nasmkit.lua ~/.config/lite-xl/plugins
 | Shift+F9 | build and open `gdb -tui` in a terminal |
 | Ctrl+F7 | show the last build's full output |
 | Ctrl+Alt+N | new program from a template (pick template, then path) |
+| F1 | the docs note for the macro or instruction under the cursor |
+| F12 | go to the definition of a label, proc, macro, constant or struc |
+| Ctrl+Alt+O | outline: jump to a proc/label/macro in the file |
+| F8 | toggle a breakpoint (Shift+F9 starts gdb with them set) |
 
 Override defaults in `~/.config/lite-xl/init.lua`:
 
