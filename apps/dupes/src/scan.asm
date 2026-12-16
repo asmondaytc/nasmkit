@@ -88,6 +88,10 @@ proc on_entry, path, type, depth, ctx
     mov [rax + File.ino], rcx
     mov rcx, [statbuf + ST_MTIME]
     mov [rax + File.mtime], rcx
+    mov rcx, [statbuf + ST_MTIME_NS]
+    mov [rax + File.mtns], rcx
+    mov rcx, [statbuf + ST_NLINK]
+    mov [rax + File.nlink], rcx
     return WALK_CONTINUE
 endproc
 

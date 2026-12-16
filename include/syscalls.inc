@@ -82,6 +82,7 @@ default rel
 %define SYS_rename          82
 %define SYS_mkdir           83
 %define SYS_rmdir           84
+%define SYS_link            86
 %define SYS_unlink          87
 %define SYS_symlink         88
 %define SYS_readlink        89
@@ -570,6 +571,9 @@ default rel
 %endmacro
 %macro sys_rename 2.nolist
   sys SYS_rename, %1, %2                      ; old, new
+%endmacro
+%macro sys_link 2.nolist
+  sys SYS_link, %1, %2                        ; existing, newpath
 %endmacro
 %macro sys_symlink 2.nolist
   sys SYS_symlink, %1, %2                     ; target, linkpath

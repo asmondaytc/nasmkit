@@ -1,9 +1,10 @@
 ; main.asm - dupes: find files with identical contents
 ;
-;   dupes [-m SIZE] [-n GLOB] [-d DEPTH] [-s] [-z] [-p | -q] [-v] [DIR|FILE ...]
+;   dupes [options] [DIR|FILE ...]
 ;
 ; Prints each group of identical files (most space wasted first) and a
-; summary. Report only: nothing is changed on disk.
+; summary. With -D or -L it also removes the extra copies (deleting them, or
+; replacing them with hard links), after showing the plan and asking.
 %include "dupes.inc"
 %include "debug.inc"
 
@@ -12,6 +13,8 @@ roots:   resb Vec_size                  ; folders and files to search
 opt_porcelain: resq 1
 opt_quiet:     resq 1
 opt_verbose:   resq 1
+opt_dry:       resq 1
+opt_yes:       resq 1
 sizebuf: resb 32
 sizebuf2: resb 32
 
@@ -26,6 +29,18 @@ usage_text:
     db `  -p         machine-readable: one line per file, "GROUP SIZE PATH"\n`
     db `  -q         only the summary\n`
     db `  -v         also statistics on stderr (files, hard links, bytes read)\n`
+    db `\n`
+    db `Removing copies (the plan is always shown first, then you are asked):\n`
+    db `  -D         delete the extra copies, keeping one file of each group\n`
+    db `  -L         replace the extra copies with hard links to the one kept\n`
+    db `             (frees the space, every name stays; same file system only)\n`
+    db `  -k RULE    which copy to keep: oldest (default), newest, shortest, first\n`
+    db `  -K DIR     prefer keeping copies inside DIR (may be given 16 times)\n`
+    db `  --dry-run  show the plan and stop\n`
+    db `  --yes      do not ask (for scripts)\n`
+    db `Just before a copy is removed it is checked again: it must still be the\n`
+    db `same file, unchanged since the scan, with the same bytes as the copy\n`
+    db `kept. Anything else is left alone.\n`
     db `Files are compared by size, then by a hash of their start, then of all of\n`
     db `their contents, and finally byte by byte. Hard links count as one file.\n`
     db `Symbolic links are not followed. Nothing is changed on disk.\n`
@@ -70,6 +85,27 @@ proc parse_size, str
         return -1
     .endif
     mov rax, rbx
+endproc
+
+; parse_rule(str) -> rax = RULE_*, or -1
+proc parse_rule, str
+    str_eq qword [str], "oldest"
+    .if rax != 0
+        return RULE_OLDEST
+    .endif
+    str_eq qword [str], "newest"
+    .if rax != 0
+        return RULE_NEWEST
+    .endif
+    str_eq qword [str], "shortest"
+    .if rax != 0
+        return RULE_SHORTEST
+    .endif
+    str_eq qword [str], "first"
+    .if rax != 0
+        return RULE_FIRST
+    .endif
+    return -1
 endproc
 
 ; human(n, buf) -> buf = "123 B", "4.5 KiB", "1.2 MiB" ...
@@ -233,6 +269,39 @@ _start:
                                 jmp usage_error
                             .endif
                             mov [opt_depth], rax
+                        .elseif r14 == 'k'
+                            inc rbx
+                            arg rbx
+                            .if rax == 0
+                                jmp usage_error
+                            .endif
+                            invoke parse_rule, rax
+                            .if rax < 0
+                                jmp usage_error
+                            .endif
+                            mov [opt_rule], rax
+                        .elseif r14 == 'K'
+                            inc rbx
+                            arg rbx
+                            .if rax == 0
+                                jmp usage_error
+                            .endif
+                            mov rcx, [nprefer]
+                            .if rcx >= MAX_PREFER
+                                jmp usage_error
+                            .endif
+                            mov [opt_prefer + rcx*8], rax
+                            inc qword [nprefer]
+                        .elseif r14 == 'D'
+                            .if qword [opt_mode] != MODE_REPORT
+                                jmp usage_error
+                            .endif
+                            mov qword [opt_mode], MODE_DELETE
+                        .elseif r14 == 'L'
+                            .if qword [opt_mode] != MODE_REPORT
+                                jmp usage_error
+                            .endif
+                            mov qword [opt_mode], MODE_LINK
                         .elseif r14 == 'z'
                             mov qword [opt_min], 0
                         .elseif r14 == 's'
@@ -249,6 +318,18 @@ _start:
                         .else
                             jmp usage_error
                         .endif
+                        inc rbx
+                        .continue
+                    .endif
+                    str_eq r13, "--dry-run"
+                    .if rax != 0
+                        mov qword [opt_dry], 1
+                        inc rbx
+                        .continue
+                    .endif
+                    str_eq r13, "--yes"
+                    .if rax != 0
+                        mov qword [opt_yes], 1
                         inc rbx
                         .continue
                     .endif
@@ -269,6 +350,20 @@ _start:
             jmp usage_error             ; -p and -q do not mix
         .endif
     .endif
+    .if qword [opt_mode] != MODE_REPORT
+        mov rax, [opt_porcelain]
+        or rax, [opt_quiet]
+        .if rax != 0
+            jmp usage_error             ; the plan is always shown in full
+        .endif
+    .else
+        mov rax, [opt_dry]
+        or rax, [opt_yes]
+        or rax, [nprefer]
+        .if rax != 0
+            jmp usage_error             ; only meaningful with -D or -L
+        .endif
+    .endif
     .if qword [roots + Vec.len] == 0
         lea rax, [dot]
         vec_push roots, rax
@@ -280,11 +375,33 @@ _start:
         inc rbx
     .endw
     invoke match_files
-    invoke report
+    .if qword [opt_mode] == MODE_REPORT
+        invoke report
+    .elseif qword [groups + Vec.len] == 0
+        invoke report                   ; "No duplicate files ..."
+    .else
+        invoke act_plan
+        .if qword [opt_dry] != 0
+            print "Dry run: nothing was changed.\n"
+        .else
+            mov rax, [opt_yes]
+            .if rax == 0
+                invoke confirm
+            .endif
+            .if rax == 0
+                print "Nothing was changed.\n"
+            .else
+                invoke act_apply
+                .if rax != 0
+                    inc qword [errors]
+                .endif
+            .endif
+        .endif
+    .endif
     .if qword [opt_verbose] != 0
         mov rax, [files + Vec.len]
         sub rax, [repeats]
-        eprint "dupes: %d files, %d hard links counted once, %d bytes read, %d errors\n", rax, qword [links], qword [bytes_hashed], qword [errors]
+        eprint "dupes: %d files, %d extra names (hard links) counted once, %d bytes read, %d errors\n", rax, qword [links], qword [bytes_hashed], qword [errors]
     .endif
     .if qword [errors] != 0
         sys_exit 1

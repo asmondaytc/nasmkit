@@ -1,0 +1,27 @@
+Keeping the newest copy (-k newest), preferring copies in the -K folders.
+
+2 identical files, 1.1 MiB each:
+  keep    ./Downloads/01 Song.flac
+  delete  ./Music/Album/01 Song.flac
+  delete  ./Music/Favourites/01 Song.flac (another name of the file above)
+
+3 identical files, 293.0 KiB each:
+  keep    ./Backup/Photos/2024/IMG_0412.jpg
+  delete  ./Photos/2024/IMG_0412.jpg
+  delete  ./Photos/phone/IMG_0412 (1).jpg
+
+2 identical files, 175.8 KiB each:
+  keep    ./Backup/Photos/2024/IMG_0413.jpg
+  delete  ./Photos/2024/IMG_0413.jpg
+
+3 identical files, 8.6 KiB each:
+  delete  ./Documents/old/report.txt
+  keep    ./Documents/report-final (copy).txt
+  delete  ./Documents/report-final.txt
+
+2 identical files, 28 B each:
+  keep    ./.config/app/notes.txt
+  delete  ./Documents/notes.txt
+
+Plan: delete 7 files (8 names), freeing 1.9 MiB.
+Dry run: nothing was changed.

@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - dupes
 
-A duplicate-file finder in about 800 lines over three source files: it walks folders, finds files with identical contents, and reports them with the space they waste. It shows how the layers fit together on a real job: [[dir_walk]] to collect files, [[vec_sort]] to narrow them down, [[xxh64_file]] to hash them, and [[mem_eq]] (SIMD) to compare them byte by byte.
+A duplicate-file finder in about 1300 lines over four source files: it walks folders, finds files with identical contents, reports them with the space they waste, and, if you ask, removes the extra copies by deleting them or by replacing them with hard links. It shows how the layers fit together on a real job: [[dir_walk]] to collect files, [[vec_sort]] to narrow them down, [[xxh64_file]] to hash them, and [[mem_eq]] (SIMD) to compare them byte by byte.
 
 ```text
 $ dupes ~/Pictures
@@ -20,7 +20,7 @@ $ dupes ~/Pictures
 2 groups of identical files: 3 extra copies, 8.5 MiB wasted (1874 files compared).
 ```
 
-This first version only **reports**: nothing is changed on disk. Deleting copies (with a mandatory dry run, and rules for which copy to keep) and a full-screen chooser are planned next.
+Without `-D` or `-L` it only **reports**: nothing is changed on disk. A full-screen chooser (pick the copies to remove by hand) is planned next.
 
 ## Using it
 ```text
@@ -36,10 +36,64 @@ dupes [options] [DIR|FILE ...]       (default: the current folder)
 | `-p` | machine-readable output: one line per file, `GROUP SIZE PATH` (no hard-link names, no summary) |
 | `-q` | only the summary line |
 | `-v` | also statistics on stderr: files, hard links, bytes read, errors |
+| `-D` | delete the extra copies, keeping one file of each group (see *Removing copies*) |
+| `-L` | replace the extra copies with hard links to the file kept: the space is freed and every name stays |
+| `-k RULE` | which copy to keep: `oldest` (default: earliest modification time), `newest`, `shortest` (path), `first` (in path order) |
+| `-K DIR` | prefer keeping copies inside DIR; the rule decides among those (up to 16 times) |
+| `--dry-run` | show the plan and stop |
+| `--yes` | do not ask (for scripts); the plan is still shown |
 
 Groups come most-space-wasted first; inside a group, files are sorted by path. Exit status: 0, or 1 if some file or folder could not be read (it is reported on stderr and the rest is still searched), 2 for a bad option.
 
 What counts as a file: regular files only. **Symbolic links are never followed** (a link to a file is not a copy of it). **Hard links** (several names for one file) count as one file, shown with `also named` under it: deleting one of those names would free nothing. A folder named twice, or a folder and a folder inside it, counts each file once.
+
+## Removing copies
+
+`-D` and `-L` always show the whole plan first, then ask on the terminal:
+
+```text
+$ dupes -D -K Backup ~/Pictures
+Keeping the oldest copy (-k oldest), preferring copies in the -K folders.
+
+3 identical files, 4.2 MiB each:
+  keep    /home/you/Pictures/backup/IMG_0412.jpg
+  delete  /home/you/Pictures/2024/IMG_0412.jpg
+  delete  /home/you/Pictures/phone/IMG_0412 (1).jpg
+
+Plan: delete 2 files (2 names), freeing 8.4 MiB.
+Delete these 2 files? Type yes to go ahead: yes
+Deleted 2 files (2 names), freed 8.4 MiB.
+```
+
+Only the word `yes` goes ahead; anything else, or no terminal at all (a pipe, cron), changes nothing unless `--yes` was given. `--dry-run` shows the plan and stops.
+
+**What is removed:** for each group, one file is kept (all its names stay). Of every other copy, *all* its names in the folders searched are removed, because deleting one name of a hard-linked file would free nothing; if a copy has more names outside those folders, the plan says that no space is freed for it. `-L` replaces each name with a hard link to the kept file: it links the kept file to a temporary name in the same folder and renames that over the old name, which is atomic, so the name never disappears even if the program is stopped halfway. Hard links need both names on one file system; copies on another are left alone.
+
+**The last check:** just before a copy is removed, it is checked again: the name must still be the same file (device, inode), unchanged since the scan (size, modification time to the nanosecond), and its bytes must still equal the file kept, compared in full. The file kept is checked too. Anything that changed is reported and left alone, everything else is still done, and the exit status is 1:
+
+```text
+dupes: ./Music/Album/01 Song.flac changed since the scan; its group is left alone
+dupes: ./Backup/Photos/2024/IMG_0412.jpg: its contents differ from the copy kept now; left alone
+dupes: ./Documents/report-final.txt: changed since the scan; left alone
+Deleted 4 files (4 names), freed 477.4 KiB.
+3 files were left alone: see the messages above.
+```
+
+Symbolic links that pointed to a deleted copy are left as they are (they then point to nothing); `dupes` never follows or changes them.
+
+## Trying it on the test folder
+
+`apps/dupes/make-testdir.py` builds `apps/dupes/testdir`, always with the same files and time stamps: three copies of a photo, a photo edited in its last byte (not a copy), a song with a hard link and a copy in Downloads, a report under three names, notes in a hidden folder, two files whose first 4 KiB are equal, empty files and a symbolic link:
+
+```sh
+python3 apps/dupes/make-testdir.py
+cd apps/dupes/testdir
+../build/dupes                       # the report: 5 groups, 7 extra copies, 1.9 MiB
+../build/dupes -D --dry-run          # what -D would do (keeps the oldest)
+../build/dupes -D -K Backup -k newest --dry-run
+../build/dupes -L                    # asks, then links the copies
+python3 ../make-testdir.py           # back to the start
+```
 
 ## How it finds duplicates
 
@@ -60,12 +114,17 @@ apps/dupes/
                        group), struc Group, states, externs
   src/scan.asm         dir_walk callback: options -n -s -d -m, fstatat, one File per file
   src/match.asm        hard links, the four steps, groups; sort comparisons
+  src/act.asm          -D / -L: choosing the copy to keep, the plan, asking, the
+                       last check and the removal
   src/main.asm         options, the report, sizes like "4.2 MiB"
 ```
 The result of `match_files` is kept apart from the report: a list of groups, each pointing at its files (sorted by group, then path). The delete mode and the chooser will work on that list.
 
 ## How it is tested
 - `tests/dupes/model.py` builds random trees full of traps: files of equal size that differ only in their last byte, files whose first 4 KiB are equal, empty files, hard links, symbolic links, hidden files, an unreadable file, names with spaces, `*` and UTF-8, and random options. Python computes the groups from the files' bytes and their order; `dupes -p` must print exactly the same. `make test` runs 30 such trees; a finder that prints nothing is rejected on every tree that has duplicates.
+- The same model runs `-D --yes` and `-L --yes` with a random keep rule on 20 trees each: in every group the right file must still be there with all its names, every name of the other copies must be gone (or, for `-L`, be the same file as the one kept), and every other file must be unchanged.
+- `tests/dupes/race.py` runs `dupes -D` in a pseudo-terminal and, while it waits for `yes`, changes the bytes of a copy (keeping its size and time stamps), replaces another copy with a new file, and changes a file that was to be kept: those three must be left alone, the rest done, exit status 1.
+- The test folder's report and `--dry-run` plan are compared word for word, the dry run must change no byte, and without a terminal `-D` must change nothing.
 - A fixed tree checks the human report word for word, overlapping folders, `-z`, the no-duplicates message, an unreadable folder (reported, exit 1, the rest still found) and bad options.
 - On `/usr/share/doc` of the development machine (59799 files) it found the same 2340 groups as a Python script using SHA-256.
 

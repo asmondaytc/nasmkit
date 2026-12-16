@@ -1,0 +1,24 @@
+2 identical files, 1.1 MiB each (1.1 MiB wasted):
+  ./Downloads/01 Song.flac
+  ./Music/Album/01 Song.flac
+      also named ./Music/Favourites/01 Song.flac (a hard link: the same file)
+
+3 identical files, 293.0 KiB each (585.9 KiB wasted):
+  ./Backup/Photos/2024/IMG_0412.jpg
+  ./Photos/2024/IMG_0412.jpg
+  ./Photos/phone/IMG_0412 (1).jpg
+
+2 identical files, 175.8 KiB each (175.8 KiB wasted):
+  ./Backup/Photos/2024/IMG_0413.jpg
+  ./Photos/2024/IMG_0413.jpg
+
+3 identical files, 8.6 KiB each (17.2 KiB wasted):
+  ./Documents/old/report.txt
+  ./Documents/report-final (copy).txt
+  ./Documents/report-final.txt
+
+2 identical files, 28 B each (28 B wasted):
+  ./.config/app/notes.txt
+  ./Documents/notes.txt
+
+5 groups of identical files: 7 extra copies, 1.9 MiB wasted (17 files compared).

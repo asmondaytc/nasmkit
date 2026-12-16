@@ -75,6 +75,7 @@ Nothing to link. `global _start` gives an `ld`-linked static binary; `global mai
 | [[sys_rmdir]] | remove an empty directory |
 | [[sys_unlink]] | delete a file |
 | [[sys_rename]] | rename or move a file |
+| [[sys_link]] | give a file a second name (a hard link) |
 | [[sys_symlink]] | create a symbolic link |
 | [[sys_readlink]] | read the target of a symbolic link |
 | [[sys_chmod]] | change permission bits |

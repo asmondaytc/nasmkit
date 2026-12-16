@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""tests/dupes/model.py DUPES SEED - build a random tree full of traps,
-run `dupes -p` with some options, and compare its groups (and their order)
-with what Python computes from the files' bytes. Exit 1 on a difference."""
+"""tests/dupes/model.py DUPES SEED [report|delete|link] - build a random
+tree full of traps, run dupes with some options, and compare with what
+Python computes from the files' bytes. Exit 1 on a difference.
+  report: `dupes -p`: the groups and their order
+  delete: `dupes -D --yes -k RULE`: in each group the right file is kept
+          (all its names), every name of the other copies is gone, and
+          nothing else changed
+  link:   `dupes -L --yes`: every name is still there with the same bytes,
+          and the names of each group are now one file (one inode)"""
 import fnmatch, os, random, shutil, stat, subprocess, sys, tempfile
 
 dupes, seed = sys.argv[1], int(sys.argv[2])
+mode = sys.argv[3] if len(sys.argv) > 3 else "report"
 R = random.Random(seed)
 root = tempfile.mkdtemp(prefix=f"dupes{seed}-", dir=os.environ.get("TMPDIR"))
 try:
@@ -46,7 +53,7 @@ try:
         if not os.path.lexists(p):
             os.symlink(src, p)
     unreadable = None
-    if os.geteuid() != 0 and R.random() < 0.5:       # an unreadable file
+    if mode == "report" and os.geteuid() != 0 and R.random() < 0.5:   # an unreadable file
         unreadable = R.choice(files)
         os.chmod(unreadable, 0)
 
@@ -93,6 +100,65 @@ try:
             out.append(b"%d %d " % (i, os.path.getsize(p)) + p)
     expected = b"\n".join(out) + (b"\n" if out else b"")
 
+    if mode != "report":
+        # snapshot every name: (bytes hash, inode)
+        import hashlib
+        def snap():
+            out = {}
+            for dp, dn, fn in os.walk(root):
+                for n in fn:
+                    q = os.path.join(dp, n)
+                    if os.path.islink(q):
+                        out[q] = ("symlink", os.readlink(q)); continue
+                    out[q] = (hashlib.sha256(open(q, "rb").read()).hexdigest(), os.lstat(q).st_ino)
+            return out
+        before = snap()
+        before_mt = {f: os.lstat(f).st_mtime_ns for g in gs for f in g}
+        # every name of every first name, from the scan-time stats
+        names_of = {}
+        for g in gs:
+            for first in g:
+                st = os.lstat(first)
+                names_of[first] = sorted(n for n, s2 in found if (s2.st_dev, s2.st_ino) == (st.st_dev, st.st_ino))
+        rule = R.choice(["oldest", "newest", "shortest", "first"])
+        args = [dupes, "-D" if mode == "delete" else "-L", "--yes", "-k", rule, *opts, root]
+        res = subprocess.run(args, capture_output=True, stdin=subprocess.DEVNULL)
+        after = snap()
+        problems = []
+        def mt(pth): st = os.lstat(pth); return (st.st_mtime_ns,)
+        ingroup = set()
+        for g in gs:                                  # g: first names (bytes), by path
+            names = {first: names_of[first] for first in g}
+            if mode == "delete":
+                keep = None
+                cands = list(g)
+                if rule == "oldest":   keep = min(cands, key=lambda f: (before_mt[f], cands.index(f)))
+                elif rule == "newest": keep = min(cands, key=lambda f: (-before_mt[f], cands.index(f)))
+                elif rule == "shortest": keep = min(cands, key=lambda f: (len(f), cands.index(f)))
+                else: keep = cands[0]
+            for first, ns in names.items():
+                for n in ns:
+                    ingroup.add(os.fsdecode(n))
+                    there = os.fsdecode(n) in after
+                    if mode == "delete":
+                        if first == keep and not there: problems.append(f"kept file's name gone: {n}")
+                        if first != keep and there: problems.append(f"copy not deleted: {n}")
+                    else:
+                        if not there: problems.append(f"-L lost a name: {n}")
+            if mode == "link":
+                inos = {after[os.fsdecode(n)][1] for ns in names.values() for n in ns if os.fsdecode(n) in after}
+                if len(inos) != 1: problems.append(f"-L: group not one file: {g}")
+        for q, v in before.items():                   # everything else unchanged
+            if q in ingroup: 
+                if q in after and after[q][0] != v[0]: problems.append(f"contents changed: {q}")
+                continue
+            if after.get(q) != v: problems.append(f"untouched file changed: {q}")
+        if res.returncode != 0: problems.append(f"exit status {res.returncode}")
+        if problems:
+            print(f"seed {seed} {mode} -k {rule} {opts}:"); print("\n".join(problems[:10]))
+            print(res.stdout.decode(errors="replace")[-1500:]); print(res.stderr.decode(errors="replace")[:500])
+            sys.exit(1)
+        sys.exit(0)
     res = subprocess.run([dupes, "-p", *opts, root], capture_output=True)
     want_status = 1 if (unreadable and os.fsencode(unreadable) in [p for p, _ in found]) else 0
     ok = res.stdout == expected and res.returncode == want_status

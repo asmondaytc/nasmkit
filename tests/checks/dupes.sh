@@ -37,3 +37,18 @@ if [[ $(id -u) -ne 0 ]]; then
 fi
 got=$("$D" -k 2>&1); rc=$?; [[ $rc -eq 2 && "$got" == "usage: dupes"* ]] && ok "dupes: a bad option gives the usage, exit 2" || bad "dupes usage" "rc=$rc"
 got=$("$D" -m 12q "$T" 2>&1); rc=$?; [[ $rc -eq 2 ]] && ok "dupes: a bad size is refused" || bad "dupes -m" "rc=$rc"
+# removing copies
+out=$( { for s in $(seq 1 20); do echo "$s delete"; echo "$s link"; done; } | TMPDIR="$TMP/dupes" xargs -P "$(nproc)" -L 1 sh -c 'python3 -I tests/dupes/model.py "$0" $1 $2' "$D" 2>&1)
+[[ -z "$out" ]] && ok "dupes -D / -L match the model on 20 trees each (keep rule, every name of a copy, nothing else touched)" \
+  || bad "dupes -D/-L model" "$(head -20 <<< "$out")"
+# the test folder from apps/dupes/make-testdir.py: report and plan, exactly
+python3 -I apps/dupes/make-testdir.py "$TMP/dupes/td" >/dev/null
+got=$(cd "$TMP/dupes/td" && "$D"); [[ "$got" == "$(cat tests/dupes/testdir_report.expected)" ]] && ok "dupes: the report on the test folder" || bad "dupes testdir report" "$(diff <(echo "$got") tests/dupes/testdir_report.expected)"
+sum1=$(cd "$TMP/dupes/td" && find . -type f -exec sha256sum {} + | sort)
+got=$(cd "$TMP/dupes/td" && "$D" -D -K Backup -k newest --dry-run); sum2=$(cd "$TMP/dupes/td" && find . -type f -exec sha256sum {} + | sort)
+[[ "$got" == "$(cat tests/dupes/testdir_plan.expected)" && "$sum1" == "$sum2" ]] && ok "dupes --dry-run: the plan (-K, -k newest), nothing changed" || bad "dupes dry run" "$(diff <(echo "$got") tests/dupes/testdir_plan.expected)"
+got=$(cd "$TMP/dupes/td" && setsid "$D" -D < /dev/null 2>&1); sum3=$(cd "$TMP/dupes/td" && find . -type f -exec sha256sum {} + | sort)
+[[ "$got" == *"no terminal to ask"*"Nothing was changed." && "$sum1" == "$sum3" ]] && ok "dupes -D without a terminal and without --yes changes nothing" || bad "dupes no terminal" "$got"
+out=$(timeout 60 python3 -I tests/dupes/race.py "$D" apps/dupes/make-testdir.py "$TMP/dupes/race" 2>&1)
+[[ $? -eq 0 ]] && ok "dupes -D: files changed while it asks are left alone (bytes, a new file, the kept file); the rest is done" || bad "dupes race" "$out"
+got=$("$D" -D -p . 2>&1); rc=$?; [[ $rc -eq 2 ]] && ok "dupes: -D with -p is refused" || bad "dupes -D -p" "rc=$rc"

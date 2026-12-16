@@ -9,7 +9,9 @@
 ; struct stat fields used (x86-64 Linux)
 %define ST_DEV          0
 %define ST_INO          8
+%define ST_NLINK        16
 %define ST_MTIME        88
+%define ST_MTIME_NS     96
 %define AT_SYMLINK_NOFOLLOW_ 0x100
 
 %define HEAD_BYTES      4096            ; the first hash covers this much
@@ -20,7 +22,9 @@ struc File
     .size:   resq 1
     .dev:    resq 1
     .ino:    resq 1
-    .mtime:  resq 1
+    .mtime:  resq 1                     ; seconds
+    .mtns:   resq 1                     ; and nanoseconds (to see a change)
+    .nlink:  resq 1                     ; names the file has (st_nlink)
     .state:  resq 1                     ; FS_* below
     .h1:     resq 1                     ; xxh64 of the first HEAD_BYTES
     .h2:     resq 1                     ; xxh64 of the whole file
@@ -48,4 +52,15 @@ endstruc
 ; scan.asm
 extern scan_root, files, opt_min, opt_name, opt_hidden, opt_depth, errors
 ; match.asm
-extern match_files, groups, links, repeats, bytes_hashed
+extern match_files, groups, links, repeats, bytes_hashed, same_content
+; act.asm
+extern act_plan, act_apply, confirm, opt_mode, opt_rule, opt_prefer, nprefer
+
+%define MODE_REPORT     0
+%define MODE_DELETE     1               ; -D
+%define MODE_LINK       2               ; -L
+%define RULE_OLDEST     0               ; -k: which copy to keep
+%define RULE_NEWEST     1
+%define RULE_SHORTEST   2
+%define RULE_FIRST      3
+%define MAX_PREFER      16              ; -K folders

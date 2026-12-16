@@ -6,3 +6,4 @@ docs/.trash/
 __pycache__/
 nasmkit_*.deb
 .claude/
+apps/dupes/testdir/
