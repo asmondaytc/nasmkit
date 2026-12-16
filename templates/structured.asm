@@ -2,6 +2,7 @@
 
 %include "proc.inc"
 %include "io.inc"
+%include "debug.inc"              ; crash_report, dump_regs, assert
 
 section .data
 
@@ -32,6 +33,7 @@ proc run, argc, argv
 endproc
 
 _start:
+    crash_report                ; crashes print file:line and callers
     mov rdi, [rsp]              ; argc
     lea rsi, [rsp + 8]          ; argv
     invoke run, rdi, rsi

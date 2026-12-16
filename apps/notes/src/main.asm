@@ -10,6 +10,7 @@
 %include "args.inc"
 %include "str.inc"
 %include "notes.inc"
+%include "debug.inc"
 
 extern nk_errno_str
 
@@ -207,6 +208,7 @@ endproc
 proc main
     uses rbx, r12, r13
     args_init_main                  ; (argc, argv, envp still in rdi, rsi, rdx)
+    crash_report
     invoke gtk_init, 0, 0
 
     invoke gtk_window_new, GTK_WINDOW_TOPLEVEL

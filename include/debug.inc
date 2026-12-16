@@ -4,6 +4,11 @@
 ;    dump_regs            print every general-purpose register and the flags
 ;                         to stderr, with the source file and line. Changes
 ;                         NO register and no flag: put it anywhere.
+;    crash_report         install crash reports: if the program crashes
+;                         (SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT) print
+;                         the signal, the source file:line and its text,
+;                         the chain of calling procs, and the registers;
+;                         then end as the signal would. Use it once, early.
 ;    assert COND [, "text"]
 ;                         if COND (same syntax as .if) is false: print
 ;                         "file:line: assertion failed: text" and stop the
@@ -21,7 +26,7 @@
 %include "proc.inc"
 
 %ifndef NASMKIT_BUILDING_LIB
-extern nk_dump_regs, nk_assert_fail
+extern nk_dump_regs, nk_assert_fail, nk_crash_report_install
 %endif
 
 ; dump_regs pushes the values to print (the file and line first, then every
@@ -71,6 +76,10 @@ extern nk_dump_regs, nk_assert_fail
   pop rbx
   pop rax
   lea rsp, [rsp + 16]             ; line, file (lea: flags kept)
+%endmacro
+
+%macro crash_report 0.nolist
+  call nk_crash_report_install
 %endmacro
 
 %macro assert 1-2+.nolist

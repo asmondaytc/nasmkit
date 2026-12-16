@@ -69,6 +69,17 @@ open(S+"/t.expected","w").write("\n".join(exp)+"\n")
 PY
 if tools/nkbuild "$TMP/tm/t.asm" >/dev/null 2>&1 && diff <("$TMP/tm/build/t") "$TMP/tm/t.expected" >/dev/null; then ok "time_format/time_split match Python on 208 dates"; else bad "time_format"; fi
 
+check_crash() {   # KIND, EXPECTED-SIGNAL-STATUS, text that must appear...
+  local kind=$1 want=$2; shift 2
+  local out; out=$(tests/build/crash_test "$kind" 2>&1); local rc=$?
+  local t; for t in "$@"; do [[ "$out" == *"$t"* ]] || { bad "crash report: $kind" "missing '$t' (rc=$rc)"; return; }; done
+  [[ $rc -eq $want ]] && ok "crash report: $kind" || bad "crash report: $kind" "exit status $rc, wanted $want"
+}
+check_crash segv 139 "SIGSEGV (invalid memory access) at address 0x0" "at crash_test.asm:11 in find_item" "mov rax, [rbx]" "called from crash_test.asm:16 in lookup" "in run" "in _start"
+check_crash fpe 136 "SIGFPE" "at crash_test.asm:22 in divide" "called from crash_test.asm:40 in run"
+check_crash stack 139 "in forever" "the same call" "more callers not shown"
+check_crash abort 134 "assertion failed: rbx should be 4" "called from crash_test.asm:47 in run"
+
 echo "== heap and collections"
 out=$(tests/build/collections_test 2>&1)
 if diff <(echo "$out") tests/collections_test.expected >"$TMP/d"; then ok "heap/vec/map basics"; else bad "heap/vec/map basics" "$(cat "$TMP/d")"; fi

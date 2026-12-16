@@ -12,6 +12,7 @@
 %include "args.inc"
 %include "str.inc"
 %include "todo.inc"
+%include "debug.inc"
 
 section .bss
 pathbuf: resb 4096
@@ -105,5 +106,6 @@ endproc
 
 _start:
     args_init
+    crash_report                ; (restores the terminal first)
     invoke run
     quit rax

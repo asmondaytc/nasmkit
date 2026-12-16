@@ -19,6 +19,7 @@
 %include "time.inc"
 %include "file.inc"
 %include "snake.inc"
+%include "debug.inc"
 
 %define MAX_CATCH_UP 5          ; steps run at most per frame after a stall
 
@@ -264,6 +265,7 @@ endproc
 proc main
     uses rbx
     args_init_main
+    crash_report
     arg 1
     mov rbx, rax
     .if rbx != 0
