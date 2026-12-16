@@ -23,7 +23,7 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Shift+F4 | `nasmkit:previous-diagnostic` | go to the previous one |
 | F6 | `nasmkit:run-tests` | run the tests of the file/project (nk test) in a panel; failed checks marked at their lines with the values ([[Lite XL - Tests and Output]]) |
 | Shift+F6 | `nasmkit:run-test-at-caret` | run only the testcase the caret is in |
-| Ctrl+F5 | `nasmkit:run-in-panel` | build, then run with the output in a panel (exit status, time limit, stdin /dev/null; args via `nasmkit:set-run-arguments`) |
+| Shift+F5 | `nasmkit:run-in-panel` | build, then run with the output in a panel (exit status, time limit, stdin /dev/null; args via `nasmkit:set-run-arguments`) |
 | Ctrl+Shift+F5 | `nasmkit:toggle-run-on-save` | run the program into the panel after each successful build on save (like `nk watch`) |
 | Ctrl+Alt+M | `nasmkit:toggle-machine-code` | a column right of the code with each line's offset and bytes, a macro line's total size; the status bar gives the size of the proc at the caret ([[Lite XL - Machine Code and Macros]]) |
 | Ctrl+Alt+E | `nasmkit:expand-macro` | a panel with every instruction the caret's line becomes (nested macros flattened), with offsets and bytes |
@@ -39,6 +39,7 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Shift+F12 | `nasmkit:find-references` | every use of the name at the caret in the project, in a panel (definition marked) |
 | F2 | `nasmkit:rename-symbol` | rename the name at the caret in the program (the nkproject, or the file and what it includes; whole words, not in strings/comments; one Ctrl+Z per open file) |
 | Ctrl+Alt+G | `nasmkit:search-project` | search the project with seek (`-i`, `re:`); results by file in a panel |
+| | `nasmkit:toggle-live-lint` | nklint marks while you type (registers and sizes), on by default ([[Lite XL - Live Lint]]) |
 | | `nasmkit:clear-diagnostics` | remove all error and warning marks |
 | | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
@@ -311,6 +312,7 @@ config.plugins.nasmkit = { theme = "dracula" }        -- or any theme in a color
 `make install-editor` also links the theme into `~/.config/lite-xl/colors/`, so it can be picked by name anywhere: `core.reload_module("colors.energy-green")`.
 
 ## See also
+- [[Lite XL - Live Lint]]
 - [[Lite XL - Symbols and Search]]
 - [[Lite XL - Formatting and Snippets]]
 - [[Lite XL - Debugging in the Editor]]

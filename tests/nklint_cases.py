@@ -4,6 +4,10 @@ ones it must leave alone). Each case: the body of _start or of a proc, and
 the warnings expected as "LINE REG" (line numbers within the body, from 1).
 
     python3 -I tests/nklint_cases.py      prints "N cases, M wrong"
+
+Every case is also checked through `nklint --stdin NAME` (the text on
+standard input, as the editor's live lint sends it): the same warnings,
+with NAME as the file name, and the same exit status.
 """
 import os
 import subprocess
@@ -274,6 +278,13 @@ def main():
         if sorted(got) != sorted(want):
             wrong += 1
             print("WRONG: %s: want %s, got %s" % (name, want, got))
+        name_in = os.path.join(tmp, "unsaved.asm")      # does not exist
+        r2 = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "nklint"), "--stdin", name_in],
+                            input=src, capture_output=True, text=True)
+        if r2.stderr != r.stderr.replace(path, name_in) or r2.returncode != r.returncode:
+            wrong += 1
+            print("WRONG: %s: --stdin gives %r (exit %d), the file %r (exit %d)"
+                  % (name, r2.stderr, r2.returncode, r.stderr, r.returncode))
     print("%d cases, %d wrong" % (len(CASES), wrong))
 
 

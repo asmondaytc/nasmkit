@@ -2,6 +2,11 @@
 """nklint - warn when a register is read after a macro or call changed it.
 
     nklint FILE.asm...          warnings on stderr; exit 1 if there were any
+    nklint --no-sizes ...       without the struct-field and data-size checks
+    nklint --stdin FILE         the same for one file whose text comes from
+                                standard input (an editor's unsaved text);
+                                FILE names it in the warnings and says where
+                                its local include files are
     nklint --explain MACRO      what nklint believes MACRO changes and returns
     nklint --state [--stdin] FILE LINE [REG]
                                 what nklint knows about each register just
@@ -694,15 +699,23 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         return 0 if argv else 2
-    table = macro_table()
-    n = 0
     sizes = True
     if "--no-sizes" in argv:
         argv = [a for a in argv if a != "--no-sizes"]
         sizes = False
-    for path in argv:
-        text = open(path, errors="replace").read()
+    if argv and argv[0] == "--stdin":
+        if len(argv) != 2:
+            print("usage: nklint --stdin FILE", file=sys.stderr)
+            return 2
+        sources = [(argv[1], sys.stdin.read())]
+    else:
+        sources = [(path, None) for path in argv]
+    table = macro_table()
+    n = 0
+    for path, text in sources:
         lint = Lint(table, path)
+        if text is None:
+            text = open(path, errors="replace").read()
         for w in lint.run(text.split("\n")):
             print(w, file=sys.stderr)
             n += 1

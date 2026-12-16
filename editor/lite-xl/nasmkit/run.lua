@@ -4,10 +4,10 @@
 --    F6             nasmkit:run-tests           the tests of this file / project
 --                                               (tools/nktest, like `nk test`)
 --    Shift+F6       nasmkit:run-test-at-caret   only the testcase the caret is in
---    Ctrl+F5        nasmkit:run-in-panel        build, run, output in a panel
+--    Shift+F5       nasmkit:run-in-panel        build, run, output in a panel
 --    Ctrl+Shift+F5  nasmkit:toggle-run-on-save  run the program after each
 --                                               successful build on save
---    nasmkit:set-run-arguments                  the arguments for Ctrl+F5
+--    nasmkit:set-run-arguments                  the arguments for Shift+F5
 --    nasmkit:stop-program                       stop the program in the panel
 --
 --  Tests: the output goes into the panel "nasmkit tests"; every failed check
@@ -17,7 +17,7 @@
 --  "file:line: failed" line: go to that check.
 --  Settings:
 --    config.plugins.nasmkit.run_args      = ""    arguments (shell syntax)
---    config.plugins.nasmkit.panel_timeout = 10    seconds before Ctrl+F5's
+--    config.plugins.nasmkit.panel_timeout = 10    seconds before Shift+F5's
 --                                                 program is stopped (0: never)
 --    config.plugins.nasmkit.run_on_save   = false
 -- =============================================================================
@@ -249,7 +249,7 @@ return function(nk)
     return doc
   end
 
-  -- ---- Ctrl+F5: run a program with its output in a panel ---------------------
+  -- ---- Shift+F5: run a program with its output in a panel ---------------------
   local run_gen = 0                  -- which run the panel belongs to
   local run_proc                     -- the program running in the panel (or nil)
 
@@ -342,30 +342,18 @@ return function(nk)
   end
 
   -- ---- Ctrl+Shift+F5: run after each successful build on save ---------------
-  -- The plugin's build on save logs "nasmkit: background build ok: NAME" (or
-  -- "... failed") when it ends, after writing the build's output to its log
-  -- file; that output says "built: PATH". A save while run on save is on asks
-  -- for a run; the end of the build answers it.
-  local log_path = USERDIR .. PATHSEP .. "nasmkit_last_build.log"
-  local want_run                     -- { dir = } after a save, until its build ends
+  -- A save while run on save is on asks for a run; the end of the build on
+  -- save it starts answers it (nk.on_build: "a build finished").
+  local want_run = false             -- a save asked for a run, until its build ends
   local turned_build_on = false      -- run on save switched build on save on
 
-  local log_quiet = core.log_quiet
-  core.log_quiet = function(fmt, ...)
-    local r = log_quiet(fmt, ...)
-    if want_run and fmt == "nasmkit: background build ok: %s" then
-      local dir = want_run.dir
-      want_run = nil
-      local f = io.open(log_path, "r")
-      local out = f and f:read("a") or ""
-      if f then f:close() end
-      local bin = out:match("built: ([^\n]+)")
-      if bin and cfg().run_on_save then run_in_panel(nk.abs_path(bin, dir), dir) end
-    elseif want_run and fmt == "nasmkit: background build failed: %s" then
-      want_run = nil
+  nk.on_build(function(info)
+    if not (info.background and want_run) then return end
+    want_run = false
+    if info.ok and info.binary and cfg().run_on_save then
+      run_in_panel(nk.abs_path(info.binary, info.dir), info.dir)
     end
-    return r
-  end
+  end)
 
   local doc_save = Doc.save
   function Doc:save(...)
@@ -373,8 +361,7 @@ return function(nk)
     local file = self.abs_filename
     if cfg().run_on_save and cfg().build_on_save and not quiet_save and file
        and (file:match("%.asm$") or file:match("%.inc$")) then
-      local dir = common.dirname(file)
-      want_run = { dir = nk.find_project(dir) or dir }
+      want_run = true
     end
     return res
   end
@@ -391,7 +378,7 @@ return function(nk)
       c.build_on_save, turned_build_on = false, false
       extra = " (build on save is off again)"
     end
-    if not c.run_on_save then want_run = nil end
+    if not c.run_on_save then want_run = false end
     core.log("nasmkit: run on save: %s%s", c.run_on_save and "on" or "off", extra)
   end
 
@@ -428,9 +415,19 @@ return function(nk)
   keymap.add {
     ["f6"]            = "nasmkit:run-tests",
     ["shift+f6"]      = "nasmkit:run-test-at-caret",
-    ["ctrl+f5"]       = "nasmkit:run-in-panel",
+    ["shift+f5"]      = "nasmkit:run-in-panel",
     ["ctrl+shift+f5"] = "nasmkit:toggle-run-on-save",
   }
+  -- Shift+F5 also stops an in-editor debugging session (debug.lua): a
+  -- binding that only works during a session must come first, whichever
+  -- file loads first, so this one goes to the end of the key's list
+  do
+    local list = keymap.map["shift+f5"]
+    for i = #list, 1, -1 do
+      if list[i] == "nasmkit:run-in-panel" then table.remove(list, i) end
+    end
+    table.insert(list, "nasmkit:run-in-panel")
+  end
 
   -- for the tests
   return {
