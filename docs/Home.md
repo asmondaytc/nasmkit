@@ -139,6 +139,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 | [[Application - breakout]] | an SDL2 game with double-precision ball physics, a pixel font for the score, and a mode that checks the physics after every step (3 files) |
 | [[Application - httpd]] | a static-file web server: fork per connection, keep-alive, directory listings, path traversal refused twice (`..` check and `openat2`) (2 files) |
 | [[Application - dupes]] | find files with identical contents: size, then hashes, then a byte comparison; hard links counted once (3 files) |
+| [[Application - seek]] | search files for text on all cores, like `grep -rnF`: [[dir_walk_parallel]], [[mem_find]] (SIMD), output kept together per file (1 file) |
 | [[Application - ff]] | find files by name, type, size and depth: a small `find` built on `dir_walk` (1 file) |
 | [[Application - view]] | a file viewer with search and highlighted matches: the ncurses.inc model program (3 files) |
 

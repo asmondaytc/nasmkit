@@ -109,9 +109,17 @@ nk_dir_walk_parallel:
     mov rdx, -ENOMEM
     jmp .root_error
 .push:
+    mov r13, rax                        ; the item (the length is not needed now)
     mov rsi, rax
     lea rdi, [rbx + PWalk.q]
-    call nk_queue_push                  ; cannot fail: room for 64 to start
+    call nk_queue_push                  ; allocates the ring: can fail
+    test rax, rax
+    jz .pushed
+    mov rdi, r13
+    call nk_mem_free
+    mov rdx, -ENOMEM
+    jmp .root_error
+.pushed:
     lea rdi, [rbx + PWalk.q]
     call nk_queue_close
     test r14, r14

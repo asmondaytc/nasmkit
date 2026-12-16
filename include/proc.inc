@@ -929,6 +929,11 @@
       %strcat %%m "local ", %%nm, " is an instruction name: pick another name (inside the proc it would replace the instruction)"
       %fatal %%m
     %endif
+    __nk_is_sizeword %%ntok
+    %if __nk_found
+      %strcat %%m "local ", %%nm, " is an operand size word: pick another name (inside the proc it would break every '", %%nm, " [...]')"
+      %fatal %%m
+    %endif
     %if %%bytes >= 16                   ; buffers: 16-byte aligned for SSE
       %assign __nk_proc_off ((__nk_proc_off + %%bytes + 15) & ~15)
     %else

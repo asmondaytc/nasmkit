@@ -17,7 +17,8 @@ The same program, the duplicate finder of [[Application - dupes]] in its report 
 | **40,000 small files** | **264 ms** | 294 ms (static 321 ms) | 530 ms (hashlib) / 4.7 s (pure Python hash) |
 | **8,000 files, 693 MiB** | **108 ms**, **3.8 MiB** | 116 ms, 9.1 MiB | 272 ms, 23.0 MiB |
 | **24 × 64 MiB** | 285 ms, **2.1 MiB** | 274 ms, 8.2 MiB | 918 ms (SHA-256), 18.9 MiB |
-| **All 12 threads, 24 × 64 MiB** | **78 ms** | 81 ms | 212 ms (hashlib threads) |
+| **All 12 threads, 40,000 small files** | **69 ms** | 120 ms | 1.49 s (hashlib threads) |
+| **All 12 threads, 24 × 64 MiB** | **91 ms** | 92 ms | 214 ms (hashlib threads) |
 | **xxh64, 1 GiB in memory** | **17.1 GB/s** | 12.6 GB/s (also with -O3 -march=native) | 0.03 GB/s in pure Python |
 | **SHA-256, 1 GiB** | 2.29 GB/s | 2.29 GB/s (OpenSSL) | 2.30 GB/s (hashlib = OpenSSL) |
 
@@ -37,13 +38,13 @@ The same program, the duplicate finder of [[Application - dupes]] in its report 
 
 | | 40,000 small files | 693 MiB mixed | 24 × 64 MiB |
 |---|---|---|---|
-| Assembly, 1 thread → 12 | 264 → 116 ms (2.3×) | 108 → 54 ms (2.0×) | 285 → 78 ms (3.7×) |
-| C++, 1 thread → 12 | 294 → 120 ms (2.5×) | 116 → 64 ms (1.8×) | 274 → 81 ms (3.4×) |
+| Assembly, 1 thread → 12 | 255 → 69 ms (3.7×) | 106 → 35 ms (3.0×) | 315 → 91 ms (3.5×) |
+| C++, 1 thread → 12 | 291 → 120 ms (2.4×) | 114 → 63 ms (1.8×) | 307 → 92 ms (3.4×) |
 | Python hashlib, 1 → 12 threads | 530 → 1499 ms (0.35×) | 272 → 345 ms (0.8×) | 918 → 212 ms (4.3×) |
 | Python hashlib, 1 → 12 processes | 530 → 443 ms (1.2×) | 272 → 313 ms (0.9×) | 918 → 312 ms (2.9×) |
 | Python, xxh64 in Python, 1 → 12 threads | 4.7 → 6.7 s (0.7×) | | |
 
-Assembly and C++ scale the same way and stay level: the hashing and comparing spread over the cores, but walking the folders is still one thread, which limits the gain on many small files, and on large files the six cores' shared memory bandwidth for copying file data is the limit. Python shows its two ways to use cores: threads only help where its C code (hashlib, reading files) lets go of the interpreter lock, which is on large files; on many small files they make it *three times slower*, because the threads mostly wait for the lock and switch. Processes avoid the lock but pay to start a dozen Python interpreters and to send every task and result through a pipe, which eats most of the gain on small work. With the hash written in Python, threads cannot help at all.
+On large files assembly and C++ scale the same way and stay level: there the six cores' shared memory bandwidth for copying file data is the limit. On many small files the assembly version pulls ahead (69 against 120 ms) because it also walks the folders on all cores ([[dir_walk_parallel]]): reading folders and `fstatat` on 40,000 files is a large part of the work, and the C++ version, like most programs, walks them on one thread. (These are the numbers of a later run than the one-thread tables above, so the one-thread times differ a little.) Python shows its two ways to use cores: threads only help where its C code (hashlib, reading files) lets go of the interpreter lock, which is on large files; on many small files they make it *three times slower*, because the threads mostly wait for the lock and switch. Processes avoid the lock but pay to start a dozen Python interpreters and to send every task and result through a pipe, which eats most of the gain on small work. With the hash written in Python, threads cannot help at all.
 
 **Python is fast exactly where it is not Python.** Its SHA-256 runs at the same 2.29 GB/s as assembly and C++, because `hashlib` *is* OpenSSL, the same code C++ calls. Written in Python itself, the same xxh64 runs at 0.03 GB/s, about 520 times slower than assembly. The Python version of dupes is 2-3 times slower than the others with hashlib (the per-file work is Python code), and 16 times slower with the pure-Python hash. Its start-up alone (9.7 ms) is longer than assembly's whole run on an empty folder.
 
@@ -72,4 +73,5 @@ bench/
 
 ## See also
 - [[Application - dupes]], [[hash.inc]], [[vec_sort]], [[heap.inc]], [[thread.inc]], [[Recipe - Use All CPU Cores]]
+- [[Application - seek]]: a second benchmark, against GNU grep and ripgrep
 - [[Building with nkbuild#Static linking: programs to give away]]

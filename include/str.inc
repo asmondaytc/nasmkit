@@ -46,6 +46,7 @@
 ;    mem_rchr BUF, LEN, BYTE  rax = address of the last BYTE, or 0
 ;    mem_count BUF, LEN, BYTE rax = how many times BYTE is in BUF (count
 ;                             lines with 10)
+;    These five also clobber xmm0-xmm8 (the ymm registers on AVX2 CPUs).
 ; =============================================================================
 
 %ifndef NASMKIT_STR_INC

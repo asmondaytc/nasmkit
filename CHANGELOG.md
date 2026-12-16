@@ -3,7 +3,12 @@
 ## Unreleased
 
 - **thread.inc**: threads without libc (`thread_start`, `thread_join`; each thread with a guard page and its own signal stack, so a crash in a thread is still reported), a futex mutex, atomic operations, `cpu_count`, and `parallel_for` to spread work over all cores. The heap locks itself once a second thread exists (no cost before); `vec_sort` and the number printers are safe from several threads.
-- **dupes -j N**: hashing and comparing on all cores (default), 2-3.6 times faster on the benchmark data.
+- **thread.inc, more**: condition variables (`cond_wait`, `cond_signal`, `cond_broadcast`) and a work queue (`queue_init` ... `queue_pop`, `queue_done`, `queue_close`) that knows when work that feeds itself, like a tree walk, is finished.
+- **dir_walk_parallel**: walk a directory tree on all cores, with the same callback and results as `dir_walk`.
+- **Searching memory with SIMD** (str.inc): `mem_find`, `mem_find_nocase`, `mem_chr`, `mem_rchr`, `mem_count`; AVX2 when the CPU has it, else SSE2.
+- **apps/seek**: search files for text on all cores, like `grep -rnF`: faster than ripgrep and 12-28 times faster than GNU grep on a 1 GB source tree; with `-j 1` the same output as grep, byte for byte. `make bench-seek` measures it.
+- **dupes -j N**: hashing and comparing on all cores (default), 2-3.6 times faster on the benchmark data; the folder walk runs on all cores too (40,000 small files: 100 -> 66 ms).
+- `proc` refuses an argument (and `local` a local) named `byte`, `word`, `dword` or `qword` (it broke every `byte [...]` inside the proc).
 - **A faster heap**: small blocks come from one reserved address area, so `mem_free` checks a pointer with two comparisons instead of a system call: a small `mem_alloc` + `mem_free` pair went from about 600 ns to 21 ns.
 - `dump_regs` uses its own stack buffer (safe from threads).
 - **The benchmark** has an "all cores" section: assembly and C++ with threads, Python with threads and with processes.

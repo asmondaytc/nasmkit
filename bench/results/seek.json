@@ -1,0 +1,662 @@
+{
+ "info": {
+  "cpu": "AMD Ryzen 5 5600X 6-Core Processor",
+  "cpus": 12,
+  "kernel": "7.3.6+deb14-amd64",
+  "grep": "grep (GNU grep) 3.12",
+  "rg": "ripgrep 16.0.0",
+  "seek_bytes": 56912,
+  "tree_files": 53960,
+  "tree_bytes": 874704265
+ },
+ "results": [
+  {
+   "data": "tree",
+   "text": "PyErr_SetString",
+   "flags": "",
+   "what": "a rare word in many files",
+   "lines": 326,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.045199302,
+     "wall_min": 0.045088885,
+     "wall_max": 0.045488644,
+     "user": 0.14928000000000002,
+     "sys": 0.373177,
+     "rss_kib": 14986.0,
+     "minflt": 3330.0,
+     "ctx": 368.0,
+     "exit": 0
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.3194979895,
+     "wall_min": 0.318156068,
+     "wall_max": 0.320373286,
+     "user": 0.095708,
+     "sys": 0.22394150000000002,
+     "rss_kib": 11860.0,
+     "minflt": 2322.5,
+     "ctx": 6.5,
+     "exit": 0
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 0.9388830134999999,
+     "wall_min": 0.936823755,
+     "wall_max": 0.942436915,
+     "user": 0.7049955,
+     "sys": 0.2326915,
+     "rss_kib": 9462.0,
+     "minflt": 3141.0,
+     "ctx": 16.0,
+     "exit": 0
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 0.9377543214999999,
+     "wall_min": 0.935326287,
+     "wall_max": 0.94038742,
+     "user": 0.714701,
+     "sys": 0.222935,
+     "rss_kib": 11844.0,
+     "minflt": 2918.5,
+     "ctx": 14.0,
+     "exit": 0
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.061484128,
+     "wall_min": 0.058015221,
+     "wall_max": 0.068447981,
+     "user": 0.21563300000000002,
+     "sys": 0.45291499999999996,
+     "rss_kib": 31190.0,
+     "minflt": 6117.5,
+     "ctx": 132.0,
+     "exit": 0
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.5344300104999999,
+     "wall_min": 0.531831276,
+     "wall_max": 0.535850966,
+     "user": 0.14655200000000002,
+     "sys": 0.3868515,
+     "rss_kib": 11294.0,
+     "minflt": 1156.5,
+     "ctx": 11.5,
+     "exit": 0
+    }
+   }
+  },
+  {
+   "data": "tree",
+   "text": "zqxjkvbwhy",
+   "flags": "",
+   "what": "nothing found: reading and scanning only",
+   "lines": 0,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.049914832,
+     "wall_min": 0.049346572,
+     "wall_max": 0.050139108,
+     "user": 0.1698915,
+     "sys": 0.3971365,
+     "rss_kib": 59664.0,
+     "minflt": 6560.5,
+     "ctx": 394.5,
+     "exit": 1
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.33998732249999997,
+     "wall_min": 0.338937207,
+     "wall_max": 0.342052741,
+     "user": 0.102494,
+     "sys": 0.237109,
+     "rss_kib": 53448.0,
+     "minflt": 5499.5,
+     "ctx": 5.0,
+     "exit": 1
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 1.231714709,
+     "wall_min": 1.221128767,
+     "wall_max": 1.236485563,
+     "user": 0.989923,
+     "sys": 0.238081,
+     "rss_kib": 9270.0,
+     "minflt": 3165.5,
+     "ctx": 15.5,
+     "exit": 1
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 1.2353056145,
+     "wall_min": 1.233323672,
+     "wall_max": 1.244607107,
+     "user": 1.0001565000000001,
+     "sys": 0.23671150000000002,
+     "rss_kib": 11706.0,
+     "minflt": 2936.0,
+     "ctx": 16.5,
+     "exit": 1
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.0609872865,
+     "wall_min": 0.059550461,
+     "wall_max": 0.063294393,
+     "user": 0.2036995,
+     "sys": 0.45830499999999996,
+     "rss_kib": 31470.0,
+     "minflt": 5968.0,
+     "ctx": 146.5,
+     "exit": 1
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.5337771455,
+     "wall_min": 0.531015516,
+     "wall_max": 0.537574388,
+     "user": 0.134369,
+     "sys": 0.401022,
+     "rss_kib": 11326.0,
+     "minflt": 1153.0,
+     "ctx": 12.5,
+     "exit": 1
+    }
+   }
+  },
+  {
+   "data": "tree",
+   "text": "define",
+   "flags": "",
+   "what": "a common word: 240,000 lines of output",
+   "lines": 242374,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.089869016,
+     "wall_min": 0.088436063,
+     "wall_max": 0.09123319,
+     "user": 0.209171,
+     "sys": 0.4380045,
+     "rss_kib": 18134.0,
+     "minflt": 4727.5,
+     "ctx": 8758.5,
+     "exit": 0
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.3909857965,
+     "wall_min": 0.389672594,
+     "wall_max": 0.3934562,
+     "user": 0.1442585,
+     "sys": 0.2463375,
+     "rss_kib": 11986.0,
+     "minflt": 3525.0,
+     "ctx": 7.0,
+     "exit": 0
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 1.1444932840000002,
+     "wall_min": 1.142310305,
+     "wall_max": 1.146311339,
+     "user": 0.8924004999999999,
+     "sys": 0.251562,
+     "rss_kib": 9422.0,
+     "minflt": 3142.0,
+     "ctx": 15.5,
+     "exit": 0
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 1.1524394795,
+     "wall_min": 1.150760014,
+     "wall_max": 1.153992387,
+     "user": 0.8932565,
+     "sys": 0.259796,
+     "rss_kib": 11946.0,
+     "minflt": 2908.0,
+     "ctx": 16.0,
+     "exit": 0
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.08901984299999999,
+     "wall_min": 0.084966835,
+     "wall_max": 0.091076015,
+     "user": 0.2695375,
+     "sys": 0.49789649999999996,
+     "rss_kib": 48094.0,
+     "minflt": 9573.5,
+     "ctx": 4851.5,
+     "exit": 0
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.5904188960000001,
+     "wall_min": 0.588007788,
+     "wall_max": 0.614731816,
+     "user": 0.172261,
+     "sys": 0.4245875,
+     "rss_kib": 11302.0,
+     "minflt": 1158.0,
+     "ctx": 11.5,
+     "exit": 0
+    }
+   }
+  },
+  {
+   "data": "tree",
+   "text": "pyerr_setstring",
+   "flags": "-i",
+   "what": "ignoring case",
+   "lines": 326,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.045726747,
+     "wall_min": 0.045078635,
+     "wall_max": 0.049149542,
+     "user": 0.129664,
+     "sys": 0.38897550000000003,
+     "rss_kib": 16586.0,
+     "minflt": 3334.5,
+     "ctx": 395.0,
+     "exit": 0
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.321138567,
+     "wall_min": 0.319621206,
+     "wall_max": 0.323796938,
+     "user": 0.086344,
+     "sys": 0.23402699999999999,
+     "rss_kib": 11864.0,
+     "minflt": 2272.0,
+     "ctx": 4.0,
+     "exit": 0
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 0.9673516275,
+     "wall_min": 0.965254996,
+     "wall_max": 0.970798364,
+     "user": 0.731984,
+     "sys": 0.23498049999999998,
+     "rss_kib": 9506.0,
+     "minflt": 3143.5,
+     "ctx": 13.5,
+     "exit": 0
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 1.082460923,
+     "wall_min": 1.080224939,
+     "wall_max": 1.083795186,
+     "user": 0.8461829999999999,
+     "sys": 0.235811,
+     "rss_kib": 12036.0,
+     "minflt": 3202.0,
+     "ctx": 15.0,
+     "exit": 0
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.063277362,
+     "wall_min": 0.06199657,
+     "wall_max": 0.065671572,
+     "user": 0.230355,
+     "sys": 0.46226849999999997,
+     "rss_kib": 32010.0,
+     "minflt": 6299.5,
+     "ctx": 139.0,
+     "exit": 0
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.550776312,
+     "wall_min": 0.548888041,
+     "wall_max": 0.553348247,
+     "user": 0.169876,
+     "sys": 0.38126099999999996,
+     "rss_kib": 11758.0,
+     "minflt": 1266.5,
+     "ctx": 12.5,
+     "exit": 0
+    }
+   }
+  },
+  {
+   "data": "tree",
+   "text": "PyErr",
+   "flags": "-w",
+   "what": "whole words",
+   "lines": 1,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.050118013,
+     "wall_min": 0.049828876,
+     "wall_max": 0.05259802,
+     "user": 0.160839,
+     "sys": 0.406077,
+     "rss_kib": 60168.0,
+     "minflt": 6533.0,
+     "ctx": 374.0,
+     "exit": 0
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.3421448845,
+     "wall_min": 0.339896236,
+     "wall_max": 0.476619233,
+     "user": 0.090524,
+     "sys": 0.24955300000000002,
+     "rss_kib": 53448.0,
+     "minflt": 5504.0,
+     "ctx": 5.0,
+     "exit": 0
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 1.405053712,
+     "wall_min": 1.402193678,
+     "wall_max": 1.548849366,
+     "user": 1.1483775,
+     "sys": 0.26314800000000005,
+     "rss_kib": 9534.0,
+     "minflt": 3191.0,
+     "ctx": 19.0,
+     "exit": 0
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 1.405345389,
+     "wall_min": 1.401712646,
+     "wall_max": 1.408998922,
+     "user": 1.1731015,
+     "sys": 0.232429,
+     "rss_kib": 11886.0,
+     "minflt": 2681.5,
+     "ctx": 19.0,
+     "exit": 0
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.0609337755,
+     "wall_min": 0.059136515,
+     "wall_max": 0.063406494,
+     "user": 0.229966,
+     "sys": 0.438211,
+     "rss_kib": 32298.0,
+     "minflt": 6406.5,
+     "ctx": 149.5,
+     "exit": 0
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.5348373095,
+     "wall_min": 0.531567271,
+     "wall_max": 0.535878497,
+     "user": 0.14127250000000002,
+     "sys": 0.3916755,
+     "rss_kib": 11330.0,
+     "minflt": 1155.0,
+     "ctx": 9.5,
+     "exit": 0
+    }
+   }
+  },
+  {
+   "data": "big",
+   "text": "zqxjkvbwhy",
+   "flags": "",
+   "what": "one 1 GiB file, nothing found: search speed",
+   "lines": 0,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.1079413245,
+     "wall_min": 0.105363975,
+     "wall_max": 0.110289133,
+     "user": 0.050766000000000006,
+     "sys": 0.056581,
+     "rss_kib": 1048480.0,
+     "minflt": 16396.0,
+     "ctx": 3.0,
+     "exit": 1
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.1063872045,
+     "wall_min": 0.105093928,
+     "wall_max": 0.109347257,
+     "user": 0.0447465,
+     "sys": 0.0615135,
+     "rss_kib": 1048494.0,
+     "minflt": 16396.0,
+     "ctx": 3.0,
+     "exit": 1
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 0.45787152200000003,
+     "wall_min": 0.456686654,
+     "wall_max": 0.459588127,
+     "user": 0.38828050000000003,
+     "sys": 0.069776,
+     "rss_kib": 3836.0,
+     "minflt": 242.0,
+     "ctx": 7.0,
+     "exit": 1
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 0.457345916,
+     "wall_min": 0.456585375,
+     "wall_max": 0.459178429,
+     "user": 0.391878,
+     "sys": 0.06552949999999999,
+     "rss_kib": 4370.0,
+     "minflt": 261.5,
+     "ctx": 6.5,
+     "exit": 1
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.108851662,
+     "wall_min": 0.10826152,
+     "wall_max": 0.110334629,
+     "user": 0.051135,
+     "sys": 0.058587,
+     "rss_kib": 1054452.0,
+     "minflt": 16681.0,
+     "ctx": 3.0,
+     "exit": 1
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.109012684,
+     "wall_min": 0.108224311,
+     "wall_max": 0.109707182,
+     "user": 0.049951999999999996,
+     "sys": 0.058396500000000004,
+     "rss_kib": 1054360.0,
+     "minflt": 16680.5,
+     "ctx": 2.5,
+     "exit": 1
+    }
+   }
+  },
+  {
+   "data": "big",
+   "text": "PyErr_SetString",
+   "flags": "",
+   "what": "one 1 GiB file, a rare word",
+   "lines": 16,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.13561848450000002,
+     "wall_min": 0.133923595,
+     "wall_max": 0.137522596,
+     "user": 0.0766835,
+     "sys": 0.059126,
+     "rss_kib": 1048484.0,
+     "minflt": 16396.0,
+     "ctx": 2.5,
+     "exit": 0
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.13562922,
+     "wall_min": 0.134133409,
+     "wall_max": 0.137201384,
+     "user": 0.072069,
+     "sys": 0.0630905,
+     "rss_kib": 1048496.0,
+     "minflt": 16395.5,
+     "ctx": 3.0,
+     "exit": 0
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 0.4817134585,
+     "wall_min": 0.480737628,
+     "wall_max": 0.48572353,
+     "user": 0.4202985,
+     "sys": 0.0617315,
+     "rss_kib": 3836.0,
+     "minflt": 241.5,
+     "ctx": 7.0,
+     "exit": 0
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 0.48131486,
+     "wall_min": 0.480361122,
+     "wall_max": 0.48190091,
+     "user": 0.4054135,
+     "sys": 0.07593849999999999,
+     "rss_kib": 4532.0,
+     "minflt": 263.0,
+     "ctx": 8.0,
+     "exit": 0
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.1468941345,
+     "wall_min": 0.145684516,
+     "wall_max": 0.148145131,
+     "user": 0.08173749999999999,
+     "sys": 0.06586,
+     "rss_kib": 1054316.0,
+     "minflt": 16681.5,
+     "ctx": 4.0,
+     "exit": 0
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.146569611,
+     "wall_min": 0.145909989,
+     "wall_max": 0.147688244,
+     "user": 0.081788,
+     "sys": 0.0650675,
+     "rss_kib": 1054372.0,
+     "minflt": 16681.5,
+     "ctx": 3.0,
+     "exit": 0
+    }
+   }
+  },
+  {
+   "data": "big",
+   "text": "pyerr_setstring",
+   "flags": "-i",
+   "what": "one 1 GiB file, ignoring case",
+   "lines": 16,
+   "runs": {
+    "seek (assembly), all cores": {
+     "reps": 10,
+     "wall": 0.1425556575,
+     "wall_min": 0.140446591,
+     "wall_max": 0.144742879,
+     "user": 0.0800395,
+     "sys": 0.0624025,
+     "rss_kib": 1048474.0,
+     "minflt": 16395.0,
+     "ctx": 4.5,
+     "exit": 0
+    },
+    "seek, 1 thread": {
+     "reps": 10,
+     "wall": 0.14171015650000002,
+     "wall_min": 0.140721136,
+     "wall_max": 0.142931813,
+     "user": 0.0812,
+     "sys": 0.060298500000000005,
+     "rss_kib": 1048500.0,
+     "minflt": 16395.5,
+     "ctx": 3.5,
+     "exit": 0
+    },
+    "GNU grep -rnF (C locale)": {
+     "reps": 10,
+     "wall": 0.53292361,
+     "wall_min": 0.530954141,
+     "wall_max": 0.534680841,
+     "user": 0.455006,
+     "sys": 0.078822,
+     "rss_kib": 3858.0,
+     "minflt": 243.0,
+     "ctx": 9.5,
+     "exit": 0
+    },
+    "GNU grep -rnF (UTF-8 locale)": {
+     "reps": 10,
+     "wall": 0.7528628485,
+     "wall_min": 0.751396984,
+     "wall_max": 0.754431196,
+     "user": 0.6849375,
+     "sys": 0.067998,
+     "rss_kib": 4640.0,
+     "minflt": 270.0,
+     "ctx": 11.0,
+     "exit": 0
+    },
+    "ripgrep -nF, all cores": {
+     "reps": 10,
+     "wall": 0.17498972950000002,
+     "wall_min": 0.174026398,
+     "wall_max": 0.17677315,
+     "user": 0.1197165,
+     "sys": 0.0550505,
+     "rss_kib": 1054614.0,
+     "minflt": 16776.0,
+     "ctx": 4.5,
+     "exit": 0
+    },
+    "ripgrep -nF, 1 thread": {
+     "reps": 10,
+     "wall": 0.1750973315,
+     "wall_min": 0.174671017,
+     "wall_max": 0.175805124,
+     "user": 0.111677,
+     "sys": 0.0630095,
+     "rss_kib": 1054538.0,
+     "minflt": 16771.5,
+     "ctx": 5.0,
+     "exit": 0
+    }
+   }
+  }
+ ]
+}

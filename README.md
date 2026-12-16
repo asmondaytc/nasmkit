@@ -359,9 +359,14 @@ interpreter), starts in 0.15 ms (C++ 0.89 ms, Python 9.7 ms), uses the
 least memory, and its xxh64 runs at 17.1 GB/s (g++: 12.6 GB/s). On many
 small files it is ahead of C++ (264 against 294 ms); on large amounts of
 data assembly and C++ take the same time, because the kernel's copying
-dominates, also on all 12 threads (78 against 81 ms for 1.5 GiB). Python
-is 2-3 times slower with hashlib and 16 times with a hash written in
-Python; its threads help only on large files.
+dominates; on all 12 threads assembly is also ahead on many small files
+(69 against 120 ms), because it walks the folders on all cores too.
+Python is 2-3 times slower with hashlib and 16 times with a hash written
+in Python; its threads help only on large files.
+
+`make bench-seek` runs the text search apps/seek against GNU grep and
+ripgrep on a 1 GB source tree: seek 45 ms, ripgrep 61 ms, grep 939 ms
+(results in bench/results/SEEK.md).
 
 ## License
 
