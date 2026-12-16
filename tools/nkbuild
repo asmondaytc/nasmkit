@@ -3,7 +3,11 @@
 #  nkbuild - assemble and link one NASM program                     (nasmkit)
 # =============================================================================
 #  nkbuild FILE.asm            build FILE.asm -> <dir>/build/FILE
+#  nkbuild -f FILE.asm         rebuild even if up to date (also --force)
 #  nkbuild --out-path FILE.asm print the output binary path and exit
+#
+#  Skips the build when the binary is newer than the source, every file it
+#  %includes (tracked with nasm -MD), libnasmkit.a and nkbuild itself.
 #
 #  Rules, all decided by reading the source:
 #    * global main                        -> link with gcc (libc, C startup)
@@ -19,10 +23,17 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 
-out_only=0
-if [[ "${1:-}" == "--out-path" ]]; then out_only=1; shift; fi
+out_only=0; force=0
+while [[ "${1:-}" == -* ]]; do
+    case "$1" in
+        --out-path) out_only=1 ;;
+        -f|--force) force=1 ;;
+        *) echo "nkbuild: unknown option $1" >&2; exit 2 ;;
+    esac
+    shift
+done
 if [[ $# -ne 1 ]]; then
-    echo "usage: nkbuild [--out-path] FILE.asm" >&2
+    echo "usage: nkbuild [-f] [--out-path] FILE.asm" >&2
     exit 2
 fi
 
@@ -33,6 +44,7 @@ name="$(basename "$src" .asm)"
 outdir="$srcdir/build"
 bin="$outdir/$name"
 obj="$outdir/$name.o"
+dep="$outdir/$name.d"
 
 if (( out_only )); then echo "$bin"; exit 0; fi
 
@@ -49,11 +61,26 @@ run() { echo "+ $*"; "$@"; }
 
 make -s -C "$ROOT" lib
 mkdir -p "$outdir"
+lib="$ROOT/build/libnasmkit.a"
+
+# ---- up to date? ------------------------------------------------------------
+up_to_date() {
+    [[ -x "$bin" && -f "$dep" ]] || return 1
+    local f
+    # dependency file: "obj: src inc1 inc2 \" (make syntax)
+    for f in $(sed -e 's/\\$//' "$dep" | tr -s ' \t' '\n' | grep -v ':$') \
+             "$lib" "$(readlink -f "$0")"; do
+        [[ -e "$f" && ! "$f" -nt "$bin" ]] || return 1
+    done
+}
+if (( ! force )) && up_to_date; then
+    echo "nkbuild: $name is up to date"
+    echo "built: $bin"
+    exit 0
+fi
 
 run nasm -f elf64 -g -F dwarf -I "$ROOT/include/" -I "$srcdir/" \
-    -o "$obj" "$src"
-
-lib="$ROOT/build/libnasmkit.a"
+    -MD "$dep" -MT "$obj" -o "$obj" "$src"
 if (( use_c )); then
     libs=()
     if (( ${#pkgs[@]} )); then

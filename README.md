@@ -22,13 +22,15 @@ builds, runs and opens programs in edb or gdb.
 include/            %include these from your programs
   syscalls.inc      Linux syscall numbers, constants, errno, sys_* macros, print_lit, cstr
   io.inc            print numbers (dec/hex) and strings, parse_udec, or_die/die/fail
+  file.inc          read_file/write_file, next_line, buffered read_line reader
   term_ansi.inc     ANSI colors/cursor/raw-mode macros (no libraries; includes io.inc)
-  ccall.inc         ccall: C ABI calls with automatic stack alignment; cfunc/cret
+  ccall.inc         ccall / ccallf: C ABI calls (ints + doubles), stack alignment; cfunc/cret
   ncurses.inc       ncurses externs, colors, attributes, KEY_* codes
-  gtk.inc           GTK 3 externs, constants, g_signal_connect
+  gtk.inc           GTK 3 + Cairo externs, GDK event offsets, g_signal_connect
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
 lib/                runtime routines behind io.inc / term_ansi.inc -> build/libnasmkit.a
-examples/           hello, cat, echo_server, ansi_demo, curses_demo, gtk_hello, sdl_demo
+examples/           hello, cat, wc, echo_server, ansi_demo, curses_demo, gtk_hello,
+                    paint, sdl_demo
 templates/          starting points for new programs (see nknew)
 tests/              make test
 tools/nkbuild       build one .asm file
@@ -54,6 +56,9 @@ tools/nknew gtk ~/asm/paint   # creates ~/asm/paint.asm from the gtk template
   `pkg-config --libs` flags (and implies gcc).
 * A comment line `; nk-libs: -lm` adds extra linker flags.
 * Always assembles with `-g -F dwarf`, so debuggers show source lines.
+* Skips the build when nothing changed: the binary is compared against the
+  source, every file it actually `%include`s (tracked with `nasm -MD`),
+  `libnasmkit.a` and `nkbuild` itself. `nkbuild -f` forces a rebuild.
 
 ## Writing programs
 
@@ -87,6 +92,26 @@ report a failure and carry on (`examples/cat.asm` does that). `fail "msg"`
 exits with a plain message. In a libc program these exit directly, so
 buffered `printf` output that has not been flushed is lost.
 
+### Files and lines
+
+```nasm
+%include "file.inc"
+    read_file path                ; rax = data (NUL-terminated), rdx = size
+    or_die "read"
+    mov [cursor], rax
+.line:
+    next_line cursor              ; rax = line, rdx = length, rcx = 1 if it had a newline
+    test rax, rax
+    jz .done
+    ...
+    free_file r12                 ; (the pointer read_file returned)
+```
+
+`read_file` also handles files whose size reads as 0 (`/proc/...`): the buffer
+grows with `mremap`. For stdin, pipes or huge files use the buffered reader:
+`reader_init rd, STDIN` then `read_line rd` in a loop (`examples/wc.asm`).
+`write_file path, buf, len` creates or truncates and writes everything.
+
 ### Macro arguments
 
 Macro arguments follow the man-page order, and may be any 64-bit register,
@@ -115,8 +140,19 @@ Things to watch for:
 * Strings for C must be NUL-terminated: use `cstr name, "text"`. Syscalls take
   pointer + length; `cstr` also defines `name_len`.
 * Library data symbols such as `stdscr` are pointers: pass `qword [stdscr]`.
-* Float arguments are not handled by `ccall`: load `xmm0`... yourself and use
-  `ccall_raw`.
+* Double arguments use `ccallf FUNC, {int args}, {double args}`:
+
+  ```nasm
+  ccallf cairo_set_source_rgb, {r12}, {1.0, 0.5, 0.0}
+  ccallf cairo_line_to, {r12}, {qword [rbx + Pt.x], qword [rbx + Pt.y]}
+  cvtsi2sd xmm0, rax
+  ccallf cairo_set_line_width, {r12}, {xmm0}
+  ```
+
+  A double can be a literal or `%define`d constant written with a decimal
+  point (`3.0`, not `3`), an `xmm` register, or a `qword [...]` memory operand.
+  Up to 8 doubles; `al` is set for variadic functions (`printf "%f"`); `r11`
+  is used as scratch. A double result comes back in `xmm0`.
 * Do not pass `rsp`-relative operands to macros (the argument pushes move `rsp`).
 
 ### Debugging and macros

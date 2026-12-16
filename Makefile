@@ -19,15 +19,18 @@ all: lib examples
 lib: $(LIB)
 examples: $(EXBINS)
 
-build/lib/%.o: lib/%.asm $(INCLUDES)
+# each object depends on exactly the files it %includes (nasm -MD)
+build/lib/%.o: lib/%.asm
 	@mkdir -p $(dir $@)
-	$(NASM) $(NASMFLAGS) -o $@ $<
+	$(NASM) $(NASMFLAGS) -MD $(@:.o=.d) -MT $@ -o $@ $<
+
+-include $(LIBOBJ:.o=.d)
 
 $(LIB): $(LIBOBJ)
 	ar rcs $@ $^
 
 examples/build/%: examples/%.asm $(INCLUDES) $(LIB)
-	@tools/nkbuild $<
+	@tools/nkbuild --force $<
 
 run-%: examples/build/%
 	./$<
