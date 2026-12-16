@@ -65,7 +65,7 @@ exit status 1
 
 ## Notes
 - The comparison is exact and case-sensitive. For case-insensitive comparison, lower-case copies first ([[str_lower]]).
-- Pass addresses. A string literal (`str_eq rbx, "help"`) is **not** turned into a string: the macro would push the bytes as a number and the call would crash. Define the text with [[cstr]].
+- A string literal can be compared directly: `str_eq rbx, "help"` stores the text and passes its address ([[How Macro Arguments Are Passed#String literals]]). Single quotes (`'h'`) would be a number, not a string.
 - [[str_cmp]] gives the ordering as well.
 
 ## Under the hood

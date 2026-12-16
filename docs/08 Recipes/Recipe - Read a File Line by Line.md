@@ -214,7 +214,7 @@ With `sample.txt` holding four lines, the third one empty, run as `./build/numbe
    4 | fourth, after an empty one
 ```
 
-`%4d` pads the line number to four columns. To work on the words of a line, split it with [[next_token]]; to drop surrounding blanks, copy it with [[str_copy]] (size = length + 1) and use [[str_trim]].
+`%4d` pads the line number to four columns. To work on the words of a line, split it with [[next_token]]; to drop surrounding blanks, make a NUL-terminated copy and use [[str_trim]]. For a line from [[read_line]] copy it with [[mem_copy]] and store the `0` after it yourself: [[str_copy]] would measure the unterminated source with `strlen` and read past the line.
 
 ## Variations
 

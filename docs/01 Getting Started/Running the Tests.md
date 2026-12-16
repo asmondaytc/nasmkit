@@ -43,6 +43,10 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **formatting and strings** | print/sprint conversions, widths, flags | `tests/print_test` output equals `tests/print_test.expected`: every [[print]] conversion, width/flag/precision, `%S`, the `(missing arg)` marker, [[sprint]] with and without truncation, arguments in the registers the macro itself uses |
 | | print matches C formatting on N random cases | `tests/fmt_compare.py` generates about 2000 random integer and double cases with a fresh seed, `nkbuild` assembles them, and the output must equal Python's `%` formatting (C's rules) byte for byte; N is the number of cases |
 | | str.inc functions | `tests/str_test` output equals `tests/str_test.expected`: every [[str.inc]] macro, including cut copies, overlapping [[mem_copy]], [[next_token]] with empty fields and [[parse_hex]] with a prefix |
+| **heap and collections** | heap/vec/map basics | `tests/collections_test` output equals `tests/collections_test.expected`: block sizes and alignment, reuse of a freed block, big `mremap` growth keeping the data, small → big [[mem_realloc]], [[mem_alloc_zero]], 100000 [[vec_push]]es, [[vec_remove]]/[[vec_pop]], 20000 map updates over 1000 keys, delete, re-set, walk ([[map_next]]) |
+| | map matches a Python dict after 200000 random operations | `tests/map_stress_test` runs a xorshift64-driven sequence of [[map_setn]]/[[map_deln]] over 3000 keys; `run.sh` replays the same sequence on a Python `dict` and compares the final contents |
+| | mem_free stops on double_free | `tests/runtime_fail/double_free.asm` must die with exit status 134 and the `nasmkit: mem_free` message |
+| | mem_free stops on invalid_free | the same for `tests/runtime_fail/invalid_free.asm` (freeing a `.data` address) |
 | **files** | read_file / write_file / next_line | `tests/file_test` writes a file, reads it back, splits lines (with and without a final newline), reads a 300 001-byte file and `/proc/self/status` (size 0 in `stat`): [[read_file]], [[write_file]], [[next_line]] |
 | | read_file missing file | the error message for a missing file |
 | | wc matches wc(1) | `examples/wc` gives the same counts as the system `wc` on three files |
@@ -54,6 +58,11 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | incbin dependency: up to date from any directory | a program that `incbin`s a file, built once, is up to date when nkbuild is started from another directory |
 | | changed incbin file rebuilds | touching the `incbin` file makes the next build rebuild |
 | | hello | `examples/hello x` reports one argument |
+| **projects** | nknew project builds and runs | `nknew project` in a temporary directory, then `nkbuild` on `src/greet.asm` **started from `/`** (another directory); the program must print `Hello, world!` ([[Multi-file Projects]]) |
+| | project: up to date | a second build of the directory says `up to date` |
+| | project: one changed source reassembles one file | after touching `src/greet.asm`, exactly one `nasm` runs |
+| | project: changed header reassembles its users | after touching `include/greet.inc`, both sources are reassembled |
+| | --single builds one file | `nkbuild --single src/greet.asm` must not produce a program (the file alone cannot be built) |
 | **regressions** | cstr keeps local label scope | `tests/cstr_scope_test` has a [[cstr]] inside a loop, between `.loop:` and `jnz .loop`; it must assemble and print `tick` three times |
 | | ccallf rejects bare label | `tests/should_fail/ccallf_bare_label.asm` must **fail** to build, with the message `must be a literal with a decimal point` ([[ccallf]]) |
 | | macros reject narrow arguments | `tests/should_fail/narrow_argument.asm` (`print_udec ax`) must **fail** to build with `is not 64 bits` ([[How Macro Arguments Are Passed#What you may pass]]) |

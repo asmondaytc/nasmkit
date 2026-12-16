@@ -15,7 +15,7 @@ String and memory routines: compare, copy safely, search, split, trim, change ca
 Any program that reads text: command-line arguments, configuration files, commands typed by a user, lines of a data file. Together with [[file.inc]] (reading files and lines) and [[fmt.inc]] (printing and [[sprint]]) it covers the everyday text work.
 
 ## What it includes and needs
-- Includes [[syscalls.inc]]. [[strlen]] and [[parse_udec]] are in [[io.inc]]; include it as well if you use them.
+- Includes [[syscalls.inc]] and [[io.inc]], so [[strlen]], [[parse_udec]], [[or_die]], [[quit]] and the rest of `io.inc` come with it.
 - Runtime: `lib/str.asm` in `libnasmkit.a`, linked automatically. No system calls are made.
 
 ## Macros
@@ -106,8 +106,8 @@ skipped: bogus line
 
 ## Pitfalls
 - **Read-only text.** [[cstr]] strings and anything in `section .rodata` cannot be changed: [[str_upper]], [[str_lower]], [[str_copy]]/[[str_cat]] into them, or writing a zero into them, crashes with `SIGSEGV`. Work on a copy in `.bss`, `.data` or the stack.
-- **Addresses, not literals.** Every string parameter is an address. `next_token cursor, ","` or `str_eq rbx, "quit"` assemble, but push the characters as a number, and the call crashes. Define the text with [[cstr]] and pass its label ([[next_token#Notes]]).
-- **Pointer + length results.** [[str_trim]] and [[next_token]] do not terminate what they return. Print it with `%S`, compare it with [[mem_eq]] (after checking the length), or copy it with [[str_copy]] using `SIZE` = length + 1.
+- **Addresses, and literals.** Every string parameter is an address. A `"double-quoted"` or backquoted literal becomes one automatically (`str_eq rbx, "quit"`, `next_token cursor, ","`); a `'single-quoted'` literal is a character constant, which is right for [[str_chr]] and wrong where text is expected. See [[How Macro Arguments Are Passed#String literals]].
+- **Pointer + length results.** [[str_trim]] and [[next_token]] do not terminate what they return. Print it with `%S`, compare it with [[mem_eq]] (after checking the length), or copy it with [[str_copy]] using `SIZE` = length + 1 (safe for these two, whose pieces lie inside a NUL-terminated string). Lines from [[read_line]] are not inside one: copy them with [[mem_copy]] and add the `0` yourself.
 - **No overflow checks** in [[parse_sdec]] and [[parse_hex]]; "no digits" is reported as `rdx` = the start address.
 - `rdx` is part of the result for some macros and is overwritten by the next call or print. Move what you need into `rbx`, `r12`–`r15` straight away.
 

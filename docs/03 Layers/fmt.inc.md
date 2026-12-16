@@ -16,7 +16,7 @@ Formatted output in the style of C's `printf`: numbers in any base, padded colum
 - The single-purpose macros in [[io.inc]] stay useful when a program prints one number and nothing else, and in code that must not touch `xmm` registers.
 
 ## What it includes and needs
-- Includes [[syscalls.inc]] only. It does not include [[io.inc]] or [[str.inc]]; include those too if you use their macros.
+- Includes [[syscalls.inc]] and [[io.inc]], so [[quit]], [[or_die]], [[fail]], [[print_lit]] and the other `io.inc` macros are available with `fmt.inc` alone. It does not include [[str.inc]]; include that too if you use its macros.
 - Runtime: `lib/fmt.asm` in `libnasmkit.a` ([[nk_vfprint]], [[nk_vsprint]]), linked automatically by [[Building with nkbuild|nkbuild]].
 - No libc. Works in `_start` programs and in `main` programs.
 

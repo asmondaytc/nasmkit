@@ -23,6 +23,7 @@ You write plain assembly. The macros remove boilerplate; they never hide what th
 5. [[Starting a Program with nknew]]: templates for each kind of program
 6. [[Debugging with edb and gdb]]
 7. [[Recipe - Structured Programs with proc]]: functions with named arguments, `.if` and `.while`, once the basics feel familiar
+8. [[Multi-file Projects]]: when a program outgrows one file
 
 ## Concepts worth reading once
 
@@ -49,6 +50,9 @@ Each include file is a layer. Include only what a program needs.
 | [[io.inc]] | printing numbers and strings, parsing numbers, error exits | nothing |
 | [[fmt.inc]] | formatted output: `print "%s = %d\n", rsi, rax`, `eprint`, `fprint`, `sprint` | nothing |
 | [[str.inc]] | compare, copy, search, split, trim strings; parse signed/hex numbers; copy and fill memory | nothing |
+| [[heap.inc]] | dynamic memory without libc: `mem_alloc`, `mem_realloc`, `mem_free` (catches double frees) | nothing |
+| [[vec.inc]] | growable arrays of numbers, pointers or structs | nothing |
+| [[map.inc]] | hash maps from string keys to values: lookups, counting | nothing |
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
 | [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys | nothing |
 | [[ccall.inc]] | calling any C function, callbacks, `main` | libc (gcc) |
@@ -102,6 +106,9 @@ The everyday ones: [[MOV]], [[LEA]], [[ADD]], [[SUB]], [[CMP]], [[Jcc]], [[CALL]
 - [[Recipe - TCP Server]]
 - [[Recipe - Run Another Program]]
 - [[Recipe - Allocate Memory]]
+- [[Recipe - Dynamic Arrays]]: lists of records that grow
+- [[Recipe - Count Words with a Map]]: counting and lookups with a hash map
+- Split a program into several files: [[Multi-file Projects]]
 - [[Recipe - Measure Time and Sleep]]
 - [[Recipe - Call Any C Function]]
 - [[Recipe - Add a New Macro]]

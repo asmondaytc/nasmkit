@@ -106,6 +106,59 @@ To pass a smaller value from memory, load it with zero- or sign-extension first:
 
 A memory operand without a size, `print_udec [n]`, is assembled as a `qword` push by NASM 3.01 and works. Write `qword` anyway: it says what you mean, and the same habit protects you in ordinary instructions where NASM's guess is not `qword` (see [[Troubleshooting#Unsized memory operands (operation size not specified)]]).
 
+## String literals
+
+A quoted string in a macro argument means different things depending on the quotes, following NASM's own rules:
+
+| Written | Becomes | Example |
+|---|---|---|
+| `"text"` (double quotes) | a **pointer** to the text, stored NUL-terminated in `.rodata` | `str_eq rbx, "quit"` |
+| `` `text` `` (backquotes) | a pointer, like double quotes, and `\n`, `\t`, `\e`… escapes are processed | `next_token cursor, `` ` \t` `` |
+| `'c'` (single quotes) | a **character constant**: the number 99 | `str_chr rsi, ';'` |
+
+So text can be passed straight to any macro that takes an address ([[str.inc]], [[map.inc]], [[sys_write]], [[invoke]] of your own procedures, [[print]]'s `%s` arguments) without defining it with [[cstr]] first. Each literal is stored once per use; for text used in many places, a [[cstr]] label is still tidier.
+
+Escapes: NASM processes `\n` only inside **backquotes**. In `"tab\t"` the backslash and the `t` stay two characters. The **format** string of [[print]]/[[sprint]] is the exception: the formatter itself understands `\n`, `\t`, `\e`, so `print "x\n"` works with double quotes.
+
+```nasm
+; literals.asm - string literals as macro arguments
+%include "str.inc"
+%include "fmt.inc"
+
+section .data
+cursor: dq list
+list:   db "a,b;;c", 0
+
+section .text
+global _start
+_start:
+    lea rbx, [list]
+    str_starts rbx, "a,b"           ; "..." -> pointer to the text "a,b"
+    mov r12, rax
+    str_chr rbx, ';'                ; '...' -> the character code 59
+    sub rax, rbx
+    print "starts=%d, first ';' at offset %d\n", r12, rax
+.next:
+    next_token cursor, ",;"         ; delimiters given as a literal
+    test rax, rax
+    jz .done
+    print "[%S] ", rax, rdx
+    jmp .next
+.done:
+    sys_write STDOUT, `\n`, 1       ; backquotes: \n is a newline
+    sys_write STDOUT, "tab\t", 5    ; double quotes: \t stays two characters
+    sys_write STDOUT, `\n`, 1
+    sys_exit 0
+```
+```text
+$ ./build/literals
+starts=1, first ';' at offset 3
+[a] [b] [c] 
+tab\t
+```
+
+`sys_write STDOUT, "tab\t", 5` writes the five bytes `t a b \ t`, as the last line shows.
+
 ## Why rsp-relative arguments break
 
 Each `push` moves `rsp` down by 8 before the next argument is read. An operand such as `qword [rsp]` would therefore mean something different for each argument, and something different from what it meant on the line before the macro: in `print_udec qword [rsp]`, the macro first pushes `STDOUT` (1), so `[rsp]` would be that 1, not what you meant. `rsp` itself as an argument has the same problem.

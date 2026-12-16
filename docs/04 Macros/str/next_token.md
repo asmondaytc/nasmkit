@@ -64,30 +64,7 @@ field 3: [[rbx+8]]
 
 ## Notes
 - Delimiters at the start and runs of delimiters are skipped, so empty fields vanish: `"a,,b"` with `","` gives `a` and `b`. For CSV-style empty fields, split with [[str_chr]] instead.
-- **`DELIMS` must be an address**, defined with [[cstr]] (`cstr seps, ` ,\t``). A string literal in the macro call (`next_token cursor, ","`) is pushed as a number and the call crashes:
-
-  ```nasm
-  ; literal_trap.asm - WRONG: a string literal where a pointer is expected
-  %include "str.inc"
-
-  cstr list, "a,b"
-
-  section .bss
-  cursor: resq 1
-
-  section .text
-  global _start
-  _start:
-      lea rax, [list]
-      mov [cursor], rax
-      next_token cursor, ","      ; pushes the byte value 44, not an address
-      sys_exit 0
-  ```
-  ```text
-  Segmentation fault
-  exit status 139
-  ```
-
+- `DELIMS` is an address. A string literal works directly: `next_token cursor, ",;"` stores the text and passes its address; use backquotes for escapes, `` next_token cursor, ` \t` `` for space and tab (see [[How Macro Arguments Are Passed#String literals]]). A [[cstr]] label works too.
 - The token is not terminated: print it with `%S` ([[print]]) or copy it with [[str_copy]] (`SIZE` = `rdx + 1`).
 - Splitting a whole file: `read_file`, then `next_token` with a newline delimiter, or [[next_line]] (which also reports empty lines).
 - The cursor is an ordinary qword: keep it in `.bss` or in a [[local]] of a [[proc]].

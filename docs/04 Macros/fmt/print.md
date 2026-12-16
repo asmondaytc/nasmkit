@@ -212,6 +212,7 @@ A conversion with no argument left prints `(missing arg)` instead of reading wha
   4 print 4
   ```
 
+- **nan and infinity** print as `nan`, `inf`, `-inf`, and are padded with spaces even with the `0` flag, as in C: `print "[%08f] [%08f] [%08.2f]", ...` gives `[     nan] [    -inf] [-0001.50]` for NaN, −∞ and −1.5 (checked against the shell's `printf`).
 - **Rounding is exactly C's.** `%f` and `%e` round the exact value of the double, ties to even, like glibc: `%.2f` of `0.125` is `0.12`, `%.1f` of `0.05` is `0.1` (the double is slightly above 0.05). `make test` checks about 2000 random integers and doubles against Python's `%` formatting, which follows C, on every run ([[Running the Tests]]).
 - **`print` is not libc's `printf`.** It is a nasmkit macro and works without libc. In a C-linked program (`global main`) you can still call the real one with `ccall printf, fmt, ...`. `printf` buffers its output, so flush it with `ccall fflush, 0` before mixing:
 

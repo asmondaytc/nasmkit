@@ -10,6 +10,7 @@ tags: [getting-started, tools]
 ```sh
 nknew --list                  # show the templates
 nknew TEMPLATE FILE[.asm]     # create FILE.asm from TEMPLATE
+nknew project DIR             # create a multi-file project in DIR
 ```
 
 ```text
@@ -19,7 +20,9 @@ libc       uses the C library (linked with gcc)
 ncurses    ncurses program
 plain      pure system calls, no libc (linked with ld)
 sdl2       SDL2 window with a frame loop
+structured structured program: procedures, .if/.while (no libc)
 terminal   full-screen terminal program with ANSI escapes, no libc
+project    multi-file project: nkproject, src/, include/, Makefile
 ```
 
 ```text
@@ -46,12 +49,14 @@ Rules:
 | wrong number of arguments | `usage: nknew TEMPLATE FILE.asm`, then the list | 1 |
 | file exists | `nknew: sub/demo.asm already exists` | 1 |
 | unknown template | `nknew: no template 'foo' (try --list)` | 2 |
+| `project` into an existing directory | `nknew: exists already exists` | 1 |
+| `project` with a name other than letters, digits, `_`, `-` | `nknew: project name 'bad name': use letters, digits, _ and -` | 2 |
 
 The description in `--list` is the first line of the template file, after `; {{NAME}}.asm - `.
 
 ## The templates
 
-All six are built by `make test` ([[Running the Tests]]), so they always assemble and link.
+All seven single-file templates and the project template are built by `make test` ([[Running the Tests]]), so they always assemble and link.
 
 ### plain
 
@@ -120,6 +125,23 @@ A [[gtk.inc]] window with a title (the program name), a default size of 400×300
 
 An [[sdl2.inc]] window (800×600, title = program name) with a renderer and a frame loop: poll events, quit on window close or Escape, clear to a dark colour, present, `SDL_Delay 16`. The `; draw here` comment marks where your drawing goes. See [[Recipe - SDL2 Game Loop]] and [[Example - sdl_demo]].
 
+### structured
+
+A no-libc program in [[proc.inc]] style: a `count_down` procedure with a [[uses]] line and a [[while]] loop, a `run(argc, argv)` procedure called from `_start` with [[invoke]], an [[if]] on the argument count, and [[quit]] with `run`'s result as the exit status. A good starting point for anything bigger than a few lines.
+
+```text
+$ nknew structured demo
+created: /home/you/asm/demo.asm
+$ nkbuild demo.asm && ./build/demo x
+...
+demo: called with arguments
+5 4 3 2 1
+```
+
+### project
+
+`nknew project DIR` creates a directory instead of a file: `nkproject`, `src/main.asm`, `src/greet.asm`, `include/greet.inc`, a `Makefile` and a `.gitignore`. The project's name is the directory's name. Build it with `nkbuild DIR` (or `make` inside it). Everything about projects is in [[Multi-file Projects]].
+
 ## From Lite XL: Ctrl+Alt+N
 
 The `nasmkit:new-program` command (Ctrl+Alt+N) runs `nknew` for you:
@@ -127,6 +149,8 @@ The `nasmkit:new-program` command (Ctrl+Alt+N) runs `nknew` for you:
 1. A **Template** prompt lists the templates from `nknew --list`, with their descriptions. Type to filter, pick one with the arrow keys, press Enter.
 2. A **New TEMPLATE program (path)** prompt appears, pre-filled with the project directory and a `/`. Type a name. A relative path is taken relative to the project directory; `.asm` is added if missing.
 3. The new file opens. Press F7 to build it, F5 to run it.
+
+For the `project` template the path is the new project directory (no `.asm` is added); the directory is created and its `src/main.asm` opens. F7 in any of its files builds the whole project.
 
 If `nknew` refuses (the file exists, for example), its message appears in the status bar as `nasmkit: nknew: ... already exists`. See [[Lite XL Workflow]].
 

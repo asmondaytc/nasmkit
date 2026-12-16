@@ -9,9 +9,15 @@ tags: [getting-started, tools]
 
 ```sh
 nkbuild FILE.asm              # build FILE.asm -> <dir of FILE>/build/FILE
+nkbuild PROJECT-DIR           # build a multi-file project -> PROJECT-DIR/build/NAME
 nkbuild -f FILE.asm           # rebuild even if up to date (also --force)
+nkbuild --single FILE.asm     # build FILE alone even if it is inside a project
 nkbuild --out-path FILE.asm   # print the output path and exit; builds nothing
 ```
+
+**Project mode.** If `FILE` (or a directory above it), or the directory given, contains a file named `nkproject`, nkbuild builds that whole project instead of the single file: every source listed in `nkproject` is assembled (only those that changed) and linked into one program, `build/NAME` in the project directory. See [[Multi-file Projects]]. A directory without an `nkproject` is an error. `--single` turns project detection off.
+
+nkbuild gives the same result **from any current directory**: it works with absolute paths, assembles each file from that file's own directory, and expands the project's source patterns relative to the project.
 
 Options go **before** the file name. `nkbuild first.asm -f` is a usage error.
 
@@ -19,13 +25,15 @@ Options go **before** the file name. `nkbuild first.asm -f` is a usage error.
 |---|---|
 | 0 | built, or already up to date |
 | 1 | `nasm`, `ld` or `gcc` failed (their messages are printed) |
-| 2 | bad usage: unknown option, no file, or the file does not exist |
+| 2 | bad usage: unknown option, no file, the file does not exist, a directory without `nkproject`, or a project whose `sources` match nothing |
 
 ```text
 $ nkbuild --bogus x.asm
 nkbuild: unknown option --bogus
 $ nkbuild
-usage: nkbuild [-f] [--out-path] FILE.asm
+usage: nkbuild [-f] [--single] [--out-path] FILE.asm|PROJECT-DIR
+$ nkbuild /tmp
+nkbuild: /tmp is a directory without an nkproject file
 $ nkbuild nope.asm
 nkbuild: no such file: nope.asm
 ```
@@ -203,6 +211,8 @@ Files pulled in with `incbin` are listed by `nasm -MD` too, so they count as wel
 The check uses file modification times. It does not see a change to an installed C library (`libgtk-3`, ...) or to the system's `nasm`/`ld`: rebuild with `-f` after a system upgrade if a program misbehaves. `nkbuild -f` always rebuilds.
 
 
+In a project the same check is made **per source file** (each object against its own dependency file): only the sources that changed, or include a changed file, are reassembled; the program is relinked if any object, `libnasmkit.a`, `nkproject` or `nkbuild` is newer than it. See [[Multi-file Projects#Incremental builds]].
+
 nkbuild always assembles from the source file's own directory, so relative `%include` and `incbin` paths are relative to the `.asm` file, wherever you start nkbuild from (editor, another terminal directory, `make`). Files pulled in with `incbin` are tracked as dependencies too: change `data.bin` and the program is rebuilt.
 
 ## The Makefile
@@ -245,6 +255,7 @@ gcc -no-pie -g -o prog prog.o $NK/build/libnasmkit.a $(pkg-config --libs gtk+-3.
 Without `-no-pie`, `gcc` refuses: see [[Troubleshooting#relocation R_X86_64_32S ... can not be used when making a PIE object]].
 
 ## See also
+- [[Multi-file Projects]]
 - [[Your First Program]]
 - [[Starting a Program with nknew]]
 - [[Program Entry - _start vs main]]

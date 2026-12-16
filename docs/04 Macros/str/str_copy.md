@@ -65,7 +65,8 @@ _start:
 - `DST` must be writable: a [[cstr]] string lives in read-only `.rodata`, and copying into it crashes with `SIGSEGV` (see [[str_upper]]).
 - The copy is also the usual way to get a **changeable** copy of read-only text before [[str_upper]], [[str_lower]] or cutting it with a zero byte.
 - `SRC` and `DST` must not overlap; use [[mem_copy]] for overlapping memory.
-- Copying a piece given as pointer + length (from [[next_token]] or [[str_trim]]): pass `length + 1` as `SIZE` and the piece is copied and terminated (see the [[str.inc]] example).
+- Copying a piece given as pointer + length (from [[next_token]] or [[str_trim]]): pass `length + 1` as `SIZE` and the piece is copied and terminated (see the [[str.inc]] example). This is safe because the piece lies inside a NUL-terminated string; `rax` is then the length of the rest of that string, not of the piece.
+- **Not** for lines from [[read_line]]: they are not NUL-terminated, and `str_copy` measures its whole source with `strlen` for the result, which reads past the line. Copy those with [[mem_copy]] and store the `0` yourself: `mem_copy buf, rax, rdx` then `mov byte [buf + len], 0` (see [[Recipe - Count Words with a Map]]).
 
 ## Under the hood
 [[nk_str_copy]] copies byte by byte, writes the zero, then measures `SRC` with [[nk_strlen]] for the return value.

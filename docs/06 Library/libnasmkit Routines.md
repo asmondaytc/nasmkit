@@ -45,6 +45,31 @@ aliases:
   - nk_mem_eq
   - nk_parse_sdec
   - nk_parse_hex
+  - nk_mem_alloc
+  - nk_mem_alloc_zero
+  - nk_mem_free
+  - nk_mem_realloc
+  - nk_mem_size
+  - nk_vec_init
+  - nk_vec_add
+  - nk_vec_push
+  - nk_vec_at
+  - nk_vec_pop
+  - nk_vec_remove
+  - nk_vec_clear
+  - nk_vec_free
+  - nk_oom
+  - nk_map_init
+  - nk_map_slotn
+  - nk_map_setn
+  - nk_map_getn
+  - nk_map_deln
+  - nk_map_next
+  - nk_map_free
+  - nk_map_slot
+  - nk_map_set
+  - nk_map_get
+  - nk_map_del
 ---
 # libnasmkit Routines
 
@@ -99,6 +124,14 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_next_token` | `lib/str.asm` | [[next_token]] | next delimited field |
 | `nk_parse_sdec`, `nk_parse_hex` | `lib/str.asm` | [[parse_sdec]], [[parse_hex]] | parse signed decimal / hex |
 | `nk_mem_copy`, `nk_mem_set`, `nk_mem_eq` | `lib/str.asm` | [[mem_copy]], [[mem_set]], [[mem_eq]] | copy (overlap-safe) / fill / compare bytes |
+| `nk_mem_alloc` | `lib/heap.asm` | [[mem_alloc]] | allocate a block |
+| `nk_mem_alloc_zero` | `lib/heap.asm` | [[mem_alloc_zero]] | allocate a zeroed block |
+| `nk_mem_realloc` | `lib/heap.asm` | [[mem_realloc]] | resize a block |
+| `nk_mem_free` | `lib/heap.asm` | [[mem_free]] | release a block (checks for double/invalid frees) |
+| `nk_mem_size` | `lib/heap.asm` | [[mem_size]] | usable size of a block |
+| `nk_vec_init` … `nk_vec_free` | `lib/vec.asm` | [[vec_init]], [[vec_push]], [[vec_add]], [[vec_at]], [[vec_pop]], [[vec_remove]], [[vec_clear]], [[vec_free]] | growable arrays |
+| `nk_oom` | `lib/vec.asm` | none (internal) | "out of memory" exit shared by vec and map |
+| `nk_map_init` … `nk_map_free` | `lib/map.asm` | [[map_init]], [[map_set]], [[map_get]], [[map_slot]], [[map_del]], the `n` forms, [[map_next]], [[map_free]] | hash maps |
 
 ## lib/io.asm
 
@@ -270,6 +303,81 @@ All routines take NUL-terminated strings unless a length is given, make no syste
 ### nk_mem_eq
 `long nk_mem_eq(const void *a, const void *b, unsigned long n)` → 1 if the `n` bytes are equal (also for `n` = 0), else 0.
 
+## lib/heap.asm
+The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) in that note. Not thread-safe.
+
+### nk_mem_alloc
+`void *nk_mem_alloc(long size)`. A 16-byte aligned block of at least `size` bytes, or 0 if `mmap` fails. Wrapped by [[mem_alloc]].
+
+### nk_mem_alloc_zero
+`void *nk_mem_alloc_zero(long size)`. [[nk_mem_alloc]] then [[nk_mem_set]] over `size` bytes. Wrapped by [[mem_alloc_zero]].
+
+### nk_mem_realloc
+`void *nk_mem_realloc(void *p, long size)`. `p` = 0 allocates; `size` = 0 frees and returns 0; a block that still fits is returned unchanged; big → bigger uses `mremap`; otherwise allocate, copy the old capacity, free. Returns 0 if out of memory, leaving `p` valid. Wrapped by [[mem_realloc]].
+
+### nk_mem_free
+`void nk_mem_free(void *p)`. `p` = 0 does nothing. Checks the tag at `[p - 8]`: a double free or a pointer that is not a live block writes a message to stderr and raises `SIGABRT`. Small blocks go on their class's free list; big blocks are unmapped. Wrapped by [[mem_free]].
+
+### nk_mem_size
+`long nk_mem_size(void *p)`. The capacity stored at `[p - 16]` (after the same tag check). Wrapped by [[mem_size]].
+
+## lib/vec.asm
+Growable arrays for [[vec.inc]]. All take `Vec *v` in `rdi`. Growth goes through [[nk_mem_realloc]]; failure ends in `nk_oom`.
+
+### nk_vec_init
+`void nk_vec_init(Vec *v, long esize)`. Empty vector. Wrapped by [[vec_init]].
+
+### nk_vec_add
+`void *nk_vec_add(Vec *v)`. Grows if full (capacity 8, then doubling), clears the new item, returns its address. Wrapped by [[vec_add]].
+
+### nk_vec_push
+`void *nk_vec_push(Vec *v, long value)`. [[nk_vec_add]], then stores the low `min(esize, 8)` bytes of `value`. Wrapped by [[vec_push]].
+
+### nk_vec_at
+`void *nk_vec_at(Vec *v, long i)`. Address of item `i`, or 0 if `i >= len` (unsigned). Wrapped by [[vec_at]].
+
+### nk_vec_pop
+`void *nk_vec_pop(Vec *v)`. Removes the last item and returns its address, or 0 if empty. Wrapped by [[vec_pop]].
+
+### nk_vec_remove
+`void nk_vec_remove(Vec *v, long i)`. Moves items `i+1…` down with [[nk_mem_copy]]; out-of-range `i` does nothing. Wrapped by [[vec_remove]].
+
+### nk_vec_clear
+`void nk_vec_clear(Vec *v)`. `len = 0`. Wrapped by [[vec_clear]].
+
+### nk_vec_free
+`void nk_vec_free(Vec *v)`. Frees the items' block, zeroes `data`, `len`, `cap`. Wrapped by [[vec_free]].
+
+### nk_oom
+Not a function to call: the shared exit for the collections when memory runs out. Writes `nasmkit: out of memory (vec)` to stderr and ends through [[nk_exit]] with status 1 (so a [[term_raw]] terminal is restored).
+
+## lib/map.asm
+Hash maps for [[map.inc]]; design (FNV-1a, linear probing, tombstones, growth at 3/4) in that note. All take `Map *m` in `rdi`.
+
+### nk_map_init
+`void nk_map_init(Map *m)`. Empty map. Wrapped by [[map_init]].
+
+### nk_map_slotn
+`long *nk_map_slotn(Map *m, const char *key, long len)`. Address of the key's value, adding the key (copied, NUL appended) with value 0 if absent; `rdx` = 1 if it was added. Grows the table first when `(used + 1) * 4 > cap * 3`. Wrapped by [[map_slotn]].
+
+### nk_map_setn
+`void nk_map_setn(Map *m, const char *key, long len, long value)`. [[nk_map_slotn]] and a store. Wrapped by [[map_setn]].
+
+### nk_map_getn
+`long nk_map_getn(Map *m, const char *key, long len)`. `rax` = value, `rdx` = 1 if found (0 and 0 if not). Wrapped by [[map_getn]].
+
+### nk_map_deln
+`long nk_map_deln(Map *m, const char *key, long len)`. Frees the key copy, marks the slot deleted; `rax` = 1 if the key was there. Wrapped by [[map_deln]].
+
+### nk_map_next
+`char *nk_map_next(Map *m, long *iter)`. Next live entry from slot `*iter`: `rax` = key, `rdx` = value, `rcx` = key length; `rax` = 0 at the end. Wrapped by [[map_next]].
+
+### nk_map_free
+`void nk_map_free(Map *m)`. Frees every key and the slot table, then re-initialises. Wrapped by [[map_free]].
+
+### nk_map_slot, nk_map_set, nk_map_get, nk_map_del
+The same with a NUL-terminated key: `(Map *m, const char *key [, long value])`. They measure the key with [[nk_strlen]] and jump to the `n` routine. Wrapped by [[map_slot]], [[map_set]], [[map_get]], [[map_del]].
+
 ## Calling the routines from assembly
 The macros are thin wrappers: [[print_udec]] is `__nk_load_c STDOUT, VALUE` then `call nk_fput_udec`. You can make the same calls yourself, which is useful when the arguments are already in the right registers.
 
@@ -386,11 +494,14 @@ $(LIB): $(LIBOBJ)
 | a run-time [[term_ansi.inc]] macro, or [[term_hide_cursor]] / [[term_show_cursor]] / [[term_alt_screen]] / [[term_main_screen]] (they set a flag in `term.o`) | `term.o`, plus `io.o` (`term.o` uses `nk_utoa` and `nk_exit_hook`) |
 | any [[fmt.inc]] macro | `fmt.o` (about 2.4 KB of code, no other object) |
 | any [[str.inc]] macro | `str.o`, plus `io.o` (`str.o` uses `nk_strlen`) |
+| any [[heap.inc]] macro | `heap.o` (about 740 bytes of code), plus `io.o` and `str.o` (`nk_fput_hex` for its error message, `nk_mem_set`/`nk_mem_copy`) |
+| any [[vec.inc]] macro | `vec.o` (about 340 bytes), plus `heap.o`, `io.o`, `str.o` |
+| any [[map.inc]] macro | `map.o` (about 880 bytes), plus `heap.o`, `vec.o` (for `nk_oom`), `io.o`, `str.o` |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]

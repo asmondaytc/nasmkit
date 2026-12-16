@@ -1,0 +1,101 @@
+---
+tags: [layer]
+---
+# map.inc
+
+Hash maps from string keys to 64-bit values: counting words, looking up names, settings, symbol tables.
+
+```nasm
+%include "map.inc"
+```
+
+Includes [[syscalls.inc]]; memory comes from [[heap.inc]] (linked automatically, no libc needed).
+
+## The Map struct
+
+A map is a 32-byte header you place anywhere (`resb Map_size`). `[M + Map.count]` is the number of keys. The other fields (`.slots`, `.cap`, `.used`) belong to the implementation.
+
+## Macros
+
+Keys can be NUL-terminated strings (left column) or pointer + length (right column), which is what [[next_token]], [[str_trim]] and [[read_line]] give.
+
+| NUL-terminated key | pointer + length key | What it does |
+|---|---|---|
+| [[map_set]] `M, KEY, VALUE` | [[map_setn]] `M, PTR, LEN, VALUE` | store, adding or replacing |
+| [[map_get]] `M, KEY` | [[map_getn]] `M, PTR, LEN` | rax = value, rdx = 1 if found |
+| [[map_slot]] `M, KEY` | [[map_slotn]] `M, PTR, LEN` | rax = address of the value (added with 0 if new) |
+| [[map_del]] `M, KEY` | [[map_deln]] `M, PTR, LEN` | remove; rax = 1 if it was there |
+
+and [[map_init]], [[map_next]] (walk all entries), [[map_free]].
+
+## How it works
+
+- **Hashing:** FNV-1a (64-bit) over the key's bytes.
+- **Table:** open addressing in one array of 32-byte slots (`key`, `length`, `hash`, `value`); the slot count is a power of two (16 at first). A key's search starts at `hash & (cap - 1)` and moves to the next slot until it finds the key or an empty slot (linear probing). Comparing the stored hash and length first means the bytes are compared only for real candidates.
+- **Deleting** leaves a marker (a *tombstone*) in the slot, so keys that were placed after it are still found; new keys can reuse marked slots.
+- **Growing:** when keys plus markers would fill more than 3/4 of the table, it doubles and every key is placed again; markers disappear. The check happens on every [[map_set]] / [[map_slot]] call, before the lookup, so even storing to an existing key can trigger it.
+- **Keys are copied** (with a NUL appended) into heap blocks the map owns: the caller's buffer can be reused right away, and keys returned by [[map_next]] print with `%s`. Values are plain qwords and are never freed by the map.
+
+## Rules
+
+- A value address from [[map_slot]] is valid until the next `map_set`/`map_slot` on that map.
+- [[map_next]] walks in **arbitrary order**; sort the entries yourself if order matters (see [[Recipe - Count Words with a Map]]).
+- Do not call `map_set`/`map_slot` during a walk; reading and deleting are fine.
+- Running out of memory stops the program with a message (exit status 1).
+
+## A complete program
+
+The environment variables (`envp`, after `argv` on the stack at [[Program Entry - _start vs main|_start]]) as a map from name to value, with keys given as pointer + length so nothing is copied by hand:
+
+```nasm
+; map_env.asm - the environment as a map: NAME -> pointer to the value
+%include "map.inc"
+%include "str.inc"
+%include "fmt.inc"
+
+section .bss
+env:    resb Map_size
+
+section .text
+global _start
+_start:
+    map_init env
+    mov rax, [rsp]                  ; argc
+    lea rbx, [rsp + 16 + rax*8]     ; envp: after argv and its NULL
+.each:
+    mov r12, [rbx]                  ; "NAME=value"
+    test r12, r12
+    jz .ask
+    str_chr r12, '='
+    test rax, rax
+    jz .next
+    lea rcx, [rax + 1]              ; the value
+    sub rax, r12                    ; length of NAME
+    map_setn env, r12, rax, rcx
+.next:
+    add rbx, 8
+    jmp .each
+.ask:
+    print "%d variables\n", qword [env + Map.count]
+    map_get env, "HOME"
+    print "HOME  = %s\n", rax
+    map_get env, "SHELL"
+    print "SHELL = %s\n", rax
+    map_get env, "NOPE"
+    print "NOPE  found: %d\n", rdx
+    map_free env
+    sys_exit 0
+```
+```text
+$ ./build/map_env
+3 variables
+HOME  = /home/you
+SHELL = /bin/bash
+NOPE  found: 0
+```
+
+(Run here with `env -i HOME=/home/you SHELL=/bin/bash LANG=C ./build/map_env`.)
+
+## See also
+- [[Recipe - Count Words with a Map]]
+- [[vec.inc]], [[heap.inc]], [[str.inc]]

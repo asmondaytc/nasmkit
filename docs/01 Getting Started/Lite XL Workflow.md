@@ -14,7 +14,7 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | F9 | `nasmkit:debug-edb` | build, then open the program in edb |
 | Shift+F9 | `nasmkit:debug-gdb` | build, then run `gdb -q -tui` on it in a terminal |
 | Ctrl+F7 | `nasmkit:show-log` | open the full output of the last build |
-| Ctrl+Alt+N | `nasmkit:new-program` | new program from a template (see [[Starting a Program with nknew]]) |
+| Ctrl+Alt+N | `nasmkit:new-program` | new program or project from a template (see [[Starting a Program with nknew]]) |
 
 The commands are also in the command palette (Ctrl+Shift+P): type `nasmkit`.
 
@@ -40,6 +40,10 @@ Things that are **not** jumped to:
 ### The build log (Ctrl+F7)
 
 The full output of the last build is kept in `~/.config/lite-xl/nasmkit_last_build.log` and Ctrl+F7 opens it as a document. It contains the `nasm` and `ld`/`gcc` command lines, every warning and error, and the `built:` line. If no build has run yet, the status bar says `nasmkit: no build log yet`.
+
+### Projects
+
+F7 hands the current file to nkbuild, and nkbuild looks for an `nkproject` file in the file's directory and the directories above it. In a [[Multi-file Projects|project]], F7 on **any** file builds the whole project (only the changed sources are reassembled), F5 runs `build/NAME` of the project, and F9/Shift+F9 debug it. Errors in any project file move the cursor to that file. The `project` template of Ctrl+Alt+N creates a project directory and opens its `src/main.asm`.
 
 ## Running (F5)
 
@@ -123,6 +127,7 @@ keymap.add({ ["ctrl+r"] = "nasmkit:run" })
 | A warning `Using CommandView:enter in a deprecated way` in the log | Lite XL prints this when *some* plugin uses the pre-2.1 prompt API. The current `nasmkit.lua` uses the new API, so the warning comes from another plugin or from an old copy of `nasmkit.lua` (a copied file instead of the symlink). See [[Troubleshooting#Lite XL deprecation warnings (CommandView)]]. |
 
 ## See also
+- [[Multi-file Projects]]
 - [[Your First Program]]
 - [[Building with nkbuild]]
 - [[Starting a Program with nknew]]
