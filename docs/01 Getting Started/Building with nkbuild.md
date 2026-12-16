@@ -59,7 +59,7 @@ The `build/` directory is created if needed. It does not matter which directory 
 3. Checks whether the binary is up to date ([[#Incremental builds]]). If it is, prints `nkbuild: NAME is up to date` and stops.
 4. Assembles with `nasm`.
 5. Links with `ld` or `gcc`.
-6. Removes NASM's internal macro labels (`..@123.next0`) from the program's symbol table with `objcopy --wildcard --strip-symbol='..@*'`, so that gdb backtraces and [[crash_report]] name the real function. The debug line information is not touched.
+6. Removes NASM's internal macro labels (`..@123.next0`) and all local labels (`scan.loop`) from the program's symbol table with `objcopy --wildcard --strip-symbol='..@*' --strip-symbol='*.*'`, so that gdb backtraces and [[crash_report]] name the function that contains the code. The debug line information is not touched; set gdb breakpoints by `file:line`.
 7. Prints `built: PATH`.
 
 Every command is printed with a leading `+ ` before it runs.

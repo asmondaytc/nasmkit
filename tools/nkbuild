@@ -207,6 +207,8 @@ fi
 # Drop the internal labels NASM's local macros create (..@123.next0): debug
 # line info is unchanged, but gdb backtraces and crash reports then name the
 # real function instead of a label inside it.
-objcopy --wildcard --strip-symbol='..@*' "$bin" 2>/dev/null || true
+# Local labels (proc.loop, check_block.report) go too, so a crash inside
+# one is reported under the function that contains it.
+objcopy --wildcard --strip-symbol='..@*' --strip-symbol='*.*' "$bin" 2>/dev/null || true
 
 echo "built: $bin"

@@ -165,11 +165,12 @@ _start:
   nasmkit: mem_free/mem_realloc: block already freed (double free): 0x7f6f4d7cf010
 
   *** crash: SIGABRT (the program stopped itself: assert, double free, ...)
-    at heap.asm:199 in check_block.report
+    at heap.asm:199 in check_block
     called from heap.asm:207 in nk_mem_free
     called from twice.asm:17 in _start
   ```
-  The call `mem_free qword [block]` in `release` is not listed, `_start`'s call of `release` is. (`check_block.report` is a local label inside the library routine `check_block`.)
+  The call `mem_free qword [block]` in `release` is not listed, `_start`'s call of `release` is.
+- Functions are named after their enclosing label: [[Building with nkbuild|nkbuild]] removes NASM's internal `..@` labels and all `.local` labels from the linked program (the line information stays), so a crash at `.loop` inside `scan` is reported `in scan`. Use `file:line` (not a local label) to set gdb breakpoints.
 - **addr2line** (binutils) must be installed; without it, or if the program has no debug information, the report lists bare addresses (`at 0x401010`, `called from 0x401032`). nkbuild always assembles with `-g -F dwarf`.
 - In a program that uses the C library, output still in C's `printf` buffer is **not** printed when the program crashes into a pipe or a file (a terminal gets each line at once). The handler cannot flush libc's buffers safely.
 - Signals the program handles itself, or that nasmkit installed elsewhere (SIGINT etc. from [[term_raw]]), are not affected. Running under gdb, gdb stops at the signal first; `continue` then shows the report.

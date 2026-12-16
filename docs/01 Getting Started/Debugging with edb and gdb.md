@@ -30,7 +30,7 @@ Often that is enough. When it is not (you need the values *before* the crash, or
 
 ### Function names in backtraces
 
-NASM's macros create internal labels such as `..@123.next0` (every `.if`, loop and `print` literal has some). They are real symbols, so gdb and addr2line used to name a crash "in ..@86.next0" instead of the proc. [[Building with nkbuild|nkbuild]] now removes them after linking (`objcopy --wildcard --strip-symbol='..@*'`); the debug line information is untouched. A backtrace names the procs:
+NASM's macros create internal labels such as `..@123.next0` (every `.if`, loop and `print` literal has some). They are real symbols, so gdb and addr2line used to name a crash "in ..@86.next0" instead of the proc. [[Building with nkbuild|nkbuild]] now removes them after linking, together with local labels such as `scan.loop` (`objcopy --wildcard --strip-symbol='..@*' --strip-symbol='*.*'`); the debug line information is untouched, so break on `file:line` rather than on a local label. A backtrace names the procs:
 
 ```text
 #0  divide () at /home/you/asm/c.asm:18

@@ -214,7 +214,7 @@ proc game_autopilot
 endproc
 
 ; hit_bricks() - if the ball overlaps a brick: remove it, score, bounce on
-; the axis with the smaller overlap. One brick per step.
+; the axis with the smaller overlap (every brick it overlaps breaks).
 proc hit_bricks
     uses rbx, r12, r13, r14
     local hits, hit_col, hit_row
