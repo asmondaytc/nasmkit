@@ -12,10 +12,10 @@
 ;      threads (0 = one per CPU; this thread works too); returns when all
 ;      are done; rax = the number of threads used
 ;
-;  A thread is one mmap: a guard page (no access: running off the stack
-;  faults at once), a 64 KiB signal stack (so crash_report can still report
-;  a stack overflow in the thread), the stack, and the handle (an NkThread)
-;  at the top. clone() with CLONE_VM ... CLONE_THREAD shares everything;
+;  A thread is one mmap: a guard page, a 64 KiB signal stack (so
+;  crash_report can still report a stack overflow in the thread), a second
+;  guard page right below the stack (running off the stack faults at once),
+;  the stack, and the handle (an NkThread) at the top. clone() with CLONE_VM ... CLONE_THREAD shares everything;
 ;  CLONE_CHILD_CLEARTID makes the kernel clear the thread id and wake a
 ;  futex when the thread ends, which is what thread_join waits on.
 ;  The threads run nasmkit code: there is no libc thread setup (no TLS), so a
@@ -62,7 +62,7 @@ nk_thread_start:
     jnz .sized
     mov edx, DEFAULT_STACK
 .sized:
-    add rdx, ALTSTACK + 4096 + 4095
+    add rdx, ALTSTACK + 2 * 4096 + 4095
     and rdx, -4096
     mov rbx, rdx                        ; length
     xor edi, edi
@@ -76,11 +76,17 @@ nk_thread_start:
     test rax, rax
     js .out
     mov r8, rax                         ; base
-    ; the guard page
+    ; the guard pages: below the signal stack, and below the stack
     push r8
     mov rdi, r8
     mov esi, 4096
     xor edx, edx                        ; PROT_NONE
+    mov eax, SYS_mprotect
+    syscall
+    mov r8, [rsp]
+    lea rdi, [r8 + 4096 + ALTSTACK]
+    mov esi, 4096
+    xor edx, edx
     mov eax, SYS_mprotect
     syscall
     pop r8
@@ -134,9 +140,13 @@ nk_thread_start:
     mov eax, SYS_sigaltstack
     syscall
     and rsp, -16
+    sub rsp, 16
+    mov [rsp], rbx                      ; the handle, kept on the stack: the
+                                        ; function may (wrongly) change rbx
     xor ebp, ebp                        ; the end of the rbp chain (crash reports)
     mov rdi, [rbx + NkThread.arg]
     call [rbx + NkThread.func]
+    mov rbx, [rsp]
     mov [rbx + NkThread.result], rax
     xor edi, edi
     mov eax, SYS_exit                   ; this thread only (not exit_group)

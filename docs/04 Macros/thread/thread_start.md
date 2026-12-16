@@ -94,7 +94,7 @@ The four sums run at the same time; the results are printed after [[thread_join]
     ; rdi = FUNC, rsi = ARG, rdx = STACK
     call nk_thread_start                ; lib/thread.asm
 ```
-[[nk_thread_start]] maps one block: a guard page, the signal stack, the stack, and the handle (an `NkThread`: function, argument, result, the mapping, the thread id) at the top. Then `clone` with `CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID`. The new thread sets up its signal stack (`sigaltstack`), calls `FUNC(ARG)`, stores `rax` in the handle and ends with the `exit` system call (this thread only).
+[[nk_thread_start]] maps one block: a guard page, the signal stack, a second guard page right below the stack, the stack, and the handle (an `NkThread`: function, argument, result, the mapping, the thread id) at the top. Then `clone` with `CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID`. The new thread sets up its signal stack (`sigaltstack`), calls `FUNC(ARG)`, stores `rax` in the handle and ends with the `exit` system call (this thread only).
 
 ## See also
 - [[thread_join]], [[parallel_for]], [[thread_id]], [[cpu_count]]

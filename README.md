@@ -65,6 +65,7 @@ include/            %include these from your programs
                     path_join/base/dir/ext, file_type/file_size/is_dir, glob_match
   net.inc           TCP without libc: resolve (hosts + DNS), tcp_connect/listen/accept, timeouts
   hash.inc          xxh64 (fast, ~16 GB/s) and sha256 (SHA-NI or plain): memory, streams, files
+  thread.inc        threads, futex mutex, atomics, parallel_for (no libc)
   spawn.inc         run other programs: run, run_cmd, run_capture, pipe_run, spawn/wait_pid, timeouts
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
   random.inc        seeded or OS-seeded random numbers, unbiased ranges
@@ -352,12 +353,13 @@ Every push is tested on GitHub (Debian sid) by `.github/workflows/test.yml`.
 on the same data (see `docs/09 Reference/Benchmark - Assembly, C++ and Python.md`).
 On a Ryzen 5 5600X: the assembly program is 32 KiB and needs nothing else
 (C++: 50 KiB plus 13.6 MiB of libraries; Python: 22 MiB with the
-interpreter), starts in 0.16 ms (C++ 0.85 ms, Python 10.4 ms), uses the
-least memory, and its xxh64 runs at 16.4 GB/s (g++: 12.5 GB/s). On many
-small files it is slightly faster than C++ (265 against 276 ms); on large
-amounts of data assembly and C++ take the same time, because the kernel's
-copying dominates; Python is 2-3 times slower with hashlib and 16 times
-with a hash written in Python.
+interpreter), starts in 0.15 ms (C++ 0.89 ms, Python 9.7 ms), uses the
+least memory, and its xxh64 runs at 17.1 GB/s (g++: 12.6 GB/s). On many
+small files it is ahead of C++ (264 against 294 ms); on large amounts of
+data assembly and C++ take the same time, because the kernel's copying
+dominates, also on all 12 threads (78 against 81 ms for 1.5 GiB). Python
+is 2-3 times slower with hashlib and 16 times with a hash written in
+Python; its threads help only on large files.
 
 ## License
 

@@ -75,7 +75,8 @@ The cost: each block takes at least one page (4 KiB) of memory and two kernel me
 - **Running off the end of a big block** crashes at once too: each big block is followed by an inaccessible guard page. (Within the last page, up to 4095 bytes past the requested size, the overrun lands in unused room and is not noticed.)
 - **How big blocks are kept:** nasmkit reserves 1 TiB of *addresses* (no memory) at the first big allocation and hands blocks out from it in increasing order; `ps` and `top` show this as a large VSZ, which costs nothing. Each live big block takes two of the kernel's memory mappings (`vm.max_map_count`, usually 65530); past that limit, or under a small `ulimit -v`, big blocks fall back to plain mappings with the weaker checks.
 - **Writing before or after a block** damages a neighbour's header; the damage shows up later, at a [[mem_free]], as "not a block from mem_alloc".
-- **Not thread-safe.** nasmkit programs are single-threaded.
+- **Thread-safe** once a thread has been started with [[thread_start]]: every call then takes one lock (about 50 ns more); before that there is no locking at all.
+- **Small blocks** come from one reserved area of addresses (64 GiB, memory only when used), so [[mem_free]] checks a pointer with two comparisons; a small `mem_alloc` + `mem_free` pair takes about 20 ns. If the area cannot be reserved (`ulimit -v`, strict overcommit), each chunk gets its own mapping and a pointer is checked with the `mincore` system call instead.
 - **Alignment** is 16 bytes, enough for SSE loads like [[MOVAPS]].
 
 ## A complete program

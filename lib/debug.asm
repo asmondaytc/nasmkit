@@ -19,7 +19,6 @@ flag_letters: db "C.P.A.ZSTIDO"         ; bits 0..11 (. = reserved)
 assert_fmt: db "%s:%d: assertion failed: %s\n", 0
 
 section .bss
-flagbuf: resb 32
 
 section .text
 global nk_dump_regs, nk_assert_fail
@@ -54,10 +53,12 @@ global nk_dump_regs, nk_assert_fail
 %define D_FILE 152
 nk_dump_regs:
     mov r11, rsp                        ; base for the saved values
+    sub rsp, 32                         ; the flag letters (on the stack:
+                                        ; threads may dump at the same time)
     ; flags as letters: set flags show their letter, clear ones show '-'
     mov rax, [r11 + D_FLAGS]
     lea rsi, [flag_letters]
-    lea rdi, [flagbuf]
+    lea rdi, [r11 - 32]
     xor ecx, ecx
 .flag:
     mov dl, [rsi + rcx]
@@ -103,14 +104,14 @@ nk_dump_regs:
     mov rax, [r11 + D_FLAGS]
     and eax, 0xFFF
     mov [rsp + 18 * 8], rax
-    lea rax, [flagbuf]
+    lea rax, [r11 - 32]
     mov [rsp + 19 * 8], rax
     mov edi, STDERR
     lea rsi, [dump_fmt]
     mov rdx, rsp
     mov ecx, 20
     call nk_vfprint
-    add rsp, 21 * 8
+    add rsp, 21 * 8 + 32
     ret
 
 ; -----------------------------------------------------------------------------

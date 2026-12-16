@@ -145,7 +145,7 @@ The original `envp` cannot be found later without [[args_init]] (by the time a m
 - **[[spawn]] without [[wait_pid]] leaves zombies.** Collect every background child.
 - **A grandchild can keep a pipe open.** [[run_capture]] reads until end-of-file; a background process started by the program (`sh -c "daemon &"`) that inherits the pipe keeps it open. Redirect its output (`daemon >/dev/null &`).
 - **[[run_timeout]] and [[kill_pid]] reach only the one process,** not the programs it started.
-- **Not for threads or signal handlers.** Like the rest of the library, these routines are not thread-safe, and must not be called from a signal handler.
+- **Not for threads or signal handlers.** These routines are not thread-safe (most of the library is: see [[thread.inc]]), and must not be called from a signal handler.
 
 ## See also
 - [[Recipe - Run Other Programs]], [[Recipe - Run Another Program]] (the raw system calls)

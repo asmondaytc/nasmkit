@@ -177,7 +177,6 @@ Not safe without a lock of your own:
 - **C library functions inside a thread:** there is no libc thread setup (no thread-local storage, no `errno` of its own), so `printf`, `malloc` and the rest may crash or misbehave. Threads must run nasmkit code and system calls only, also in `main` programs. The main thread of a `main` program may of course call C as usual.
 - **Terminal and screen state:** [[term_raw]], [[term_restore]], the screen-mode flags behind [[term_cleanup]], and ncurses belong to the whole process. Let one thread own the terminal.
 - [[spawn.inc]]: its routines are not thread-safe; run other programs from one thread.
-- [[dump_regs]] formats the flags in a static buffer: two threads dumping at the same moment can mix that part. Fine for debugging one thread at a time.
 
 ## Stacks and the guard page
 Each thread gets one memory mapping (1 MiB of stack by default, the `STACK` argument of [[thread_start]] to change it):
@@ -186,10 +185,11 @@ Each thread gets one memory mapping (1 MiB of stack by default, the `STACK` argu
 |---|---|---|
 | guard page | 4 KiB | no access: touching it crashes |
 | signal stack | 64 KiB | where the crash report runs |
+| guard page | 4 KiB | right below the stack: running off the stack crashes here |
 | stack | `STACK` | grows down from the top |
 | handle | 48 bytes | function, argument, result, the mapping, the thread id |
 
-A thread that recurses too deep or puts a huge buffer on its stack runs down off its stack and hits the guard page: an immediate `SIGSEGV` at the guilty instruction, instead of silently writing over other memory. Because each thread has its own signal stack, [[crash_report]] can still run and show where it happened; the tests check exactly that. Running down first passes through the 64 KiB signal stack (it lies between the stack and the guard page), so in fact a thread has `STACK` + 64 KiB before it crashes; do not count on the extra.
+A thread that recurses too deep or puts a huge buffer on its stack runs down off its stack and hits the guard page: an immediate `SIGSEGV` at the guilty instruction, instead of silently writing over other memory. Because each thread has its own signal stack, [[crash_report]] can still run and show where it happened; the tests check exactly that. The guard page lies directly below the stack, so the crash comes after `STACK` bytes (the test with a 64 KiB stack faults 64.9 KiB below the handle), and the signal stack below it is never overwritten.
 
 [[thread_join]] gives the whole mapping back, which is why a handle must not be used after it.
 

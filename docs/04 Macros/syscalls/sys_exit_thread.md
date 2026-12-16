@@ -55,7 +55,7 @@ child ended with status 5
 
 ## Notes
 - **[[sys_exit]] uses `exit_group` (231)**, which ends every thread of the process. `sys_exit_thread` uses plain `exit` (60), which ends only the calling thread; the process ends when its last thread does.
-- Use it at the end of a thread you started yourself with `clone` (through [[sys]]); calling [[sys_exit]] there would end the whole program.
+- Use it at the end of a thread you started yourself with `clone` (through [[sys]]); calling [[sys_exit]] there would end the whole program. [[thread_start]] does all of this for you.
 - In a program with one thread both macros behave the same.
 - Like [[sys_exit]], nothing is flushed: libc's stdio buffers are lost.
 

@@ -12,27 +12,40 @@ The same program, the duplicate finder of [[Application - dupes]] in its report 
 | | Assembly | C++ (-O2) | Python |
 |---|---|---|---|
 | **Program size** (stripped) | **32.5 KiB**, nothing else needed | 50.5 KiB + 13.6 MiB of shared libraries (9.1 MiB static) | 6.8 KiB script + 22.2 MiB interpreter and modules |
-| **Start, print, exit** | **0.16 ms** | 0.85 ms (static: 0.39 ms) | 10.4 ms |
-| **dupes on an empty folder** | **0.30 ms**, 2.0 MiB | 1.46 ms, 7.9 MiB | 13.9 ms, 18.6 MiB |
-| **40,000 small files** | **265 ms** | 276 ms (static 272 ms) | 545 ms (hashlib) / 4.7 s (pure Python hash) |
-| **8,000 files, 693 MiB** | 114 ms, **3.7 MiB** | 115 ms, 9.3 MiB | 279 ms, 22.4 MiB |
-| **24 × 64 MiB** | 323 ms, **2.2 MiB** | 313 ms, 8.1 MiB | 962 ms (SHA-256), 18.9 MiB |
-| **xxh64, 1 GiB in memory** | **16.4 GB/s** | 12.5 GB/s (also with -O3 -march=native) | 0.03 GB/s in pure Python |
-| **SHA-256, 1 GiB** | 2.30 GB/s | 2.29 GB/s (OpenSSL) | 2.30 GB/s (hashlib = OpenSSL) |
+| **Start, print, exit** | **0.15 ms** | 0.89 ms (static: 0.36 ms) | 9.7 ms |
+| **dupes on an empty folder** | **0.29 ms**, 2.0 MiB | 1.48 ms, 7.9 MiB | 13.2 ms, 18.7 MiB |
+| **40,000 small files** | **264 ms** | 294 ms (static 321 ms) | 530 ms (hashlib) / 4.7 s (pure Python hash) |
+| **8,000 files, 693 MiB** | **108 ms**, **3.8 MiB** | 116 ms, 9.1 MiB | 272 ms, 23.0 MiB |
+| **24 × 64 MiB** | 285 ms, **2.1 MiB** | 274 ms, 8.2 MiB | 918 ms (SHA-256), 18.9 MiB |
+| **All 12 threads, 24 × 64 MiB** | **78 ms** | 81 ms | 212 ms (hashlib threads) |
+| **xxh64, 1 GiB in memory** | **17.1 GB/s** | 12.6 GB/s (also with -O3 -march=native) | 0.03 GB/s in pure Python |
+| **SHA-256, 1 GiB** | 2.29 GB/s | 2.29 GB/s (OpenSSL) | 2.30 GB/s (hashlib = OpenSSL) |
 
 ## What it shows
 
 **Size and starting up are where assembly wins by far.** The assembly program is a 32 KiB file that needs nothing else; it starts, prints and exits in 0.16 ms, about 5 times faster than dynamically linked C++ (which has to load and relocate libstdc++, libcrypto and libc first) and 65 times faster than Python (which starts an interpreter and imports modules). A static C++ build starts fast too (0.39 ms) but is 9 MiB, because it carries OpenSSL and the C++ library inside. For tools that run often and briefly (a shell prompt helper, a build step run thousands of times, a hook), that difference is everything.
 
-**For real work, assembly and C++ are even.** On 693 MiB of files both take 114 ms, on 1.5 GiB 313-323 ms. The time is not in either program: about two thirds of it is *system* time, the kernel copying file data from its cache into the program's buffer. The program's own share (user time, about 100-120 ms for 1.5 GiB) is close in both.
+**For real work, assembly and C++ are even.** On 693 MiB of files 108 against 116 ms, on 1.5 GiB 285 against 274 ms. The time is not in either program: about two thirds of it is *system* time, the kernel copying file data from its cache into the program's buffer. The program's own share (user time, about 100-120 ms for 1.5 GiB) is close in both.
 
-**Assembly's hash loop really is faster.** In memory, nasmkit's xxh64 runs at 16.4 GB/s against 12.5 GB/s for the same algorithm compiled by g++ at -O2, -O3 or -O3 -march=native alike: the assembly version handles two 32-byte blocks per loop pass, so the CPU can overlap more independent multiplications. It shows only when hashing is the bottleneck, not when the kernel's copying is.
+**Assembly's hash loop really is faster.** In memory, nasmkit's xxh64 runs at 17.1 GB/s against 12.6 GB/s for the same algorithm compiled by g++ at -O2, -O3 or -O3 -march=native alike: the assembly version handles two 32-byte blocks per loop pass, so the CPU can overlap more independent multiplications. It shows only when hashing is the bottleneck, not when the kernel's copying is.
 
-**Many small files: assembly is now ahead** (265 ms against 276 ms, 272 ms for static C++), after a library fix this benchmark pointed at. The first run had C++ ahead (275 against 293 ms, with twice the page faults). The cause was not assembly but [[vec_sort]]: a merge sort that moved whole 104-byte items in every pass, one call per item, through a temporary copy of the array on fresh pages each time. It now sorts 8-byte pointers and moves each item about once, and keeps its scratch memory between calls: the five sorts of 40,000 items went from 42 ms to 23 ms (as fast as C's `qsort`), page faults from 5,397 to 2,513, peak memory from 14.3 to 11.2 MiB. [[vec_sort_unstable]] (an in-place introsort) was added at the same time. The lesson: a benchmark against another language measures the libraries as much as the language.
+**Many small files: assembly is ahead** (264 ms against 294 ms, 321 ms for static C++), after a library fix this benchmark pointed at. The first run had C++ ahead (275 against 293 ms, with twice the page faults). The cause was not assembly but [[vec_sort]]: a merge sort that moved whole 104-byte items in every pass, one call per item, through a temporary copy of the array on fresh pages each time. It now sorts 8-byte pointers and moves each item about once, and keeps its scratch memory between calls: the five sorts of 40,000 items went from 42 ms to 23 ms (as fast as C's `qsort`), page faults from 5,397 to 2,513, peak memory from 14.3 to 11.2 MiB. [[vec_sort_unstable]] (an in-place introsort) was added at the same time. The lesson: a benchmark against another language measures the libraries as much as the language.
 
-**Memory: assembly uses the least.** 2.2 MiB for the large files against 8.1 MiB for C++ (dynamic; the libraries' pages count too) and 18.9 MiB for Python.
+**Memory: assembly uses the least.** 2.1 MiB for the large files against 8.2 MiB for C++ (dynamic; the libraries' pages count too) and 18.9 MiB for Python.
 
-**Python is fast exactly where it is not Python.** Its SHA-256 runs at the same 2.29 GB/s as assembly and C++, because `hashlib` *is* OpenSSL, the same code C++ calls. Written in Python itself, the same xxh64 runs at 0.03 GB/s, about 520 times slower than assembly. The Python version of dupes is 2-3 times slower than the others with hashlib (the per-file work is Python code), and 16 times slower with the pure-Python hash. Its start-up alone (10.4 ms) is longer than assembly's whole run on an empty folder.
+**Using all cores** (`-j 0`: [[thread.inc]] in assembly, `std::thread` in C++, `concurrent.futures` in Python; 6 cores with 2 threads each):
+
+| | 40,000 small files | 693 MiB mixed | 24 × 64 MiB |
+|---|---|---|---|
+| Assembly, 1 thread → 12 | 264 → 116 ms (2.3×) | 108 → 54 ms (2.0×) | 285 → 78 ms (3.7×) |
+| C++, 1 thread → 12 | 294 → 120 ms (2.5×) | 116 → 64 ms (1.8×) | 274 → 81 ms (3.4×) |
+| Python hashlib, 1 → 12 threads | 530 → 1499 ms (0.35×) | 272 → 345 ms (0.8×) | 918 → 212 ms (4.3×) |
+| Python hashlib, 1 → 12 processes | 530 → 443 ms (1.2×) | 272 → 313 ms (0.9×) | 918 → 312 ms (2.9×) |
+| Python, xxh64 in Python, 1 → 12 threads | 4.7 → 6.7 s (0.7×) | | |
+
+Assembly and C++ scale the same way and stay level: the hashing and comparing spread over the cores, but walking the folders is still one thread, which limits the gain on many small files, and on large files the six cores' shared memory bandwidth for copying file data is the limit. Python shows its two ways to use cores: threads only help where its C code (hashlib, reading files) lets go of the interpreter lock, which is on large files; on many small files they make it *three times slower*, because the threads mostly wait for the lock and switch. Processes avoid the lock but pay to start a dozen Python interpreters and to send every task and result through a pipe, which eats most of the gain on small work. With the hash written in Python, threads cannot help at all.
+
+**Python is fast exactly where it is not Python.** Its SHA-256 runs at the same 2.29 GB/s as assembly and C++, because `hashlib` *is* OpenSSL, the same code C++ calls. Written in Python itself, the same xxh64 runs at 0.03 GB/s, about 520 times slower than assembly. The Python version of dupes is 2-3 times slower than the others with hashlib (the per-file work is Python code), and 16 times slower with the pure-Python hash. Its start-up alone (9.7 ms) is longer than assembly's whole run on an empty folder.
 
 **SHA-256 ties everywhere** because all three use the CPU's SHA instructions (SHA-NI): nasmkit's own code, and OpenSSL in C++ and Python.
 
@@ -58,5 +71,5 @@ bench/
 `python3 bench/run.py --quick` takes one minute; `--check` only builds and compares the answers (part of [[Running the Tests]]).
 
 ## See also
-- [[Application - dupes]], [[hash.inc]], [[vec_sort]], [[heap.inc]]
+- [[Application - dupes]], [[hash.inc]], [[vec_sort]], [[heap.inc]], [[thread.inc]], [[Recipe - Use All CPU Cores]]
 - [[Building with nkbuild#Static linking: programs to give away]]

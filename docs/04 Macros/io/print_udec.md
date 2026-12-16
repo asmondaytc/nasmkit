@@ -57,7 +57,7 @@ The pid differs on each run.
 - No newline is added. Follow with [[print_nl]] or `print_lit 10`.
 - To print a 32-bit or 8-bit value, zero-extend it into a 64-bit register first: `mov eax, dword [x]` or `movzx eax, byte [b]`, then `print_udec rax`.
 - The output is written immediately, unbuffered. Many small prints mean many system calls; this is fine for normal programs.
-- The routine formats into one static buffer, so it is not safe to call from two threads at once.
+- The number is built on the caller's stack, so threads may print at the same time.
 - Keep values you need in rbx, rbp or r12–r15 across the call. See [[Clobbered Registers]].
 
 ## Under the hood

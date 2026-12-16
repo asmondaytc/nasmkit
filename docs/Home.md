@@ -80,6 +80,7 @@ Each include file is a layer. Include only what a program needs.
 | [[dir.inc]] | directories, whole-tree walks, paths, shell patterns (`glob_match`) | nothing |
 | [[net.inc]] | TCP clients and servers: names (hosts file, DNS), `tcp_connect`, `tcp_listen`/`tcp_accept`, sending and receiving with timeouts | nothing |
 | [[hash.inc]] | fingerprints: `xxh64` (fast, for finding equal data) and `sha256` (tamper-proof, SHA-NI when present), of memory, streams and files | nothing |
+| [[thread.inc]] | threads without libc: `thread_start`/`thread_join`, a mutex, atomic operations, `parallel_for` over all cores | nothing |
 | [[spawn.inc]] | run other programs: wait, capture output, feed input, pipes, background jobs with time limits | nothing |
 | [[args.inc]] | command-line arguments and environment variables (`arg`, `env_get`) | nothing |
 | [[time.inc]] | clocks, `sleep_ms`, dates (`time_format`, UTC) | nothing |
@@ -153,6 +154,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 - [[Recipe - SDL2 Game Loop]]
 - [[Recipe - TCP Server]]
 - [[Recipe - TCP Client and Server]]: a line protocol with net.inc (names, timeouts, fork per client)
+- [[Recipe - Use All CPU Cores]]: `parallel_for`, measured speedups
 - [[Recipe - Walk a Directory Tree]]: every file below a directory, with `dir_walk`
 - [[Recipe - Run Other Programs]]: run, capture output, feed input, pipelines, time limits ([[spawn.inc]])
 - [[Recipe - Run Another Program]]: the same with fork, execve and wait4 by hand

@@ -67,6 +67,7 @@
 %define HOLD_MAX        (HOLD_BYTES / 16)       ; entries (a power of two)
 %define FREE_FILL       0xDD
 %define FREE_FILL8      0xDDDDDDDDDDDDDDDD
+%define SMALL_AREA      (1 << 36)               ; 64 GiB of addresses for small blocks
 %define MODE_NORMAL     1
 %define MODE_DEBUG      2
 
@@ -81,6 +82,11 @@ reg_next:   resq 1                      ; next free address in the newest region
 reg_end:    resq 1
 no_regions: resb 1                      ; 1 = reserving failed: use plain mmap
 heap_mode:  resb 1                      ; 0 = not decided yet
+small_state: resb 1                     ; 0: not yet, 1: the area exists, 2: none
+alignb 8
+small_start: resq 1                     ; the small-block area: chunks are
+small_next:  resq 1                     ; handed out up to small_next
+small_end:   resq 1
 alignb 8
 hold_ring:  resq HOLD_MAX               ; freed small blocks, oldest first
 hold_first: resq 1                      ; index of the oldest
@@ -189,6 +195,62 @@ heap_init:
     pop r13
     pop r12
     pop rbx
+    ret
+
+; small_chunk() -> rax = a new CHUNK of readable, writable memory, or -errno
+;   Chunks come one after another from one reserved area (SMALL_AREA bytes
+;   of addresses, memory only when touched: MAP_NORESERVE), so check_block
+;   can tell a small block's address from two comparisons. If the area
+;   cannot be reserved (ulimit -v) or is full, a chunk gets its own mapping
+;   (and check_block asks the kernel instead).
+small_chunk:
+    cmp byte [small_state], 1
+    je .take
+    ja .own                             ; 2: no area
+    ; reserve the area, once
+    xor edi, edi
+    mov rsi, SMALL_AREA
+    mov edx, PROT_READ | PROT_WRITE
+    mov r10d, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE
+    mov r8, -1
+    xor r9d, r9d
+    mov eax, SYS_mmap
+    syscall
+    test rax, rax
+    js .no_area
+    mov [small_start], rax
+    mov [small_next], rax
+    ; no transparent huge pages here: one would make the first small block
+    ; cost 2 MiB of memory; 4 KiB pages are used as they are touched
+    push rax
+    mov rdi, rax
+    mov rsi, SMALL_AREA
+    mov edx, 15                         ; MADV_NOHUGEPAGE
+    mov eax, SYS_madvise
+    syscall
+    pop rax
+    mov rcx, SMALL_AREA
+    add rcx, rax
+    mov [small_end], rcx
+    mov byte [small_state], 1
+.take:
+    mov rax, [small_next]
+    lea rcx, [rax + CHUNK]
+    cmp rcx, [small_end]
+    ja .own                             ; full: plain mappings from now on
+    mov [small_next], rcx
+    ret
+.no_area:
+    mov byte [small_state], 2
+.own:
+    xor edi, edi
+    mov esi, CHUNK
+    mov edx, PROT_READ | PROT_WRITE
+    mov r10d, MAP_PRIVATE | MAP_ANONYMOUS
+    mov r8, -1
+    xor r9d, r9d
+    mov eax, SYS_mmap
+    syscall
     ret
 
 ; find_region(rdi = user pointer) -> rax = index of the region holding it,
@@ -338,6 +400,15 @@ check_block:
     jnz .unmapped                       ; blocks are 16-byte aligned
     cmp rdi, 4096
     jb .unmapped
+    ; in the small-block area, below what has been handed out? Then its
+    ; header can be read: no system call needed (the common case)
+    mov rax, rdi
+    sub rax, 16
+    cmp rax, [small_start]
+    jb .not_small
+    cmp rdi, [small_next]
+    jbe .read_tag
+.not_small:
     ; inside a region? Then the bitmap knows whether the block whose header
     ; is on this page is live (a freed block must not be read: no access)
     call find_region                    ; rax = region index, or -1
@@ -452,18 +523,12 @@ m_alloc:
     lea r9, [r8 + rcx + 16]             ; header + capacity
     cmp r9, [chunk_end]
     jbe .take
-    ; new chunk (the rest of the old one is left unused)
+    ; new chunk (the rest of the old one is left unused): the next piece of
+    ; the small-block area, or, without one, a mapping of its own
     push rax
     push rcx
     push rdi
-    xor edi, edi
-    mov esi, CHUNK
-    mov edx, PROT_READ | PROT_WRITE
-    mov r10d, MAP_PRIVATE | MAP_ANONYMOUS
-    mov r8, -1
-    xor r9d, r9d
-    mov eax, SYS_mmap
-    syscall
+    call small_chunk
     pop rdi
     pop rcx
     test rax, rax
