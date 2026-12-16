@@ -336,6 +336,12 @@
         j%[__nk_ccf] %2
       %endif
     %else
+      ; "=" is not an operator here: the comparison is "=="
+      __nk_strfind %%trim, "="
+      %if __nk_pos
+        %strcat %%m "condition ", %%trim, ": use == to compare (= alone is not a comparison)"
+        %fatal %%m
+      %endif
       ; an operator without spaces around it is a mistake, not an operand
       %assign %%bad 0
       %rep 1

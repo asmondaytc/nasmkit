@@ -39,6 +39,8 @@
 #  tools/nksizecheck warns about memory operands without a size;
 #  tools/nklint about registers read after a macro or call changed them
 #  (NK_NO_LINT=1 turns it off; "; nklint: ok" silences one line).
+#  NASM's messages go through tools/nkerrors, which explains mistakes with
+#  nasmkit macros (wrong number of arguments, misspelled names).
 # =============================================================================
 set -euo pipefail
 shopt -s nullglob globstar
@@ -209,8 +211,16 @@ for src in "${sources[@]}"; do
         [[ -n "${NK_NO_LINT:-}" ]] || python3 -I "$ROOT/tools/nklint" "$src" || true
         # Assemble from the source's own directory: relative %include/incbin
         # paths then mean the same wherever nkbuild is started from.
-        (cd "$srcdir" && run nasm -f elf64 -g -F dwarf -w+error=number-overflow -I "$ROOT/include/" "${incdirs[@]}" \
-            -I "$srcdir/" -MD "${obj%.o}.d" -MT "$obj" -o "$obj" "$src")
+        # (a wrong number of macro arguments is an error; nkerrors makes the
+        # messages about macros clearer: "`str_eq` takes 2 arguments ...")
+        msgs="$(mktemp)"
+        if (cd "$srcdir" && run nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi \
+            -I "$ROOT/include/" "${incdirs[@]}" \
+            -I "$srcdir/" -MD "${obj%.o}.d" -MT "$obj" -o "$obj" "$src" 2>"$msgs"); then nasm_ok=1; else nasm_ok=0; fi
+        python3 -I "$ROOT/tools/nkerrors" < "$msgs" >&2 || nasm_ok=0
+        rm -f "$msgs"
+        (( nasm_ok )) || rm -f "$obj"
+        (( nasm_ok )) || exit 1
         rebuilt=1
     fi
 done

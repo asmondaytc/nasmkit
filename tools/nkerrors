@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""nkerrors - make NASM's messages about nasmkit macros clearer.
+
+    nasm ... 2>&1 | nkerrors        (nkbuild does this)
+
+Reads NASM's output and passes every line through, rewriting the ones that
+are hard to understand when the cause is a nasmkit macro:
+
+  wrong number of arguments   "multi-line macro `sys_write' exists, but not
+                              taking 2 parameters" + "instruction expected"
+      ->  error: `sys_write` takes 3 arguments, not 2:  sys_write FD, BUF, LEN
+          (nk doc sys_write)
+  a macro with no arguments   "label `vec_push' alone on a line without a
+                              colon might be in error"
+      ->  error: `vec_push` needs arguments: vec_push V, VALUE
+  a misspelled name           "instruction expected, found `prnt ...'"
+      ->  ... adds: did you mean `print`?
+  an undefined symbol         "symbol `foo' not defined" -> adds a hint
+                              (a label in another file needs extern ...)
+
+Lines stay in the form FILE:LINE: error: MESSAGE, so editors (and the
+Lite XL plugin) still find them. Exit status: 1 if it turned a NASM
+warning into an error (a macro name that NASM took for a label), else 0.
+"""
+import difflib
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+HOME = {}                                       # macro -> the .inc defining it
+
+
+def load_macros():
+    """name -> (min args, max args or None, syntax line or None)"""
+    macros = {}
+    for f in sorted(os.listdir(os.path.join(ROOT, "include"))):
+        if not f.endswith(".inc"):
+            continue
+        for line in open(os.path.join(ROOT, "include", f), errors="replace"):
+            m = re.match(r"\s*%i?macro\s+([A-Za-z_.][\w.]*)\s+(\d+)(?:-(\d+|\*))?(\+)?", line)
+            if not m or m.group(1).startswith("__"):
+                continue
+            lo = int(m.group(2))
+            hi = lo if m.group(3) is None else (None if m.group(3) == "*" else int(m.group(3)))
+            if m.group(4):
+                hi = None                       # greedy last parameter
+            name = m.group(1)
+            old = macros.get(name)
+            if old:                             # several definitions: widen
+                lo = min(lo, old[0])
+                hi = None if hi is None or old[1] is None else max(hi, old[1])
+            macros[name] = (lo, hi, None)
+            HOME.setdefault(name, f)
+    notes = os.path.join(ROOT, "docs", "04 Macros")
+    if os.path.isdir(notes):
+        for d in os.listdir(notes):
+            for f in os.listdir(os.path.join(notes, d)):
+                n = f[:-3]
+                key = n if n in macros else "." + n if "." + n in macros else None
+                if key is None:
+                    continue
+                text = open(os.path.join(notes, d, f), errors="replace").read()
+                m = re.search(r"^## Syntax\s*\n```[a-z]*\n(.*?)\n```", text, re.M | re.S)
+                if m:
+                    lines = [l.strip() for l in m.group(1).split("\n") if l.strip() and not l.strip().startswith(";")]
+                    macros[key] = macros[key][:2] + (" | ".join(lines[:3]),)
+    return macros
+
+
+def count(lo, hi):
+    if hi == lo:
+        return "%d argument%s" % (lo, "" if lo == 1 else "s")
+    if hi is None:
+        return "%d or more arguments" % lo
+    return "%d to %d arguments" % (lo, hi)
+
+
+def args_on_line(path, lineno, name):
+    """how many arguments `name` gets on that source line (None: unknown)"""
+    try:
+        text = open(path, errors="replace").read().split("\n")[lineno - 1]
+    except (OSError, IndexError):
+        return None
+    m = re.match(r"\s*(?:[\w.]+:\s*)?" + re.escape(name) + r"\b(.*)$", text)
+    if not m:
+        return None
+    rest, out, depth, q = m.group(1), [], 0, None
+    cur = ""
+    for ch in rest:
+        if q:
+            cur += ch
+            if ch == q:
+                q = None
+            continue
+        if ch == ";":
+            break
+        if ch in "'\"`":
+            q = ch
+        elif ch in "[(":
+            depth += 1
+        elif ch in "])":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            out.append(cur)
+            cur = ""
+            continue
+        cur += ch
+    if cur.strip():
+        out.append(cur)
+    return len([a for a in out if a.strip()]) if out else 0
+
+
+def suggest(word, macros):
+    near = difflib.get_close_matches(word, list(macros), n=3, cutoff=0.75)
+    return near
+
+
+def main():
+    macros = load_macros()
+    lines = sys.stdin.read().split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    out = []
+    raised = [False]
+    skip_next_expected = set()                 # (file, line) already explained
+    for line in lines:
+        m = re.match(r"^(.*?):(\d+): (warning|error): (.*)$", line)
+        if not m:
+            out.append(line)
+            continue
+        where, kind, msg = "%s:%s" % (m.group(1), m.group(2)), m.group(3), m.group(4)
+        # wrong number of arguments for a macro
+        k = re.match(r"multi-line macro `([^']+)' exists, but not taking (\d+) parameters?", msg)
+        if k and k.group(1) in macros:
+            name, given = k.group(1), int(k.group(2))
+            lo, hi, syn = macros[name]
+            text = "`%s` takes %s, not %d" % (name, count(lo, hi), given)
+            if syn:
+                text += ":  %s" % syn
+            text += "  (nk doc %s)" % name.lstrip(".")
+            out.append("%s: error: %s" % (where, text))
+            skip_next_expected.add(where)
+            continue
+        k = re.match(r"label `([^']+)' alone on a line without a colon might be in error", msg)
+        if k and k.group(1) in macros:
+            name = k.group(1)
+            lo, hi, syn = macros[name]
+            if where in skip_next_expected:
+                continue
+            if lo == 0:
+                # it takes no arguments, so it was not defined at all here
+                out.append("%s: error: `%s` is a nasmkit macro from %s: is %%include \"%s\" missing? "
+                           "(without it, this line is only a label)" % (where, name, HOME.get(name, "?"), HOME.get(name, "?")))
+            else:
+                out.append("%s: error: `%s` needs %s%s  (nk doc %s)" % (where, name, count(lo, hi),
+                           (":  " + syn) if syn else "", name.lstrip(".")))
+            skip_next_expected.add(where)
+            raised[0] = True                    # a warning became an error
+            continue
+        k = re.match(r"instruction expected, found `([^ ']+)", msg)
+        if k:
+            if where in skip_next_expected:
+                continue                        # explained above
+            word = k.group(1)
+            if word in macros:
+                # a nasmkit macro with the wrong number of arguments: count
+                # them on the source line itself
+                given = args_on_line(m.group(1), int(m.group(2)), word)
+                lo, hi, syn = macros[word]
+                if given is not None and (given < lo or (hi is not None and given > hi)):
+                    text = "`%s` takes %s, not %d" % (word, count(lo, hi), given)
+                    if syn:
+                        text += ":  %s" % syn
+                    out.append("%s: error: %s  (nk doc %s)" % (where, text, word.lstrip(".")))
+                    continue
+                # the right count: then its include file is missing
+                out.append("%s: error: %s - `%s` is a nasmkit macro from %s: is %%include \"%s\" missing?"
+                           % (where, msg, word, HOME.get(word, "?"), HOME.get(word, "?")))
+                continue
+            near = suggest(word, macros)
+            if near and word not in macros:
+                msg += " - no instruction or nasmkit macro `%s`: did you mean %s?" % (
+                    word, " or ".join("`%s`" % n for n in near))
+                out.append("%s: %s: %s" % (where, kind, msg))
+                continue
+        k = re.match(r"symbol `([^']+)' not defined", msg)
+        if k:
+            sym = k.group(1)
+            hint = " (a label, procedure or variable that does not exist: misspelled? If it is in another file, declare it there with global and here with extern, or %include its header"
+            near = suggest(sym, macros)
+            if near:
+                hint += "; a macro named like it: %s" % ", ".join("`%s`" % n for n in near)
+            hint += ")"
+            out.append("%s: %s: %s%s" % (where, kind, msg, hint))
+            continue
+        out.append(line)
+    for l in out:
+        print(l)
+    return 1 if raised[0] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

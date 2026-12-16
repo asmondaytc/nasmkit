@@ -33,7 +33,7 @@ Search this page (Ctrl+F) for a few words of your message. Assembler messages ha
 | garbage after the text you wrote | [[#Garbage after print_lit (rdx clobbered)]] |
 | `Unknown error` from `eprint_errno` | [[#eprint_errno prints Unknown error]] |
 | `macro argument ... uses rsp` | [[#rsp-relative macro arguments]] |
-| `fatal: condition ... needs a size`, `put spaces around the operator`, `.endif without a matching .if`, `unclosed .while before endproc`, `proc inside a proc`… | [[#proc and control-flow errors]] |
+| `fatal: condition ... needs a size`, `put spaces around the operator`, `use == to compare`, `.endif without a matching .if`, `unclosed .while before endproc`, `proc inside a proc`… | [[#proc and control-flow errors]] |
 | `rbx` or `r12`–`r15` changed after `invoke` | [[#Wrong values in rbx or r12–r15 after invoke returns]] |
 | `printf` output appears late or out of order | [[#printf output out of order or missing]] |
 | `cannot open display`, `No available video device` | [[#No display]] |
@@ -97,24 +97,22 @@ section .text
 
 ### instruction expected
 
-```text
-/home/you/asm/typo.asm:5: error: instruction expected, found `print_udecc rax'
-/home/you/asm/noinc.asm:4: error: instruction expected, found `sys_exit 0'
-```
-
-**Cause:** NASM did not recognise the first word as an instruction or a macro. Either the macro name is misspelt, or the include file that defines it is missing (`sys_exit` without `%include "syscalls.inc"`, `print_udec` with only `syscalls.inc` instead of `io.inc`).
-
-With the **wrong number of arguments**, NASM adds a warning that names the macro:
+NASM did not recognise the first word as an instruction or a macro. [[Building with nkbuild|nkbuild]] passes NASM's messages through `tools/nkerrors`, which says which of the usual causes it is:
 
 ```text
-/home/you/asm/argc2.asm:7: warning: multi-line macro `sys_write' exists, but not taking 2 parameters [-w+pp-macro-params-multi]
-/home/you/asm/argc2.asm:7: error: instruction expected, found `sys_write 1'
+/home/you/asm/argc2.asm:6: error: instruction expected, found `print_udecc rax' - no instruction or nasmkit macro `print_udecc`: did you mean `print_udec` or `eprint_udec` or `print_sdec`?
+/home/you/asm/noinc.asm:4: error: instruction expected, found `sys_exit 0' - `sys_exit` is a nasmkit macro from syscalls.inc: is %include "syscalls.inc" missing?
 ```
 
+**Cause:** a misspelt name, or the include file that defines the macro is missing (`sys_exit` without `%include "syscalls.inc"`, `print_udec` with only `syscalls.inc` instead of `io.inc`).
+
+A **wrong number of arguments** is an error too (nkbuild makes NASM's warning `pp-macro-params-multi` one), shown with the macro's syntax:
+
 ```text
-/home/you/asm/ccall7.asm:6: warning: multi-line macro `ccall' exists, but not taking 8 parameters [-w+pp-macro-params-multi]
-/home/you/asm/ccall7.asm:6: error: instruction expected, found `ccall f'
+/home/you/asm/argc2.asm:5: error: `sys_write` takes 3 arguments, not 2:  sys_write FD, BUF, COUNT  (nk doc sys_write)
 ```
+
+(Plain NASM, without nkbuild, says `warning: multi-line macro `sys_write' exists, but not taking 2 parameters` and `error: instruction expected, found `sys_write 1'`; a macro called with no arguments at all only gets `warning: label `vec_push' alone on a line without a colon might be in error` and does nothing.)
 
 **Fix:** check the spelling and the `%include`; check the argument count in the macro's note (the **Syntax** section). [[ccall]] takes at most six arguments; for more, see [[Stack Alignment#Writing a call by hand]]. Optional arguments have defaults: [[sys_open]] takes 2 or 3, [[print_hex]] 1 or 2.
 

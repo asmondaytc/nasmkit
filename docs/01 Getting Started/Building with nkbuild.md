@@ -85,6 +85,18 @@ trap_clobber.asm:13: warning: rax is read here, but `print_lit` on line 12 chang
 
 The build continues. `NK_NO_LINT=1 nkbuild ...` turns it off; `; nklint: ok` at the end of a line accepts that one line.
 
+## Clearer messages
+
+NASM's own messages go through `tools/nkerrors`, which explains the mistakes people make with the kit's macros, in the same `FILE:LINE: error:` form (so the editor still jumps to them):
+
+```text
+prog.asm:5: error: `sys_write` takes 3 arguments, not 2:  sys_write FD, BUF, COUNT  (nk doc sys_write)
+prog.asm:6: error: instruction expected, found `print_udecc rax' - no instruction or nasmkit macro `print_udecc`: did you mean `print_udec` or `eprint_udec` or `print_sdec`?
+prog.asm:4: error: instruction expected, found `sys_exit 0' - `sys_exit` is a nasmkit macro from syscalls.inc: is %include "syscalls.inc" missing?
+```
+
+A wrong number of macro arguments is an error (plain NASM only warns, and a macro called with no arguments silently becomes a label). See [[Troubleshooting#instruction expected]].
+
 ## The assemble command
 
 Always the same:
