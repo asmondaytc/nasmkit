@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **regex.inc**: regular expressions without libc (grep -E / Python re syntax on bytes: classes, \d \w \s \b, anchors, multiline, case-insensitive, counts, lazy quantifiers, groups). A Pike VM with leftmost-first matching like Python, so no backtracking: `(a*)*b` on 50 KB takes milliseconds. `regex_find_line` jumps to the required text with `mem_find` and tests lines with a lazy DFA. One compiled regex can be used by many threads at once.
 - **Clearer build errors**: nkbuild explains mistakes with macros: "`sys_write` takes 3 arguments, not 2:  sys_write FD, BUF, COUNT", "did you mean `print_udec`?", "is %include "syscalls.inc" missing?", "use == to compare" in `.if`. A wrong number of macro arguments is now an error (NASM only warned, and a macro without arguments silently became a label).
 - **buf.inc**: a growable byte buffer (string builder): `buf_str`, `buf_add`, `buf_byte`, numbers, `buf_print` (print's formatter writing straight into the buffer, never cut), `buf_write`/`buf_flush` (short writes and signals handled), `buf_cstr`, `buf_reserve`/`buf_commit` for direct writes.
 - **ini.inc**: read INI configuration files: `ini_load`/`ini_parse` (bad lines reported with their number), `ini_get`, `ini_get_num`, `ini_get_bool` with defaults, `ini_count`/`ini_at` to walk all keys.

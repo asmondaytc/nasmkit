@@ -83,6 +83,7 @@ Each include file is a layer. Include only what a program needs.
 | [[net.inc]] | TCP clients and servers: names (hosts file, DNS), `tcp_connect`, `tcp_listen`/`tcp_accept`, sending and receiving with timeouts | nothing |
 | [[hash.inc]] | fingerprints: `xxh64` (fast, for finding equal data) and `sha256` (tamper-proof, SHA-NI when present), of memory, streams and files | nothing |
 | [[thread.inc]] | threads without libc: `thread_start`/`thread_join`, a mutex, atomic operations, `parallel_for` over all cores | nothing |
+| [[regex.inc]] | regular expressions: search, groups, whole-string checks, grep-style line search; no backtracking, so linear time on any pattern | nothing |
 | [[spawn.inc]] | run other programs: wait, capture output, feed input, pipes, background jobs with time limits | nothing |
 | [[args.inc]] | command-line arguments and environment variables (`arg`, `env_get`) | nothing |
 | [[opts.inc]] | command-line options from a table: one line per option, `opts_parse` reads them, `-h` help and precise messages for free | nothing |
@@ -167,6 +168,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 - [[Recipe - Allocate Memory]]
 - [[Recipe - Dynamic Arrays]]: lists of records that grow
 - [[Recipe - Count Words with a Map]]: counting and lookups with a hash map
+- [[Recipe - Match Text with Regular Expressions]]: regex.inc from format checks to a grep with colors
 - [[Recipe - Build Output in a Buffer]]: output of any size without fixed arrays, written in big pieces
 - [[Recipe - Read a Config File]]: settings with defaults, line-numbered errors, unknown-key warnings
 - Split a program into several files: [[Multi-file Projects]]

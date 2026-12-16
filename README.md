@@ -70,6 +70,7 @@ include/            %include these from your programs
   net.inc           TCP without libc: resolve (hosts + DNS), tcp_connect/listen/accept, timeouts
   hash.inc          xxh64 (fast, ~16 GB/s) and sha256 (SHA-NI or plain): memory, streams, files
   thread.inc        threads, futex mutex, atomics, parallel_for (no libc)
+  regex.inc         regular expressions (grep -E / Python re syntax, groups), linear time; regex_find_line for grep
   spawn.inc         run other programs: run, run_cmd, run_capture, pipe_run, spawn/wait_pid, timeouts
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
   random.inc        seeded or OS-seeded random numbers, unbiased ranges
