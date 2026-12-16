@@ -44,6 +44,7 @@ $ ./build/tsize | cat
 ```
 
 ## Notes
+- **Without a terminal** (output into a file or a pipe, or from cron) the answer is 24 rows by 80 columns, a guess, not an error. To tell the two apart, ask [[is_tty]] `STDOUT` first.
 - The size changes when the user resizes the window. A full-screen program that calls `term_size` before every redraw (as `apps/todo` does) follows the new size at its next key press. (The kernel also sends `SIGWINCH` on a resize; nasmkit does not handle it.)
 - Save `rdx` before printing anything: [[print]] clobbers it. The example keeps `rax` in `rbx` and passes `rdx` straight to `print`, which reads its arguments before changing anything.
 

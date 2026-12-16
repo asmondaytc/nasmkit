@@ -23,6 +23,12 @@
 ;                           term_raw is active the terminal is restored
 ;  die, or_die and fail also run that cleanup (sys_exit does not).
 ;    eprint_errno           print strerror text for rax = -errno to stderr
+;    errno_str ERR          rax = that text as a NUL-terminated string (read
+;                           only), for ERR = -errno or errno: "No such file
+;                           or directory"; "Unknown error" for others
+;  Terminals:
+;    is_tty FD              rax = 1 if FD is a terminal, else 0 (a file, a
+;                           pipe, /dev/null, a closed FD), like isatty(3)
 ; =============================================================================
 
 %ifndef NASMKIT_IO_INC
@@ -33,7 +39,7 @@
 
 extern nk_strlen, nk_fput_udec, nk_fput_sdec, nk_fput_hex, nk_fput_cstr
 extern nk_parse_udec, nk_errno_str, nk_die_errno, nk_exit, nk_exit_hook
-extern nk_leave_screen
+extern nk_leave_screen, nk_is_tty
 
 %macro print_udec 1.nolist
   __nk_load_c STDOUT, %1
@@ -99,6 +105,17 @@ extern nk_leave_screen
   neg rdi
   call nk_errno_str
   eprint_cstr rax
+%endmacro
+%macro errno_str 1.nolist
+  __nk_load_c %1
+  mov rax, rdi
+  neg rdi                                 ; -errno -> errno; errno stays
+  cmovs rdi, rax
+  call nk_errno_str
+%endmacro
+%macro is_tty 1.nolist
+  __nk_load_c %1
+  call nk_is_tty
 %endmacro
 %macro fail 1+.nolist
   call nk_leave_screen                    ; so the message stays visible

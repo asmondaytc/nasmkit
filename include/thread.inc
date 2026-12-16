@@ -2,9 +2,11 @@
 ;  thread.inc - threads, locks and atomic operations, no libc      (nasmkit)
 ; =============================================================================
 ;  Runtime in libnasmkit.a (lib/thread.asm, lib/mutex.asm). Works in _start
-;  programs; threads run nasmkit code only (no C library calls in a thread:
-;  there is no libc thread setup). Macros clobber rax, rcx, rdx, rsi, rdi,
-;  r8-r11.
+;  programs and in main (libc) programs. The threads it starts run nasmkit
+;  code and system calls only: no C library calls inside them (there is no
+;  libc thread setup: no thread-local storage, no errno of their own); the
+;  main thread of a main program calls C as usual, also while they run.
+;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11.
 ;
 ;  Threads
 ;    thread_start FUNC, ARG [, STACK]   start FUNC(ARG) (C ABI: a proc works)

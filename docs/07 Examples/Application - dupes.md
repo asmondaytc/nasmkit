@@ -210,7 +210,8 @@ apps/dupes/
   include/dupes.inc    the layers, struc File (path, size, device, inode, time, hashes,
                        group), struc Group, states, externs
   src/scan.asm         the walk (dir_walk_parallel, or dir_walk for -j 1) and its callback:
-                       options -n -s -d -m, fstatat, one File per file (under scan_lock)
+                       options -n -s -d -m, fstatat into a struc Stat, one File per
+                       file (under scan_lock)
   src/match.asm        hard links, the four steps, groups; sort comparisons
   src/act.asm          -D / -L: choosing the copy to keep, the plan, asking, the
                        last check and the removal
@@ -218,6 +219,7 @@ apps/dupes/
                        alternate screen; drawn into a buffer, one write per screen)
   src/main.asm         the option table (opts.inc) and the checks it cannot express
                        (-D/-i/-L, -p/-q), the report, sizes like "4.2 MiB"
+                       (fmt_size)
 ```
 The result of `match_files` is kept apart from the report: a list of groups, each pointing at its files (sorted by group, then path). The delete mode and the chooser will work on that list.
 

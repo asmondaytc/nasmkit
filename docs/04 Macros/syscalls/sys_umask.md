@@ -34,7 +34,7 @@ Create a file under mask `027`, then restore the previous mask:
 cstr path, "/tmp/nk_umask_demo"
 
 section .bss
-st: resb STAT_SIZE
+st: resb Stat_size
 
 section .text
 global _start
@@ -45,7 +45,7 @@ _start:
     or_die "create"
     sys_close rax
     sys_stat path, st
-    mov r12d, [st + st_mode]
+    mov r12d, [st + Stat.st_mode]
     print_lit "0666 with umask 027 gives mode 0"
     mov rax, r12                    ; print the 3 octal digits
     shr rax, 6

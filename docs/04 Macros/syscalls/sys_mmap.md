@@ -42,7 +42,7 @@ Print a file by mapping it into memory (open, [[sys_fstat]] for the size, map, w
 %include "io.inc"
 
 section .bss
-st: resb STAT_SIZE
+st: resb Stat_size
 
 section .text
 global _start
@@ -55,7 +55,7 @@ _start:
     mov r12, rax                    ; r12 = fd
     sys_fstat r12, st
     or_die "fstat"
-    mov r13, [st + st_size]         ; r13 = size
+    mov r13, [st + Stat.st_size]         ; r13 = size
     test r13, r13
     jz .done                        ; mmap of length 0 fails: nothing to do
 

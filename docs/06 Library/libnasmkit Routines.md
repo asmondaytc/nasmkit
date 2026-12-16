@@ -11,6 +11,9 @@ aliases:
   - nk_fput_cstr
   - nk_parse_udec
   - nk_errno_str
+  - nk_is_tty
+  - nk_fmt_size
+  - nk_buf_size
   - nk_die_errno
   - nk_exit
   - nk_exit_hook
@@ -247,7 +250,9 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_fput_hex` | `lib/io.asm` | [[print_hex]] | print `0x` + hex |
 | `nk_fput_cstr` | `lib/io.asm` | [[print_cstr]], [[eprint_cstr]] | print a C string |
 | `nk_parse_udec` | `lib/io.asm` | [[parse_udec]] | parse unsigned decimal |
-| `nk_errno_str` | `lib/io.asm` | [[eprint_errno]] | errno → message text |
+| `nk_errno_str` | `lib/io.asm` | [[eprint_errno]], [[errno_str]] | errno → message text |
+| `nk_is_tty` | `lib/io.asm` | [[is_tty]] | is a descriptor a terminal |
+| `nk_fmt_size`, `nk_buf_size` | `lib/fmtsize.asm` | [[fmt_size]], [[buf_size]] | a size for people: `4.5 KiB` |
 | `nk_die_errno` | `lib/io.asm` | [[die]], [[or_die]] | print message and exit 1 |
 | `nk_exit` | `lib/io.asm` | [[quit]], [[fail]] (and via `nk_die_errno`) | run the exit hook, then `exit_group` |
 | `nk_exit_hook` | `lib/io.asm` | none (data) | pointer to a clean-up function, or 0 |
@@ -382,7 +387,10 @@ SSE2, 16 bytes per step: `pcmpeqb` against zero, `pmovmskb`, `bsf`. Every load i
 - In C, declare it returning `struct { unsigned long value; const char *end; }`: a two-qword struct comes back in `rax:rdx`.
 
 ### nk_errno_str
-`const char *nk_errno_str(long errnum)`. Takes a **positive** errno and returns a pointer to its message, or to `"Unknown error"` if it is not in the table. The messages are listed in [[Errno Values]].
+`const char *nk_errno_str(long errnum)`. Takes a **positive** errno and returns a pointer to its message, or to `"Unknown error"` if it is not in the table. The messages are listed in [[Errno Values]]. Wrapped by [[eprint_errno]] and [[errno_str]] (which also takes `-errno`).
+
+### nk_is_tty
+`long nk_is_tty(int fd)`. `rax` = 1 if `ioctl(fd, TCGETS)` succeeds (`fd` is a terminal), else 0, like `isatty(3)`; the terminal settings it reads go to a 72-byte area on its own stack and are dropped. Wrapped by [[is_tty]].
 
 ### nk_die_errno
 `void nk_die_errno(long errnum)`, never returns. Writes `<message> (errno N)` and a newline to stderr, then continues into [[#nk_exit]] with status 1. [[die]] and [[or_die]] first print your text and `": "`, then call it, giving `open: No such file or directory (errno 2)`. Because it never returns it does not preserve rbx. In a libc program, `printf` output still in libc's buffer is lost.
@@ -530,6 +538,15 @@ The parallel walk behind [[dir_walk_parallel]], built on [[#lib/queue.asm]] and 
 - `rax` = bytes appended; `[b + NkBuf.len]` is updated at the end.
 - Out of memory stops the program (as for every `buf` routine).
 - Wrapped by [[buf_print]].
+
+## lib/fmtsize.asm
+Sizes for people, behind [[fmt_size]] and [[buf_size]]. The rule (the same in both): below 1024 bytes `N B`; from 1024 one decimal and the largest binary unit (KiB, MiB, GiB, TiB, PiB, EiB) not larger than the size, the tenths rounded to the nearest (a half up, computed with a 128-bit product, so every 64-bit size works); a result of 1024.0 becomes 1.0 of the next unit.
+
+### nk_fmt_size
+`long nk_fmt_size(char *buf, unsigned long bytes)`. Writes the text and a NUL into `buf` (at most 11 bytes; `FMT_SIZE_MAX` = 16 is the room to give it); `rax` = its length (3 to 10). The digits come from [[#nk_utoa]]. Makes no system calls. Wrapped by [[fmt_size]].
+
+### nk_buf_size
+`void nk_buf_size(NkBuf *b, unsigned long bytes)`. [[nk_buf_reserve]] 16 bytes, [[#nk_fmt_size]] into them, [[nk_buf_commit]] the length (the NUL is not counted). Wrapped by [[buf_size]].
 
 ## lib/str.asm
 All routines take NUL-terminated strings unless a length is given, make no system calls and keep no state.

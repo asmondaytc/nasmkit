@@ -79,44 +79,67 @@ For [[sys_fcntl]].
 ```
 
 ## struct stat
-[[sys_stat]] and [[sys_fstat]] fill a 144-byte `struct stat`. `syscalls.inc` names its size and the two most used fields.
+[[sys_stat]], [[sys_fstat]] and [[sys_fstatat]] fill a 144-byte `struct stat`. `syscalls.inc` describes it as `struc Stat`, every field with its real size, so `[rbx + Stat.st_size]` is the size and [[nklint]] can check that each access reads as many bytes as the field has (a `mov eax, [rbx + Stat.st_size]` reads half of it).
 
-| Name | Value | Meaning |
+| Field | Offset | Size | Meaning |
+|---|---|---|---|
+| `Stat.st_dev` | 0 | 8 | device of the file system |
+| `Stat.st_ino` | 8 | 8 | inode number (with `st_dev`: which file this is) |
+| `Stat.st_nlink` | 16 | 8 | names (hard links) the file has |
+| `Stat.st_mode` | 24 | 4 | file type (`S_IFMT` bits) and permission bits |
+| `Stat.st_uid` | 28 | 4 | owner |
+| `Stat.st_gid` | 32 | 4 | group |
+| `Stat.pad0` | 36 | 4 | (padding) |
+| `Stat.st_rdev` | 40 | 8 | the device, for a device file |
+| `Stat.st_size` | 48 | 8 | size in bytes (a symbolic link: the length of its target) |
+| `Stat.st_blksize` | 56 | 8 | a good block size for I/O |
+| `Stat.st_blocks` | 64 | 8 | 512-byte blocks really used on disk |
+| `Stat.st_atime`, `Stat.st_atime_nsec` | 72, 80 | 8, 8 | last access: seconds since 1970, nanoseconds |
+| `Stat.st_mtime`, `Stat.st_mtime_nsec` | 88, 96 | 8, 8 | last change of the contents |
+| `Stat.st_ctime`, `Stat.st_ctime_nsec` | 104, 112 | 8, 8 | last change of the inode (owner, mode, links) |
+| `Stat.unused` | 120 | 24 | (reserved) |
+| `Stat_size` | 144 | | the whole struct: reserve this many bytes |
+
+The names are those of the kernel's `asm/stat.h` (C's `<sys/stat.h>` calls the times `st_atim.tv_sec` …); `make test` checks every offset against a C program's `offsetof`.
+
+The older names still work, and are plain numbers (so they also work in `%if`):
+
+| Name | Value | Same as |
 |---|---|---|
-| `STAT_SIZE` | 144 | `sizeof(struct stat)`: reserve this many bytes |
-| `st_mode` | 24 | offset of `st_mode` (dword): file type and permission bits |
-| `st_size` | 48 | offset of `st_size` (qword): size in bytes |
+| `STAT_SIZE` | 144 | `Stat_size` |
+| `st_mode` | 24 | `Stat.st_mode` |
+| `st_size` | 48 | `Stat.st_size` |
 
-The full x86-64 layout, for fields without a name in `syscalls.inc`:
+The file type is `st_mode & S_IFMT`:
 
-| Offset | Size | Field |
-|---|---|---|
-| 0 | 8 | `st_dev` |
-| 8 | 8 | `st_ino` |
-| 16 | 8 | `st_nlink` |
-| 24 | 4 | `st_mode` |
-| 28 | 4 | `st_uid` |
-| 32 | 4 | `st_gid` |
-| 40 | 8 | `st_rdev` |
-| 48 | 8 | `st_size` |
-| 56 | 8 | `st_blksize` |
-| 64 | 8 | `st_blocks` |
-| 72 | 16 | `st_atime` (seconds, nanoseconds) |
-| 88 | 16 | `st_mtime` |
-| 104 | 16 | `st_ctime` |
+| Name | Value | Type | `DT_*` ([[dir.inc]]) |
+|---|---|---|---|
+| `S_IFMT` | `0o170000` | the mask of the type bits | |
+| `S_IFREG` | `0o100000` | regular file | `DT_REG` (8) |
+| `S_IFDIR` | `0o040000` | directory | `DT_DIR` (4) |
+| `S_IFLNK` | `0o120000` | symbolic link | `DT_LNK` (10) |
+| `S_IFIFO` | `0o010000` | named pipe | `DT_FIFO` (1) |
+| `S_IFSOCK` | `0o140000` | Unix socket | `DT_SOCK` (12) |
+| `S_IFCHR` | `0o020000` | character device | `DT_CHR` (2) |
+| `S_IFBLK` | `0o060000` | block device | `DT_BLK` (6) |
 
-The file type is `st_mode & 0xF000`: `0x8000` regular file, `0x4000` directory, `0xA000` symbolic link, `0x1000` FIFO, `0xC000` socket.
+`(st_mode & S_IFMT) >> 12` is the `DT_*` number of the same type; [[stat_type]] gives it.
 
 ```nasm
 section .bss
-st: resb STAT_SIZE
+st: resb Stat_size
 section .text
     sys_stat path, st
     or_die "stat"
-    print_udec qword [st + st_size]         ; file size in bytes
+    print_udec qword [st + Stat.st_size]        ; file size in bytes
+    mov eax, [st + Stat.st_mode]                ; a dword field
+    and eax, S_IFMT
+    .if rax == S_IFDIR
+        print_lit " (a directory)"
+    .endif
 ```
 
-Do not confuse these field offsets with the `st_*` names in C: here `st_size` is the number 48, not a field access.
+In a [[proc]], `local st:Stat_size` puts one on the stack (a buffer per call, as threads need).
 
 ## struct iovec
 [[sys_readv]] and [[sys_writev]] take an array of these.

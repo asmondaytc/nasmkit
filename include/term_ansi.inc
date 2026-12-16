@@ -26,7 +26,8 @@
 ;                         TK_LEFT, TK_RIGHT, TK_HOME, TK_END, TK_INSERT,
 ;                         TK_DELETE, TK_PGUP, TK_PGDN, 27 for a lone Esc,
 ;                         -1 at end of input (decodes escape sequences)
-;    term_size            rax = rows, rdx = columns (24 x 80 if not a tty)
+;    term_size            rax = rows, rdx = columns (24 x 80 if stdout is
+;                         not a terminal: is_tty STDOUT tells, io.inc)
 ;    term_read_line BUF, SIZE  line input in raw mode (echo, Backspace,
 ;                         Enter); rax = length, or -1 on Esc / end of input
 ;

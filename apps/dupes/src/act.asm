@@ -26,10 +26,10 @@ mypid:      resq 1
 cur_file:   resq 1                      ; the copy being handled, or 0
 cur_ok:     resq 1                      ; 1 while all its names went fine
 cur_names:  resq 1                      ; its names in this group
-lst:        resb STAT_SIZE
+lst:        resb Stat_size
 tmppath:    resb PATH_MAX
 tmpdir:     resb PATH_MAX
-sizebuf:    resb 32
+sizebuf:    resb FMT_SIZE_MAX
 answer:     resb 16
 
 section .rodata
@@ -38,42 +38,8 @@ cstr r_oldest, "the oldest copy (-k oldest)"
 cstr r_newest, "the newest copy (-k newest)"
 cstr r_shortest, "the copy with the shortest path (-k shortest)"
 cstr r_first, "the first copy in path order (-k first)"
-units: db "KiB", 0, "MiB", 0, "GiB", 0, "TiB", 0
 
 section .text
-
-; human(n, buf): "123 B", "4.5 KiB" ... (as in main.asm)
-proc human2, n, buf
-    uses rbx, r12
-    mov rax, [n]
-    .if rax u< 1024
-        sprint qword [buf], 32, "%d B", rax
-        return
-    .endif
-    mov rbx, 1024
-    xor r12d, r12d
-    .while 1
-        mov rax, rbx
-        shl rax, 10
-        .break rax u> qword [n]
-        .break r12 >= 3
-        mov rbx, rax
-        inc r12
-    .endw
-    mov rax, [n]
-    mov rcx, 10
-    mul rcx
-    mov rcx, rbx
-    shr rcx, 1
-    add rax, rcx
-    adc rdx, 0
-    div rbx
-    xor edx, edx
-    mov rcx, 10
-    div rcx
-    lea rcx, [units + r12*4]
-    sprint qword [buf], 32, "%d.%d %s", rax, rdx, rcx
-endproc
 
 ; skip_dot(p) -> rax = p without leading "./"
 proc skip_dot, p
@@ -299,7 +265,7 @@ proc act_plan
             inc rbx
             .continue
         .endif
-        invoke human2, qword [r12 + Group.size], sizebuf
+        fmt_size sizebuf, qword [r12 + Group.size]
         print "%d identical files, %s each:\n", qword [r12 + Group.count], sizebuf
         xor r13d, r13d
         xor r15d, r15d                  ; the action of the file whose names these are
@@ -347,7 +313,7 @@ proc act_plan
         print_nl
         inc rbx
     .endw
-    invoke human2, qword [plan_bytes], sizebuf
+    fmt_size sizebuf, qword [plan_bytes]
     .if qword [nlnk] == 0
         print "Plan: delete %d files (%d names), freeing %s.\n", qword [plan_files], qword [plan_names], sizebuf
     .elseif qword [ndel] == 0
@@ -395,7 +361,7 @@ endproc
 proc same_as_scan, f
     uses rbx
     mov rbx, [f]
-    sys_fstatat AT_FDCWD, qword [rbx + File.path], lst, AT_SYMLINK_NOFOLLOW_
+    sys_fstatat AT_FDCWD, qword [rbx + File.path], lst, AT_SYMLINK_NOFOLLOW
     .if rax < 0
         return 0
     .endif
@@ -405,11 +371,11 @@ proc same_as_scan, f
             return 0
         .endif
     %endmacro
-    same ST_DEV, File.dev
-    same ST_INO, File.ino
-    same st_size, File.size
-    same ST_MTIME, File.mtime
-    same ST_MTIME_NS, File.mtns
+    same Stat.st_dev, File.dev
+    same Stat.st_ino, File.ino
+    same Stat.st_size, File.size
+    same Stat.st_mtime, File.mtime
+    same Stat.st_mtime_nsec, File.mtns
     return 1
 endproc
 
@@ -543,9 +509,9 @@ proc act_apply
                 .continue
             .endif
             ; the name must still be this same file
-            sys_fstatat AT_FDCWD, qword [r15 + File.path], lst, AT_SYMLINK_NOFOLLOW_
+            sys_fstatat AT_FDCWD, qword [r15 + File.path], lst, AT_SYMLINK_NOFOLLOW
             mov rcx, [cur_file]
-            mov rdx, [lst + ST_INO]
+            mov rdx, [lst + Stat.st_ino]
             .if rax < 0
                 mov qword [cur_ok], 0
                 invoke warn, qword [r15 + File.path], why_changed
@@ -575,7 +541,7 @@ proc act_apply
         invoke finish_current
         inc rbx
     .endw
-    invoke human2, qword [done_bytes], sizebuf
+    fmt_size sizebuf, qword [done_bytes]
     .if qword [plan_lnk] == 0
         print "Deleted %d files (%d names), freed %s.\n", qword [done_files], qword [done_names], sizebuf
     .elseif qword [plan_del] == 0

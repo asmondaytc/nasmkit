@@ -36,7 +36,7 @@ Grow a file to 1000 bytes, then cut it to 4:
 cstr path, "/tmp/nk_ftruncate_demo.txt"
 
 section .bss
-st: resb STAT_SIZE
+st: resb Stat_size
 
 section .text
 global _start
@@ -49,12 +49,12 @@ _start:
     or_die "ftruncate"
     sys_fstat rbx, st
     print_lit "after ftruncate 1000: "
-    print_udec qword [st + st_size]
+    print_udec qword [st + Stat.st_size]
     print_nl
     sys_ftruncate rbx, 4            ; shrink: keeps "some"
     sys_fstat rbx, st
     print_lit "after ftruncate 4: "
-    print_udec qword [st + st_size]
+    print_udec qword [st + Stat.st_size]
     print_nl
     sys_close rbx
     sys_unlink path

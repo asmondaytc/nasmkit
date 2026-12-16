@@ -17,7 +17,7 @@ It includes [[ccall.inc]] (and so [[syscalls.inc]]) and [[io.inc]], so [[jerr]],
 |---|---|
 | [[proc]] `NAME, args...` | start a function; up to 6 named arguments from `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` |
 | [[uses]] `REG, ...` | save callee-saved registers the function changes |
-| [[local]] `NAME, NAME:BYTES, ...` | named stack variables and buffers |
+| [[local]] `NAME, NAME:BYTES, ...` | named stack variables and buffers (`st:Stat_size`: a struct) |
 | [[return]] `[VALUE]` | leave the function, `rax` = VALUE |
 | [[endproc]] | end of the function |
 | [[invoke]] `FUNC, args...` | call a proc or any C function (same as [[ccall]]) |

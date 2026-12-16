@@ -42,6 +42,7 @@ and [[map_init]], [[map_next]] (walk all entries), [[map_free]].
 - [[map_next]] walks in **arbitrary order**; sort the entries yourself if order matters (see [[Recipe - Count Words with a Map]]).
 - Do not call `map_set`/`map_slot` during a walk; reading and deleting are fine.
 - Running out of memory stops the program with a message (exit status 1).
+- **Not thread-safe.** A map has no lock of its own: two threads ([[thread.inc]]) that use the same map at the same time, even one writing while the other only reads, can corrupt it or read a moved entry. Either guard every call on a shared map with one [[mutex_lock]] / [[mutex_unlock]] pair, or (faster, no waiting) give each thread a map of its own and merge them at the end, after [[parallel_for]] or [[thread_join]]: walk each thread's map with [[map_next]] and add its entries to the main one with [[map_slot]] (`add [rax], rdx` for counts). Several threads may only *read* one map at the same time if nobody changes it meanwhile. The heap underneath ([[mem_alloc]]) is safe from several threads.
 
 ## A complete program
 
