@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **buf.inc**: a growable byte buffer (string builder): `buf_str`, `buf_add`, `buf_byte`, numbers, `buf_print` (print's formatter writing straight into the buffer, never cut), `buf_write`/`buf_flush` (short writes and signals handled), `buf_cstr`, `buf_reserve`/`buf_commit` for direct writes.
+- **ini.inc**: read INI configuration files: `ini_load`/`ini_parse` (bad lines reported with their number), `ini_get`, `ini_get_num`, `ini_get_bool` with defaults, `ini_count`/`ini_at` to walk all keys.
 - **opts.inc**: command-line options from a table (`opts_begin` ... `opt_flag`, `opt_count`, `opt_number`, `opt_size`, `opt_string`, `opt_list`, `opt_choice`, `opt_call` ... `opts_end`, then `opts_parse`): grouped short options, `-j4`/`--jobs=4`/`--jobs 4`, shortened long names, `--`, options anywhere (or POSIX order, or `find` style), automatic `-h`/`--help` and `--version`, GNU-style messages with the usage line. `apps/seek` (now also long options and options after TEXT, like grep) and `apps/ff` use it: 92 and 108 lines shorter.
 - **nk**: one command for everything: `nk new`, `nk build`, `nk run [-- ARGS]`, `nk watch` (build and run again on every save), `nk test`, `nk debug`, `nk lint`, `nk doc NAME` (the notes in the terminal; `-s WORD` searches).
 - **test.inc**: unit tests for your own programs: `testcase "name"` ... `endtest`, checks `expect_eq/ne/lt/le/gt/ge/ult/ule/true/false/str/mem` that keep every register and print the line and both values when they fail; every test in its own process (a crash or an endless loop fails only that test); `nk test` / `nktest` for single files, folders and projects (new projects come with a test; `make test`).

@@ -60,6 +60,8 @@ include/            %include these from your programs
   heap.inc          mem_alloc/mem_free/mem_realloc without libc (catches double free)
   vec.inc           growable arrays of any element size, vec_sort (stable)
   map.inc           hash maps: string keys -> 64-bit values
+  buf.inc           growable byte buffer / string builder: buf_str, buf_print, buf_write
+  ini.inc           INI config files: ini_load, ini_get, ini_get_num, ini_get_bool
   args.inc          argv and environment: args_init, arg I, env_get NAME
   opts.inc          command-line options from a table: opt_flag/number/size/string/list/choice,
                     opts_parse (-il, -j4, --jobs=4, --), automatic -h/--help, GNU-style messages

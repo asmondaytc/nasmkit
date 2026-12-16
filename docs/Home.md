@@ -75,6 +75,8 @@ Each include file is a layer. Include only what a program needs.
 | [[heap.inc]] | dynamic memory without libc: `mem_alloc`, `mem_realloc`, `mem_free` (catches double frees) | nothing |
 | [[vec.inc]] | growable arrays of numbers, pointers or structs | nothing |
 | [[map.inc]] | hash maps from string keys to values: lookups, counting | nothing |
+| [[buf.inc]] | a growable byte buffer: build output from strings, numbers and `buf_print`, write it with one call | nothing |
+| [[ini.inc]] | configuration files: `[section]`, `key = value`, comments; values as text, numbers, yes/no, with defaults | nothing |
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
 | [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys, arrow keys, line input | nothing |
 | [[dir.inc]] | directories, whole-tree walks, paths, shell patterns (`glob_match`) | nothing |
@@ -165,6 +167,8 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 - [[Recipe - Allocate Memory]]
 - [[Recipe - Dynamic Arrays]]: lists of records that grow
 - [[Recipe - Count Words with a Map]]: counting and lookups with a hash map
+- [[Recipe - Build Output in a Buffer]]: output of any size without fixed arrays, written in big pieces
+- [[Recipe - Read a Config File]]: settings with defaults, line-numbered errors, unknown-key warnings
 - Split a program into several files: [[Multi-file Projects]]
 - [[Recipe - Measure Time and Sleep]]
 - [[Recipe - Call Any C Function]]

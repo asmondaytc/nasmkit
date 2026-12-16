@@ -189,20 +189,43 @@ aliases:
   - nk_opts_fail_end
   - nk_opts_count
   - nk_opts_list
+  - nk_vbprint
+  - nk_buf_init
+  - nk_buf_free
+  - nk_buf_clear
+  - nk_buf_reserve
+  - nk_buf_commit
+  - nk_buf_add
+  - nk_buf_str
+  - nk_buf_byte
+  - nk_buf_udec
+  - nk_buf_sdec
+  - nk_buf_hex
+  - nk_buf_write
+  - nk_buf_flush
+  - nk_buf_cstr
+  - nk_ini_load
+  - nk_ini_parse
+  - nk_ini_get
+  - nk_ini_get_num
+  - nk_ini_get_bool
+  - nk_ini_count
+  - nk_ini_at
+  - nk_ini_free
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]], [[opts.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]], [[opts.inc]], [[buf.inc]], [[ini.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The one exception is `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]).
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
 - **Arguments** in `rdi`, `rsi`, `rdx`, `rcx`, `r8` (in that order; most take three or fewer).
 - **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
 - **Preserved:** rbx, rbp, r12–r15 (and rsp).
-- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] also xmm0–xmm7, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10, for the searches of [[#lib/memfind.asm]] xmm0–xmm7 (also the upper halves, `ymm`). (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
+- **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] / [[#nk_vbprint]] also xmm0–xmm7, for [[#nk_ini_load]] / [[#nk_ini_parse]] xmm0–xmm8, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10, for the searches of [[#lib/memfind.asm]] xmm0–xmm7 (also the upper halves, `ymm`). (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
 - **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
-- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `net` and `time` routines keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec` or `Map` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
+- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `net` and `time` routines, and the `nk_ini_get*` / `nk_ini_at` lookups on a loaded handle, keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec`, `Map` or `NkBuf` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
 
 ## Routines at a glance
 | Routine | Source | Macro | Purpose |
@@ -242,6 +265,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_glob_match` | `lib/dir.asm` | [[glob_match]] | shell wildcard patterns |
 | `nk_vfprint` | `lib/fmt.asm` | [[print]], [[eprint]], [[fprint]] | format and write to a file descriptor |
 | `nk_vsprint` | `lib/fmt.asm` | [[sprint]] | format into memory |
+| `nk_vbprint` | `lib/fmt.asm` | [[buf_print]] | format onto the end of a growable buffer |
 | `nk_str_eq` | `lib/str.asm` | [[str_eq]] | string equality |
 | `nk_str_cmp` | `lib/str.asm` | [[str_cmp]] | string ordering |
 | `nk_str_starts`, `nk_str_ends` | `lib/str.asm` | [[str_starts]], [[str_ends]] | prefix / suffix test |
@@ -261,6 +285,13 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_mem_size` | `lib/heap.asm` | [[mem_size]] | usable size of a block |
 | `nk_vec_init` … `nk_vec_free` | `lib/vec.asm` | [[vec_init]], [[vec_push]], [[vec_add]], [[vec_at]], [[vec_pop]], [[vec_remove]], [[vec_clear]], [[vec_free]] | growable arrays |
 | `nk_oom` | `lib/vec.asm` | none (internal) | "out of memory" exit shared by vec and map |
+| `nk_buf_init`, `nk_buf_free`, `nk_buf_clear` | `lib/buf.asm` | [[buf_init]], [[buf_free]], [[buf_clear]] | growable byte buffers: make, release, empty |
+| `nk_buf_add`, `nk_buf_str`, `nk_buf_byte`, `nk_buf_udec`, `nk_buf_sdec`, `nk_buf_hex` | `lib/buf.asm` | [[buf_add]], [[buf_str]], [[buf_byte]], [[buf_udec]], [[buf_sdec]], [[buf_hex]] | append bytes, strings, numbers |
+| `nk_buf_reserve`, `nk_buf_commit` | `lib/buf.asm` | [[buf_reserve]], [[buf_commit]] | room for direct writes; count them |
+| `nk_buf_write`, `nk_buf_flush`, `nk_buf_cstr` | `lib/buf.asm` | [[buf_write]], [[buf_flush]], [[buf_cstr]] | write all of it; write and empty; NUL-terminate |
+| `nk_ini_load`, `nk_ini_parse` | `lib/ini.asm` | [[ini_load]], [[ini_parse]] | read an INI configuration from a file / from memory |
+| `nk_ini_get`, `nk_ini_get_num`, `nk_ini_get_bool` | `lib/ini.asm` | [[ini_get]], [[ini_get_num]], [[ini_get_bool]] | look up a value as text, number, yes/no |
+| `nk_ini_count`, `nk_ini_at`, `nk_ini_free` | `lib/ini.asm` | [[ini_count]], [[ini_at]], [[ini_free]] | walk all keys; release |
 | `nk_map_init` … `nk_map_free` | `lib/map.asm` | [[map_init]], [[map_set]], [[map_get]], [[map_slot]], [[map_del]], the `n` forms, [[map_next]], [[map_free]] | hash maps |
 | `nk_args_init_start`, `nk_args_init_main` | `lib/args.asm` | [[args_init]], [[args_init_main]] | record argc, argv, envp |
 | `nk_arg`, `nk_getenv` | `lib/args.asm` | [[arg]], [[env_get]] | an argument / an environment variable |
@@ -480,6 +511,12 @@ The parallel walk behind [[dir_walk_parallel]], built on [[#lib/queue.asm]] and 
 - `rax` = length of the full result; `rax >= size` means the text was cut.
 - Makes no system calls.
 
+### nk_vbprint
+`long nk_vbprint(NkBuf *b, const char *fmt, const long *args, long nargs)`. The same formatting onto the end of a [[buf.inc|growable buffer]]: the formatter writes straight into the buffer's memory and, when it is full, calls [[nk_buf_reserve]] (which doubles it) and continues, so the text is produced once and never cut.
+- `rax` = bytes appended; `[b + NkBuf.len]` is updated at the end.
+- Out of memory stops the program (as for every `buf` routine).
+- Wrapped by [[buf_print]].
+
 ## lib/str.asm
 All routines take NUL-terminated strings unless a length is given, make no system calls and keep no state.
 
@@ -599,6 +636,75 @@ Growable arrays for [[vec.inc]]. All take `Vec *v` in `rdi`. Growth goes through
 
 ### nk_oom
 Not a function to call: the shared exit for the collections when memory runs out. Writes `nasmkit: out of memory (vec)` to stderr and ends through [[nk_exit]] with status 1 (so a [[term_raw]] terminal is restored).
+
+## lib/buf.asm
+Growable byte buffers for [[buf.inc]]. All take `NkBuf *b` (`{ data, len, cap }`, 24 bytes; all zeros is empty) in `rdi`. Growth goes through [[nk_mem_realloc]] to the largest of double the capacity, what is needed and 64 bytes; the capacity is then the block's real size ([[nk_mem_size]]). Out of memory writes `nasmkit: out of memory (buf)` and ends through [[nk_exit]] with status 1. Formatted appending is [[#nk_vbprint]] in `lib/fmt.asm`.
+
+### nk_buf_init
+`void nk_buf_init(NkBuf *b, long cap)`. Zeroes the fields; `cap` > 0 continues in [[nk_buf_reserve]]. Wrapped by [[buf_init]].
+
+### nk_buf_free
+`void nk_buf_free(NkBuf *b)`. [[nk_mem_free]] on `data`, fields zeroed. Wrapped by [[buf_free]].
+
+### nk_buf_clear
+`void nk_buf_clear(NkBuf *b)`. `len = 0`. Wrapped by [[buf_clear]].
+
+### nk_buf_reserve
+`char *nk_buf_reserve(NkBuf *b, long n)`. Makes `cap - len >= n` (growing if needed; `len + n` overflowing counts as out of memory) and returns `data + len`. The core of every append. Wrapped by [[buf_reserve]].
+
+### nk_buf_commit
+`void nk_buf_commit(NkBuf *b, long n)`. `len += n`; `n > cap - len` (unsigned) stops the program with `nasmkit: buf_commit: more bytes than buf_reserve made room for`. Wrapped by [[buf_commit]].
+
+### nk_buf_add
+`void nk_buf_add(NkBuf *b, const void *p, long n)`. [[nk_buf_reserve]], then [[nk_mem_copy]]. When `p` lies inside the buffer's own block it is kept as an offset and recomputed after growing. Wrapped by [[buf_add]].
+
+### nk_buf_str
+`void nk_buf_str(NkBuf *b, const char *s)`. [[nk_strlen]], then [[nk_buf_add]]. Wrapped by [[buf_str]].
+
+### nk_buf_byte
+`void nk_buf_byte(NkBuf *b, long c)`. Appends the low byte of `c`. Wrapped by [[buf_byte]].
+
+### nk_buf_udec, nk_buf_sdec
+`void nk_buf_udec(NkBuf *b, unsigned long n)`, `void nk_buf_sdec(NkBuf *b, long n)`. Decimal digits built in a 32-byte stack area, then [[nk_buf_add]]. Wrapped by [[buf_udec]], [[buf_sdec]].
+
+### nk_buf_hex
+`void nk_buf_hex(NkBuf *b, unsigned long n, long w)`. `0x` and at least `w` (at most 16) lower-case hex digits, like [[nk_fput_hex]]. Wrapped by [[buf_hex]].
+
+### nk_buf_write
+`long nk_buf_write(NkBuf *b, int fd)`. `write` in a loop until all `len` bytes are out: continues after short writes, retries `-EINTR`; a `write` returning 0 gives `-EIO`. `rax` = 0 or `-errno`. The buffer is not changed. Wrapped by [[buf_write]].
+
+### nk_buf_flush
+`long nk_buf_flush(NkBuf *b, int fd)`. [[nk_buf_write]], then `len = 0` (also after an error). Wrapped by [[buf_flush]].
+
+### nk_buf_cstr
+`char *nk_buf_cstr(NkBuf *b)`. Reserves one byte, stores 0 at `data + len` (not counted), returns `data`. Wrapped by [[buf_cstr]].
+
+## lib/ini.asm
+INI-style configuration files for [[ini.inc]] (syntax in [[ini.inc#The syntax]]). A handle is a heap block holding the copied text, a [[map.inc|Map]] from section name to a heap Map from key to an entry index, and a [[vec.inc|Vec]] of 24-byte entries (section, key, value pointers into the text) in file order. Out of memory ends through `nk_oom`.
+
+### nk_ini_load
+`Ini *nk_ini_load(const char *path)`. [[nk_read_file]], [[nk_ini_parse]], [[nk_free_file]]. `rax` = handle; `-errno` with `rdx` = 0 for a file error; `-EINVAL` with `rdx` = line for a syntax error. Clobbers xmm0–xmm8. Wrapped by [[ini_load]].
+
+### nk_ini_parse
+`Ini *nk_ini_parse(const char *buf, long len)`. Copies the text (plus a NUL), skips a UTF-8 BOM, then parses line by line, finding line ends, `=`, `]` and quotes with [[nk_mem_chr]] and writing a NUL after each name and value in the copy. On an error everything built so far is freed and `rax` = `-EINVAL`, `rdx` = the line number. Clobbers xmm0–xmm8. Wrapped by [[ini_parse]].
+
+### nk_ini_get
+`char *nk_ini_get(Ini *h, const char *sec, const char *key)`. Two [[nk_map_get]] lookups (`sec` 0 means `""`); `rax` = value or 0. Wrapped by [[ini_get]].
+
+### nk_ini_get_num
+`long nk_ini_get_num(Ini *h, const char *sec, const char *key, long dflt)`. Converts the value: optional sign, decimal (must fit in a signed 64-bit number) or `0x` with 1 to 16 hex digits, nothing after. `rdx` = 1 if converted, else `rax` = `dflt` and `rdx` = 0. Wrapped by [[ini_get_num]].
+
+### nk_ini_get_bool
+`long nk_ini_get_bool(Ini *h, const char *sec, const char *key, long dflt)`. `yes true on 1` → 1, `no false off 0` → 0 (ASCII case ignored), `rdx` = 1; anything else `dflt`, `rdx` = 0. Wrapped by [[ini_get_bool]].
+
+### nk_ini_count
+`long nk_ini_count(Ini *h)`. Number of entries. Wrapped by [[ini_count]].
+
+### nk_ini_at
+`char *nk_ini_at(Ini *h, long i)`. Entry `i`: `rax` = section, `rdx` = key, `rcx` = value; all three 0 when `i >= count` (unsigned). Wrapped by [[ini_at]].
+
+### nk_ini_free
+`void nk_ini_free(Ini *h)`. Frees each key Map, the section Map, the entries, the text and the handle; 0 does nothing. Wrapped by [[ini_free]].
 
 ## lib/map.asm
 Hash maps for [[map.inc]]; design (FNV-1a, linear probing, tombstones, growth at 3/4) in that note. All take `Map *m` in `rdi`.
@@ -1054,7 +1160,7 @@ Sorting a [[vec.inc|Vec]]. Both take `rdi` = the vector, `rsi` = the comparison 
 `void nk_vec_sort_unstable(Vec *v, cmp)`. In place, no memory. Introsort: median-of-three quicksort with Hoare partitioning, insertion sort for ranges of up to 16, heapsort below 2·log₂ n levels; the pending ranges are kept on a stack in its own frame (at most 64). Items are swapped 8 bytes at a time (8-byte items directly). The data symbol `nk_sort_max_depth` (default -1: automatic) is a test hook: 0 makes it a pure heapsort. Wrapped by [[vec_sort_unstable]].
 
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]], [[thread.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]], [[thread.inc]], [[buf.inc]], [[ini.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]

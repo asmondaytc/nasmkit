@@ -8,6 +8,9 @@
 ;      format into buf (always NUL-terminated if size > 0, truncated if
 ;      needed); rax = length of the full result (excluding the NUL), so
 ;      rax >= size means it was truncated
+;  long nk_vbprint(NkBuf *b, const char *fmt, const long *args, long nargs)
+;      format onto the end of a growable buffer (buf.inc), growing it as
+;      needed; rax = bytes appended
 ;
 ;  args points to nargs qwords, one per conversion (%S takes two: pointer,
 ;  length). Conversions:  %d %i %u %x %X %o %b %c %s %S %p %f %e %%
@@ -25,10 +28,18 @@ struc Sink
   .buf:    resq 1               ; where bytes go
   .len:    resq 1               ; bytes in buf now
   .cap:    resq 1               ; capacity of buf (for sprint: size - 1)
-  .fd:     resq 1               ; >= 0: flush to this fd when full; -1: string
+  .fd:     resq 1               ; >= 0: flush to this fd when full; -1: string;
+                                ; -2: grow the NkBuf at .nkbuf
   .total:  resq 1               ; bytes produced in all
   .err:    resq 1               ; first write error (-errno) or 0
+  .nkbuf:  resq 1               ; fd -2: the NkBuf (its len is kept in .len)
 endstruc
+
+; NkBuf fields (as in buf.inc)
+%define NKBUF_DATA 0
+%define NKBUF_LEN  8
+%define NKBUF_CAP  16
+%define SINK_GROW  -2
 
 ; spec flags (r14 low bits)
 %define F_LEFT  1
@@ -53,7 +64,8 @@ dbl_half:   dq 0.5
 dbl_split:  dq 134217729.0           ; 2^27 + 1, for splitting a double
 
 section .text
-global nk_vfprint, nk_vsprint
+global nk_vfprint, nk_vsprint, nk_vbprint
+extern nk_buf_reserve
 
 ; -----------------------------------------------------------------------------
 ; nk_vfprint(fd, fmt, args, nargs)
@@ -121,6 +133,65 @@ nk_vsprint:
     ret
 
 ; -----------------------------------------------------------------------------
+; nk_vbprint(nkbuf, fmt, args, nargs) - the sink writes straight into the
+;   NkBuf's memory and grows it when full (sink_grow)
+; -----------------------------------------------------------------------------
+nk_vbprint:
+    push rbp
+    mov rbp, rsp
+    sub rsp, Sink_size
+    and rsp, -16
+    mov [rsp + Sink.nkbuf], rdi
+    mov rax, [rdi + NKBUF_DATA]
+    mov [rsp + Sink.buf], rax
+    mov rax, [rdi + NKBUF_LEN]
+    mov [rsp + Sink.len], rax
+    mov rax, [rdi + NKBUF_CAP]
+    mov [rsp + Sink.cap], rax
+    mov qword [rsp + Sink.fd], SINK_GROW
+    mov qword [rsp + Sink.total], 0
+    mov qword [rsp + Sink.err], 0
+    mov rdi, rsp
+    call format                         ; (sink, fmt, args, nargs)
+    mov rdi, [rsp + Sink.nkbuf]
+    mov rax, [rsp + Sink.len]
+    mov [rdi + NKBUF_LEN], rax
+    mov rax, [rsp + Sink.total]
+    leave
+    ret
+
+; sink_grow(sink in rbx): make room in the NkBuf for more bytes; preserves
+;   every register except rax (putc's promise)
+sink_grow:
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    mov rdi, [rbx + Sink.nkbuf]
+    mov rax, [rbx + Sink.len]
+    mov [rdi + NKBUF_LEN], rax
+    mov esi, 1
+    call nk_buf_reserve                 ; grows (doubling) or stops the program
+    mov rdi, [rbx + Sink.nkbuf]
+    mov rax, [rdi + NKBUF_DATA]
+    mov [rbx + Sink.buf], rax
+    mov rax, [rdi + NKBUF_CAP]
+    mov [rbx + Sink.cap], rax
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    ret
+
+; -----------------------------------------------------------------------------
 ; sink_flush(sink in rdi) - write buffered bytes to the fd (if any)
 ;   clobbers rax, rcx, rdx, rsi, r11
 ; -----------------------------------------------------------------------------
@@ -169,7 +240,7 @@ putc:
     cmp rcx, [rbx + Sink.cap]
     jb .store
     cmp qword [rbx + Sink.fd], 0
-    jl .full                            ; string sink: count, don't store
+    jl .no_fd
     push rax
     push rdx
     push rsi
@@ -192,6 +263,13 @@ putc:
 .full:
     pop rcx
     ret
+.no_fd:
+    cmp qword [rbx + Sink.fd], SINK_GROW
+    jne .full                           ; string sink: count, don't store
+    push rax
+    call sink_grow
+    pop rax
+    jmp .store
 
 ; emit rcx bytes from rsi (rcx > 0 or 0).  Preserves all but rax, rcx, rsi.
 put_bytes:
