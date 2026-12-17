@@ -20,7 +20,7 @@ sys_fcntl FD, CMD, ARG
 | `CMD` | what to do: `F_GETFL` (3) read the status flags, `F_SETFL` (4) set them; others below | immediate |
 | `ARG` | the command's argument: the new flags for `F_SETFL`. **Required by the macro**: pass 0 when the command takes none | register, immediate |
 
-Other commands (not defined in `syscalls.inc`): `F_DUPFD` 0, `F_GETFD` 1, `F_SETFD` 2 (the close-on-exec flag `FD_CLOEXEC` = 1), `F_DUPFD_CLOEXEC` 1030.
+Other commands (not defined in `syscalls.inc`; [[spawn.inc]] defines all but `F_DUPFD`): `F_DUPFD` 0, `F_GETFD` 1, `F_SETFD` 2 (the close-on-exec flag `FD_CLOEXEC` = 1), `F_DUPFD_CLOEXEC` 1030.
 
 ## Result
 - `F_GETFL`: `rax` = the flags (`O_RDONLY`/`O_WRONLY`/`O_RDWR` plus `O_APPEND`, `O_NONBLOCK`, …).

@@ -17,7 +17,7 @@ quit STATUS
 | `STATUS` | exit status, 0–255 (0 = success) | register, immediate, `qword [mem]` |
 
 ## Result
-- If [[term_raw]] has been called at any point, [[term_cleanup]] runs: the original input mode comes back (if still raw), colors are reset, the cursor is shown if [[term_hide_cursor]] hid it, and the main screen returns if [[term_alt_screen]] was used.
+- If [[term_raw]] has been called at any point, [[term_cleanup]] runs (after [[curses_start]], `endwin` runs instead): the original input mode comes back (if still raw), colors are reset, the cursor is shown if [[term_hide_cursor]] hid it, and the main screen returns if [[term_alt_screen]] was used.
 - The process ends with `exit_group(STATUS)`: all threads end. The shell sees `STATUS & 255`.
 - Never returns.
 
@@ -57,7 +57,7 @@ $ echo $?
 ```
 
 ## Notes
-- **`quit` or `sys_exit`?** [[sys_exit]] is the raw system call: it ends the process immediately and runs nothing. `quit` first calls the clean-up hook `nk_exit_hook`, which [[term_raw]] sets. In a program that never uses `term_raw` the two behave the same; in one that does, `quit` cannot leave the user's terminal broken.
+- **`quit` or `sys_exit`?** [[sys_exit]] is the raw system call: it ends the process immediately and runs nothing. `quit` first calls the clean-up hook `nk_exit_hook`, which [[term_raw]] and [[curses_start]] set. In a program that never uses `term_raw` the two behave the same; in one that does, `quit` cannot leave the user's terminal broken.
 - [[die]], [[or_die]] and [[fail]] end through the same routine, so they clean up too.
 - **libc programs:** like `sys_exit`, `quit` does not flush C stdio buffers. In a `main` program, call `ccall fflush, 0` first, or return from `main` instead.
 - The name is `quit`, not `exit`, so that it does not collide with the C library's `exit` function in programs that link libc.

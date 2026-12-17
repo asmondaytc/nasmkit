@@ -18,7 +18,7 @@ fail "message"
 
 ## Result
 - stderr gets the message and a newline.
-- If [[term_raw]] is active, the terminal is restored first (see [[term_cleanup]]).
+- If [[term_raw]] or [[curses_start]] is active, the terminal is restored first (see [[term_cleanup]]).
 - The process exits with status 1 (through `nk_exit`, then `exit_group`). Never returns.
 
 ## Registers
@@ -57,6 +57,7 @@ got arguments
 ## Under the hood
 ```nasm
     ; fail "usage: fail FILE..."  expands to:
+    call nk_leave_screen        ; full-screen program: give the terminal back now
     eprint_lit "usage: fail FILE...", 10
     mov edi, 1
     call nk_exit                ; terminal clean-up hook (if any), exit_group(1)

@@ -81,7 +81,7 @@ sleep_ms 250 took 250 ms
 
 ## Notes
 - Everything is UTC: there is no time-zone database support.
-- The test suite checks [[time_format]] and [[time_split]] against Python on 200 random dates every run.
+- The test suite checks [[time_format]] and [[time_split]] against Python's `datetime` on 313 dates every run: 300 random ones from year 1 to 9999 (100 of them before 1970) and edge cases such as leap days and 2100.
 
 ## See also
 - [[Recipe - Measure Time and Sleep]]

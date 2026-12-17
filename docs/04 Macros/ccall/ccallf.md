@@ -15,7 +15,7 @@ Both brace groups are always present; either may be empty: `{}`.
 ## Parameters
 | Parameter | Meaning | Accepted forms |
 |---|---|---|
-| `FUNC` | the function to call | `extern` label, or a pointer in r10 or r12–r15 |
+| `FUNC` | the function to call | `extern` label, or a pointer in `rbx`, `r10` or `r12`–`r15` (not `rax`, `r11` or an argument register) |
 | `{INT…}` | integer and pointer arguments, in the order they appear in the prototype, 0 to 6 | as for [[ccall]]: register, immediate, label, `qword [mem]`; **not `r11`** |
 | `{DBL…}` | double arguments, in prototype order, 0 to 8 | a literal or `%define`d constant **with a decimal point** (`1.0`, `-0.5`, `M_PI`); an `xmm` register (`xmm3`); a `qword [mem]` holding a double |
 

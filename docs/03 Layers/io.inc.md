@@ -16,7 +16,8 @@ Printing and error handling: print numbers in decimal and hex, print C strings, 
 
 ## What it includes
 - [[syscalls.inc]] (so all `sys_*` macros and constants are available).
-- It is included by [[term_ansi.inc]].
+- [[proc.inc]], so [[proc]], `.if`, `.while` and the other structured macros are always there.
+- It is included by most other layers: [[str.inc]], [[file.inc]], [[fmt.inc]], [[dir.inc]], [[term_ansi.inc]], [[spawn.inc]], [[thread.inc]], [[net.inc]], [[hash.inc]].
 
 ## Linking
 `nkbuild` always links `libnasmkit.a`; only the `io.o` object is pulled in, and only when a macro from this file is used. No libc needed. See [[Building with nkbuild#Linking rules]].
@@ -71,7 +72,7 @@ The error texts are listed in [[Errno Values]].
 | [[is_tty]] | `rax` = 1 if a file descriptor is a terminal, 0 for a file, a pipe or `/dev/null`: decide on colors, a progress line or a full-screen mode |
 
 ## Externs
-The routines behind the macros, from `lib/io.asm`: [[nk_strlen]], [[nk_fput_udec]], [[nk_fput_sdec]], [[nk_fput_hex]], [[nk_fput_cstr]], [[nk_parse_udec]], [[nk_errno_str]], [[nk_is_tty]], [[nk_die_errno]], [[nk_exit]], and the hook pointer [[nk_exit_hook]]. They follow the System V ABI and may be called directly, from assembly or C.
+The routines behind the macros, from `lib/io.asm`: [[nk_strlen]], [[nk_fput_udec]], [[nk_fput_sdec]], [[nk_fput_hex]], [[nk_fput_cstr]], [[nk_parse_udec]], [[nk_errno_str]], [[nk_is_tty]], [[nk_die_errno]], [[nk_exit]], `nk_leave_screen` (used by [[die]] and [[fail]]), and the hook pointer [[nk_exit_hook]]. They follow the System V ABI and may be called directly, from assembly or C.
 
 ## Constants
 None of its own (uses those of [[syscalls.inc]]).
@@ -116,7 +117,7 @@ The last line goes to stderr and the exit status is 1.
 
 ## Notes
 - The `print_*` macros write immediately with one `write` call each; there is no buffer to flush. In a libc program, output from `printf` is buffered and may appear *after* later `print_*` output; call `fflush(NULL)` (`ccall fflush, 0`) before switching.
-- [[or_die]], [[die]], [[fail]] and [[quit]] end through `nk_exit`: it runs the clean-up hook (set by [[term_raw]], so a raw-mode terminal is restored) and then calls `exit_group`. In a libc program, buffered `printf` output that has not been flushed is lost.
+- [[or_die]], [[die]], [[fail]] and [[quit]] end through `nk_exit`: it runs the clean-up hook (set by [[term_raw]] and [[curses_start]], so the terminal is restored) and then calls `exit_group`. In a libc program, buffered `printf` output that has not been flushed is lost.
 
 ## See also
 - [[Error Handling]]

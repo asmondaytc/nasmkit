@@ -56,6 +56,7 @@ asked 16807  usable 20464
 
 ## Notes
 - Up to 2048 bytes the classes are powers of two from 16; above that the block is page-rounded minus its 16-byte header (2401 → 4080, 16807 → 20464).
+- With `NK_HEAP_DEBUG=1` every block's capacity is its size rounded up to 16 (at least 16), so that its end touches the guard page: 100 → 112, 2401 → 2416.
 - Code that grows a buffer can use the slack: if the new size is ≤ `mem_size`, [[mem_realloc]] returns the same block without copying.
 
 ## See also

@@ -64,11 +64,11 @@ HOME is 10 characters long
 - **Strings must be NUL-terminated.** Define them with [[cstr]]. See [[Strings - Length vs NUL-terminated]].
 - **Variadic functions work.** `printf`, `printw`, `g_snprintf`, `g_print` read `al` to learn how many vector registers hold arguments; `ccall` sets `eax` to 0. For `%f` and other double arguments use [[ccallf]].
 - **Stack alignment is automatic.** The ABI requires `rsp` to be a multiple of 16 at the `call`. `ccall` forces this with `and rsp, -16`, whatever the stack held before, so you never count pushes. See [[Stack Alignment]].
-- **Memory operands need `qword`.** `ccall f, qword [count]` passes the 8 bytes at `count`. `dword [x]` is rejected by NASM (`instruction not valid with 32-bit operand size`). For a C `int` parameter, passing a qword is fine: the callee reads only the low 32 bits. For a `long` parameter built from a 32-bit variable, load it first: `movsxd rax, dword [x]`.
+- **Memory operands need `qword`.** `ccall f, qword [count]` passes the 8 bytes at `count`. `dword [x]` stops the build: `nasmkit macro argument dword [x] is not 64 bits: memory arguments must be qword (movzx/movsx a smaller value into a register first)`. For a C `int` parameter, passing a qword is fine: the callee reads only the low 32 bits. For a `long` parameter built from a 32-bit variable, load it first: `movsxd rax, dword [x]`.
 - **Library variables are pointers.** `stdscr` in ncurses is a variable that holds a `WINDOW*`. Pass its value with `qword [stdscr]`, not the address `stdscr`.
 - **Immediates are signed 32-bit.** A larger constant goes into a register first: `mov rax, 0x1234567890` then `ccall f, rax`.
 - **No rsp-relative arguments.** `ccall f, qword [rsp + 8]` would read the wrong slot because the argument pushes move `rsp`, so it is an assembly error (`uses rsp, which the macro's own pushes change`). Copy the value to a register first. `rbp`-relative operands are fine.
-- **At most six arguments.** A seventh gives `warning: multi-line macro 'ccall' exists, but not taking 8 parameters` and an error. Functions with stack arguments need a hand-written call: see [[ccall_raw]].
+- **At most six arguments.** A seventh stops the build: ``error: `ccall` takes 1 to 7 arguments, not 8``. Functions with stack arguments need a hand-written call: see [[ccall_raw]].
 - **Calling through a pointer.** `ccall r12, rdi` calls the function whose address is in `r12`. Do not keep the pointer in `rax` (zeroed for `al` just before the call) or in an argument register the call loads; `rbx` and `r12`–`r15` are fine.
 - **Name clashes with macros.** `io.inc` has a `strlen` macro. `ccall strlen, rbx` still calls the C function, because the name is not at the start of a line; a line starting with `strlen` runs the macro.
 

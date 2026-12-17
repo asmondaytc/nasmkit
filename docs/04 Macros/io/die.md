@@ -19,7 +19,7 @@ die "message"
 
 ## Result
 - stderr gets `message: <text> (errno N)` and a newline, for example `open /etc/shadow: Permission denied (errno 13)`.
-- If [[term_raw]] is active, the terminal is restored first (mode, colors, cursor, alternate screen): see [[term_cleanup]].
+- If [[term_raw]] or [[curses_start]] is active, the terminal is restored first (mode, colors, cursor, alternate screen): see [[term_cleanup]].
 - The process exits with status 1, through [[quit]]'s routine `nk_exit` and then `exit_group` (all threads end).
 - Never returns.
 
@@ -57,13 +57,14 @@ Run as an ordinary user. The exit status is 1.
 - **Known texts.** 62 errno values have a text, the same wording as glibc's `strerror`: every one in [[Errno Values]], which covers what file, process, memory, terminal and network calls normally return. Any other prints `Unknown error`, and the number still tells you which: `Unknown error (errno 61)` is ENODATA. Look numbers up with `errno 61` (from `moreutils`).
 - **libc programs:** `die` calls `exit_group` directly. Text you printed with `printf` or other C stdio functions and that is still in the C buffer is lost, for example when stdout is a pipe or a file. Call `ccall fflush, 0` first if that matters. Output from nasmkit macros is never buffered and is never lost.
 - The message is a literal. To include a file name or number, print the parts with [[eprint_lit]], [[eprint_cstr]] and [[eprint_errno]], then end with [[quit]] `1`.
-- **Terminal programs:** once [[term_raw]] has run, `die` prints its message and then restores the terminal before exiting: the mode, colors, cursor and alternate screen go back to how the program found them. Because the message comes first, a message printed on the alternate screen vanishes when the terminal switches back. If the program uses [[term_alt_screen]], call [[term_cleanup]] before `die` so the message lands on the normal screen.
+- **Terminal programs:** once [[term_raw]] (or [[curses_start]]) has run, `die` first restores the terminal (mode, colors, cursor, alternate screen go back to how the program found them) and only then prints its message, so the message is not lost with the alternate screen. The clean-up runs once: the hook is cleared before the exit.
 
 ## Under the hood
 ```nasm
     ; die "open /etc/shadow"  expands to:
     neg rax                         ; errno, positive
     push rax                        ; keep it across the write
+    call nk_leave_screen            ; full-screen program: give the terminal back now
     eprint_lit "open /etc/shadow", ": "
     pop rdi
     call nk_die_errno               ; text, " (errno N)\n", then nk_exit(1):

@@ -15,8 +15,10 @@
 ;  silently corrupting memory. Freed blocks are held back before reuse, and
 ;  a write to one is reported. NK_HEAP_DEBUG=1 in the environment puts every
 ;  block on its own pages: a use after free or a write past the end then
-;  crashes at the faulty instruction (slow; for finding bugs). Not thread-safe. In libc programs you can use
-;  this or malloc/free, but never free one kind of block with the other.
+;  crashes at the faulty instruction (slow; for finding bugs). Thread-safe
+;  once a thread exists (thread_start): every call then takes one lock.
+;  In libc programs you can use this or malloc/free, but never free one
+;  kind of block with the other.
 ;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11.
 ; =============================================================================
 

@@ -55,7 +55,7 @@ allocated at run time (usable 128 bytes, address mod 16 = 0)
 ```
 
 ## Notes
-- Blocks of up to 2048 bytes come from one of 8 **size classes** (16, 32, 64 … 2048 bytes), so the usable size is the request rounded up to the class: 100 bytes gives 128 ([[mem_size]] tells you). Larger blocks get their own `mmap` and are rounded up to whole pages.
+- Blocks of up to 2048 bytes come from one of 8 **size classes** (16, 32, 64 … 2048 bytes), so the usable size is the request rounded up to the class: 100 bytes gives 128 ([[mem_size]] tells you). Larger blocks are rounded up to whole pages (header included) and are followed by an inaccessible guard page: 3000 bytes gives 4080.
 - Every block has a hidden 16-byte header just before the address you get. Writing before the start of the block (`[rax - 8]`) destroys it, and the next [[mem_free]] stops the program with "not a block from mem_alloc".
 - Thread-safe: once a thread has been started with [[thread_start]], every call takes one lock; before that there is no locking.
 - Fast: a small `mem_alloc` + [[mem_free]] pair takes about 20 ns (small blocks come from one reserved address area, so [[mem_free]] can check a pointer without asking the kernel).
@@ -64,7 +64,7 @@ allocated at run time (usable 128 bytes, address mod 16 = 0)
 - `NK_HEAP_DEBUG=1` in the environment gives every block pages of its own, so overruns and uses after free crash at the faulty line ([[heap.inc#Debug mode: NK_HEAP_DEBUG=1]]).
 
 ## Under the hood
-Calls [[nk_mem_alloc]]: it picks the size class, pops a block from that class's free list or carves a new one from the current 64 KiB chunk (mapping a new chunk with [[sys_mmap]] when it is used up), writes the header (capacity and a tag), and returns the address after the header. See [[heap.inc]] for the full design.
+Calls [[nk_mem_alloc]]: it picks the size class, pops a block from that class's free list or carves a new one from the current 64 KiB chunk (taking the next chunk of the reserved small-block area when it is used up), writes the header (capacity and a tag), and returns the address after the header. A big block is the next piece of a reserved address region, made accessible with [[sys_mprotect]]. See [[heap.inc]] for the full design.
 
 ## See also
 - [[mem_free]], [[mem_realloc]], [[mem_alloc_zero]], [[mem_size]]

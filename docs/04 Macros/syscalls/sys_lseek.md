@@ -22,7 +22,7 @@ sys_lseek FD, OFFSET, WHENCE
 
 ## Result
 - `rax` = the new position, in bytes from the start of the file.
-- `rax` = `-errno` on failure: `-ESPIPE` (29, `FD` is a pipe, socket or terminal), `-EINVAL` (22, bad `WHENCE`, or the result would be negative), `-EBADF` (9). See [[Error Handling]]. `ESPIPE` is not defined in `syscalls.inc`.
+- `rax` = `-errno` on failure: `-ESPIPE` (29, `FD` is a pipe, socket or terminal), `-EINVAL` (22, bad `WHENCE`, or the result would be negative), `-EBADF` (9). See [[Error Handling]].
 
 ## Registers
 - **Clobbers:** rax (result), rcx, r11, rdi, rsi, rdx

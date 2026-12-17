@@ -35,7 +35,7 @@ Conditions (`COND`) are described in full in [[if|.if]]: `LEFT OP RIGHT` with sp
 ## A complete program
 
 ```nasm
-; digits.asm - .while: count the decimal digits of a number
+; digits.asm - .repeat/.until: count the decimal digits of a number
 %include "proc.inc"
 %include "io.inc"
 

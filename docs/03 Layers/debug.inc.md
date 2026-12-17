@@ -13,7 +13,7 @@ Debugging aids that work without a debugger: crash reports with source lines, a 
 ```
 
 ## When to use it
-- [[crash_report]] in every program, as its first line: a segfault, division by zero or failed assert then tells you the file, the line, its text and the chain of calling procs instead of just "Segmentation fault". The `structured` and `project` templates and the applications already call it.
+- [[crash_report]] in every program, as its first line: a segfault, division by zero or failed assert then tells you the file, the line, its text and the chain of calling procs instead of just "Segmentation fault". The `structured`, `cli`, `server`, `worker` and `project` templates and most applications already call it.
 - [[dump_regs]] when you want to see the registers at one line, especially in code that runs many times or where starting gdb is awkward (a full-screen program, a callback).
 - [[assert]] to state what must be true at a point; it stops the program at the first broken assumption, with file and line.
 

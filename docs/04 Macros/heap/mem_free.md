@@ -55,14 +55,14 @@ nasmkit: mem_free/mem_realloc: block already freed (double free): 0x7ff18e7f2010
 ```
 
 ## Notes
-- After `mem_free`, the block's first 8 bytes are overwritten (they link the free list): reading a freed block gives garbage. Set your pointer to 0 after freeing if it might be used again.
+- After `mem_free`, a small block is filled with 0xDD bytes (and later its first 8 bytes link the free list), and a big block has no memory behind it any more: reading a freed small block gives garbage, reading a freed big block crashes. Set your pointer to 0 after freeing if it might be used again.
 - The check catches the common mistakes (double free, freeing a pointer into the middle of a block, freeing a `.bss` or stack address). It cannot catch everything: if the memory just before a bad pointer happens to look like a live header, or the program wrote past the end of the previous block, damage can still go unnoticed.
 - The other message is `nasmkit: mem_free/mem_realloc: not a block from mem_alloc: 0x…`.
 - Under gdb, `SIGABRT` stops the program at the bad free: `bt` shows where it came from.
 - To free a linked structure, read the link **before** freeing the node (see the [[heap.inc]] example).
 
 ## Under the hood
-[[nk_mem_free]] reads the tag at `[PTR - 8]`. A live small block is pushed on its class's free list and tagged as freed; a big block is unmapped with [[sys_munmap]].
+[[nk_mem_free]] checks the pointer and reads the tag at `[PTR - 8]`. A live small block is tagged as freed, filled with 0xDD and put at the end of the holding area; the oldest held block leaves it, is checked and goes onto its class's free list. A big block's pages go back to the system ([[sys_madvise]] `MADV_DONTNEED`) and lose all access ([[sys_mprotect]] `PROT_NONE`), and its live bit is cleared; a big block with a plain mapping of its own is unmapped with [[sys_munmap]].
 
 ## See also
 - [[mem_alloc]], [[mem_realloc]]

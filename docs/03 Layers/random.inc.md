@@ -28,6 +28,8 @@ Games, simulations, sampling, shuffling, test data. **Not** for passwords, keys 
 ## The generator
 xoshiro256\*\* by David Blackman and Sebastiano Vigna: 256 bits of state, period 2²⁵⁶ − 1, passes the standard statistical test suites, about a nanosecond per number. Fixed seeds are spread into the state with SplitMix64. The test suite checks the first values for a seed against a reference implementation, so a given seed gives the same numbers on every machine.
 
+**Threads:** there is one generator per program and it takes no lock, so use it from one thread at a time (or give each thread its own numbers some other way).
+
 ## Minimal program
 ```nasm
 ; osseed.asm - without rand_seed, rand seeds itself from the kernel

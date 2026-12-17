@@ -25,8 +25,8 @@ sys_execve PATH, ARGV, ENVP
 - **It returns only on failure**, with `rax` = `-errno`: `-ENOENT` (2, no such file), `-EACCES` (13, not executable, or `noexec` mount), `-ENOEXEC` (8, not a recognised executable format), `-E2BIG` (7, arguments too long), `-EFAULT` (14, a bad pointer, often a missing 0 terminator), `-ENOMEM` (12), `-ETXTBSY` (26). See [[Error Handling]].
 
 ## Registers
-- On success: irrelevant, the program is gone.
-- On failure: **Clobbers:** rax (result), rcx, r11, rdi, rsi, rdx
+- **Clobbers:** rax (result), rcx, r11, rdi, rsi, rdx (this matters only on failure: on success the program is gone)
+- **Preserves:** everything else
 
 ## Example
 Run `/bin/echo` with one argument, passing on our own environment:

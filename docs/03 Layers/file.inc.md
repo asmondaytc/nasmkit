@@ -18,7 +18,7 @@ Whole files and lines of text. Read a whole file into memory with one macro, wri
 - For byte-level control (seek, partial reads, sockets) use the `sys_*` macros of [[syscalls.inc]].
 
 ## What it includes
-- [[syscalls.inc]] and [[io.inc]], so [[jerr]], [[or_die]], [[strlen]] and the `print_*` macros come with it.
+- [[syscalls.inc]], [[io.inc]] and [[proc.inc]], so [[jerr]], [[or_die]], [[strlen]], the `print_*` macros and [[proc]], `.if`, `.while` … come with it.
 
 ## Linking
 `nkbuild` always links `libnasmkit.a`; the `file.o` object is pulled in when you use one of these macros. No libc needed. See [[Building with nkbuild#Linking rules]].

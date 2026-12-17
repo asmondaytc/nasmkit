@@ -21,6 +21,11 @@
 ;  Result:     rax  (a negative value -4095..-1 is -errno)
 ;  Clobbers:   rax, rcx, r11 and the argument registers used
 ;
+;  One macro per call (sys_read, sys_write, sys_open ...; the list is in
+;  docs/03 Layers/syscalls.inc.md), and
+;    sys NUMBER [, ARG1 ... ARG6]   any other call:  sys SYS_getpid
+;    alloc_pages LEN      rax = LEN bytes of zeroed read/write memory (mmap)
+;
 ;  Also here: struc Stat (struct stat with every field: [rbx + Stat.st_size],
 ;  Stat_size bytes), S_IFMT S_IFREG S_IFDIR ..., and
 ;    stat_type ST         rax = DT_* type of the struct stat at address ST

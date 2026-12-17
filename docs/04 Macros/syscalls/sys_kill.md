@@ -21,7 +21,7 @@ sys_kill PID, SIGNAL
 
 ## Result
 - `rax` = 0 on success (the signal was sent, not necessarily handled yet).
-- `rax` = `-errno`: `-ESRCH` (3, no such process), `-EPERM` (1, not allowed to signal it), `-EINVAL` (22, bad signal number). See [[Error Handling]]. `ESRCH` is not defined in `syscalls.inc`.
+- `rax` = `-errno`: `-ESRCH` (3, no such process), `-EPERM` (1, not allowed to signal it), `-EINVAL` (22, bad signal number). See [[Error Handling]].
 
 ## Registers
 - **Clobbers:** rax (result), rcx, r11, rdi, rsi

@@ -20,7 +20,7 @@ sys_rmdir PATH
 
 ## Result
 - `rax` = 0 on success.
-- `rax` = `-errno` on failure: `-ENOTEMPTY` (39, it still has entries), `-ENOENT` (2), `-ENOTDIR` (20, not a directory: use [[sys_unlink]] for files), `-EACCES` (13), `-EBUSY` (16, a mount point), `-EINVAL` (22, the path ends in `.`). See [[Error Handling]]. `ENOTEMPTY` is not defined in `syscalls.inc`.
+- `rax` = `-errno` on failure: `-ENOTEMPTY` (39, it still has entries), `-ENOENT` (2), `-ENOTDIR` (20, not a directory: use [[sys_unlink]] for files), `-EACCES` (13), `-EBUSY` (16, a mount point), `-EINVAL` (22, the path ends in `.`). See [[Error Handling]].
 
 ## Registers
 - **Clobbers:** rax (result), rcx, r11, rdi

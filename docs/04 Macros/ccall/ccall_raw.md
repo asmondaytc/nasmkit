@@ -14,7 +14,7 @@ ccall_raw FUNC [, N_XMM]
 ## Parameters
 | Parameter | Meaning | Accepted forms |
 |---|---|---|
-| `FUNC` | the function to call | `extern` label, or a pointer in r10 or r12–r15 |
+| `FUNC` | the function to call | `extern` label, or a pointer in any register but `rax` (`rbx`, `r10`, `r12`–`r15` are the safe choices: they hold no argument) |
 | `N_XMM` | how many `xmm` registers carry arguments (goes into `al`); default 0 | immediate 0–8 |
 
 Load the arguments before `ccall_raw`: integers and pointers in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; doubles in `xmm0`–`xmm7`; floats in the low 32 bits of `xmm0`–`xmm7`.

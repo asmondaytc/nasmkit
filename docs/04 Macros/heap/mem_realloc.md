@@ -80,7 +80,7 @@ first 20: abcdefghijklmnopabcd
 - Growing by doubling (as in the example) keeps the total copying cost proportional to the final size. [[vec.inc]] does this for you.
 
 ## Under the hood
-[[nk_mem_realloc]]: checks the block's tag, returns it unchanged if `SIZE` fits, uses `mremap(MREMAP_MAYMOVE)` for big → bigger, otherwise allocates, copies the old capacity with [[nk_mem_copy]] and frees the old block.
+[[nk_mem_realloc]]: checks the block's tag, returns it unchanged if `SIZE` fits, uses `mremap(MREMAP_MAYMOVE)` only for a fallback big block with a mapping of its own, and otherwise allocates a new block, copies the old capacity with [[nk_mem_copy]] and frees the old block.
 
 ## See also
 - [[mem_alloc]], [[mem_free]], [[mem_size]]

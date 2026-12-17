@@ -23,7 +23,7 @@ sys_sendto FD, BUF, LEN, FLAGS, ADDR, ADDRLEN
 | `ADDR` | destination `struct sockaddr_in`, or 0 on a connected socket | label, register, 0 |
 | `ADDRLEN` | 16, or 0 when `ADDR` is 0 | immediate |
 
-The `MSG_*` flags are not defined in `syscalls.inc`. The `sockaddr_in` layout is in [[sys_bind#struct sockaddr_in (16 bytes)]].
+The `MSG_*` flags are not defined in `syscalls.inc` ([[net.inc]] defines `MSG_NOSIGNAL`). The `sockaddr_in` layout is in [[sys_bind#struct sockaddr_in (16 bytes)]].
 
 ## Result
 - `rax` = bytes sent. For UDP the whole datagram is sent or nothing; for TCP it can be fewer than `LEN`.

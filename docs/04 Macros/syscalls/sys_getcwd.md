@@ -58,7 +58,7 @@ cwd: /usr/share (11 bytes with NUL)
 
 ## Notes
 - **The length counts the NUL.** To write the path with [[sys_write]], use `rax - 1` bytes, or print it with [[print_cstr]].
-- `PATH_MAX` (4096) is not defined in `syscalls.inc`.
+- `PATH_MAX` (4096, the longest path the kernel accepts) is not defined in `syscalls.inc`; [[dir.inc]] defines it.
 - If the directory was removed while the program was in it, the call fails with `-ENOENT`.
 
 ## Under the hood

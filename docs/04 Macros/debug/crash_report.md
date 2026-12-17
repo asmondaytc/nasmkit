@@ -15,7 +15,10 @@ crash_report
 None.
 
 ## Result
-Nothing visible until a crash. It installs a handler for **SIGSEGV** (invalid memory access), **SIGBUS** (bad memory access), **SIGFPE** (division by zero, quotient too big), **SIGILL** (illegal instruction) and **SIGABRT** ([[assert]], a double [[mem_free]], …). On one of those, stderr gets:
+Nothing visible until a crash, and no useful value in any register. It installs a handler for **SIGSEGV** (invalid memory access), **SIGBUS** (bad memory access), **SIGFPE** (division by zero, quotient too big), **SIGILL** (illegal instruction) and **SIGABRT** ([[assert]], a double [[mem_free]], …).
+
+## The report
+On one of those signals, stderr gets:
 
 ```text
 
@@ -144,7 +147,7 @@ _start:
 /home/you/asm/abort.asm:9: assertion failed: count too large
 
 *** crash: SIGABRT (the program stopped itself: assert, double free, ...)
-  at debug.asm:135 in nk_assert_fail
+  at debug.asm:136 in nk_assert_fail
   called from abort.asm:9 in check_count
   called from abort.asm:14 in _start
 ```
@@ -159,14 +162,14 @@ _start:
 - **Ending.** The handler is installed with `SA_RESETHAND | SA_NODEFER`, so after the report the signal's action is back to the default; the handler sends the same signal to itself with `kill(getpid(), sig)` and the program ends as it would have.
 
 ## Notes
-- Call it **once, early**: the first line of `_start` after [[args_init]], or the first line of `main` after [[args_init_main]]. The `structured` and `project` templates and the four applications already do.
+- Call it **once, early**: the first line of `_start` after [[args_init]], or the first line of `main` after [[args_init_main]]. The `structured`, `cli`, `server`, `worker` and `project` templates and the applications (all but `ff` and `httpd`) already do.
 - **Code without an `rbp` frame** is skipped in the list of callers: a hand-written function that does not `push rbp / mov rbp, rsp` does not appear, and neither does the call site inside the proc that called it. A crash in a library routine called from a proc therefore shows the routine and the proc's caller, but not the line inside the proc. Example, a double [[mem_free]] called from `release`:
   ```text
   nasmkit: mem_free/mem_realloc: block already freed (double free): 0x7f6f4d7cf010
 
   *** crash: SIGABRT (the program stopped itself: assert, double free, ...)
-    at heap.asm:199 in check_block
-    called from heap.asm:207 in nk_mem_free
+    at heap.asm:494 in report
+    called from heap.asm:646 in m_free
     called from twice.asm:17 in _start
   ```
   The call `mem_free qword [block]` in `release` is not listed, `_start`'s call of `release` is.

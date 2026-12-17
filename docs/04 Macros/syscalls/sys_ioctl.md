@@ -24,7 +24,7 @@ The request codes are not defined in `syscalls.inc`; define the ones you use (se
 
 ## Result
 - `rax` = 0 (or a request-specific value) on success.
-- `rax` = `-errno` on failure: `-ENOTTY` (25, `FD` is not a terminal, or the request does not apply to this kind of file), `-EBADF` (9), `-EINVAL` (22, unknown request or bad argument), `-EFAULT` (14). See [[Error Handling]]. `ENOTTY` is not defined in `syscalls.inc`, and [[eprint_errno]] prints "Unknown error" for it.
+- `rax` = `-errno` on failure: `-ENOTTY` (25, `FD` is not a terminal, or the request does not apply to this kind of file), `-EBADF` (9), `-EINVAL` (22, unknown request or bad argument), `-EFAULT` (14). See [[Error Handling]].
 
 ## Registers
 - **Clobbers:** rax (result), rcx, r11, rdi, rsi, rdx
