@@ -105,7 +105,7 @@ You do not have to find this bug by hand: `nkbuild` runs [[nklint]] on every sou
 trap_clobber.asm:13: warning: rax is read here, but `print_lit` on line 12 changed it (macros and calls keep only rbx, rbp, r12-r15) [nklint]
 ```
 
-In Lite XL the line gets a yellow wavy underline (F4 jumps to it), even before you save: the editor runs nklint while you type ([[Lite XL - Live Lint]]). In a terminal, `nk lint trap_clobber.asm` checks a file without building it. nklint knows what every macro of the kit changes and what it returns, and it follows `.if` branches and loops. It also checks one other kind of mistake, writing a field of a structure with the wrong size, which lesson 9 shows.
+In Lite XL the line gets a yellow wavy underline (F4 jumps to it), even before you save: the editor runs nklint while you type ([[Lite XL - Live Lint]]). In a terminal, `nk lint trap_clobber.asm` checks a file without building it. nklint knows what every macro of the kit changes and what it returns, and it follows `.if` branches and loops. It also checks sizes (a field of a structure or a data label written or read with the wrong size, which lesson 9 shows) and a few rarer mistakes, all listed in its note.
 
 ## 3. Signed and unsigned
 

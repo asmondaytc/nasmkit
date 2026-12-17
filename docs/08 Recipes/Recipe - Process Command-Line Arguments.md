@@ -1,5 +1,5 @@
 ---
-tags: [recipe, layer/io]
+tags: [recipe, layer/args, layer/io]
 ---
 # Recipe - Process Command-Line Arguments
 
@@ -13,6 +13,67 @@ Where the arguments are depends on how the program starts ([[Program Entry - _st
 |---|---|---|---|
 | `_start` (no libc) | `qword [rsp]` at entry | starts at `rsp + 8` | after `argv`'s 0 pointer: `rsp + 8*argc + 16` |
 | `main` (libc) | `edi` (an `int`) | `rsi` | `rdx` (third argument of `main`) |
+
+## The easy way: args.inc
+
+[[args.inc]] records the arguments and the environment once and hands them out by number, the same in `_start` and `main` programs: [[args_init]] as the first line of `_start` ([[args_init_main]] in `main`), then [[arg]] `I` gives `argv[I]` or 0 after the last one, and [[env_get]] `NAME` looks up an environment variable.
+
+```nasm
+; argsum.asm - add up the numbers given, with args.inc; greet $USER
+;   argsum NUMBER...
+%include "args.inc"
+%include "str.inc"
+%include "fmt.inc"
+
+section .text
+global _start
+_start:
+    args_init                   ; first: records argc, argv and the environment
+    xor r12d, r12d              ; r12 = sum
+    mov r13, 1                  ; r13 = index; arg 0 is the program
+.next:
+    arg r13                     ; rax = argv[r13], or 0 after the last one
+    test rax, rax
+    jz .done
+    mov rbx, rax
+    parse_sdec rbx              ; rax = value, rdx = where it stopped
+    .if rdx == rbx || byte [rdx] != 0
+        eprint "argsum: not a whole number: '%s'\n", rbx
+        quit 2
+    .endif
+    add r12, rax
+    inc r13
+    jmp .next
+.done:
+    .if r13 == 1
+        fail "usage: argsum NUMBER..."
+    .endif
+    env_get "USER"              ; rax = the value, or 0 if not set
+    .if rax == 0
+        lea rax, [unknown]
+    .endif
+    print "%s: sum = %d\n", rax, r12
+    quit 0
+
+section .rodata
+unknown: db "whoever you are", 0
+```
+```text
+$ USER=ann build/argsum 10 -3 +35
+ann: sum = 42
+$ build/argsum 3 4x; echo "exit=$?"
+argsum: not a whole number: '4x'
+exit=2
+$ build/argsum; echo "exit=$?"
+usage: argsum NUMBER...
+exit=1
+```
+
+- [[arg]] returns 0 past the end, so the loop needs no `argc`; the count is in `qword [nk_argc]` when you want it.
+- [[parse_sdec]] takes an optional sign; `rdx == rbx` (no digits) or a byte other than 0 at `[rdx]` (`4x`) make the check strict.
+- Keep the index and the sum in `r12`-`r15`/`rbx`: every macro clobbers `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`.
+
+The rest of this recipe shows where the arguments really are, and how to read them without any layer.
 
 ## The stack at `_start`
 
@@ -212,13 +273,14 @@ x7: not a whole number
 
 ## Variations
 
-- **Options:** compare `argv[i]` with `-v` as a 2-byte word plus a terminating 0: `cmp word [r15], '-v'` / `jne` / `cmp byte [r15 + 2], 0`. Shift the remaining arguments by advancing the index.
+- **Options:** use [[opts.inc]] ([[Recipe - Command-Line Options]]). By hand: compare `argv[i]` with `-v` as a 2-byte word plus a terminating 0: `cmp word [r15], '-v'` / `jne` / `cmp byte [r15 + 2], 0`, and shift the remaining arguments by advancing the index.
 - **A default when an argument is missing:** load the default first, then overwrite it only if `argc` is large enough. [[Example - echo_server]] does this for its port.
 - **The program's own name:** `argv[0]` (`[rsp + 8]`) is what the user typed, which makes a good prefix for error messages.
-- **Environment in a `_start` program:** `lea r14, [rsp + 8*r12 + 16]` with `argc` in `r12`, then walk the pointers until 0. Each entry is a `NAME=value` string. [[Recipe - Run Another Program]] passes this array on to a child.
-- **Signed numbers:** check for a leading `-`, call [[parse_udec]] on the rest, then `neg rax`. Print with [[print_sdec]].
+- **Environment in a `_start` program:** [[env_get]] `"NAME"` after [[args_init]]. By hand: `lea r14, [rsp + 8*r12 + 16]` with `argc` in `r12`, then walk the pointers until 0. Each entry is a `NAME=value` string. [[Recipe - Run Another Program]] passes this array on to a child.
+- **Signed numbers:** [[parse_sdec]] (above); print with [[print_sdec]] or `print "%d"`.
 
 ## See also
+- [[args.inc]]: [[args_init]], [[arg]], [[env_get]]
 - [[parse_sdec]], [[print]], [[str_eq]], [[str_starts]]
 - [[Program Entry - _start vs main]]
 - [[Example - hello]], [[Example - cat]], [[Example - echo_server]]

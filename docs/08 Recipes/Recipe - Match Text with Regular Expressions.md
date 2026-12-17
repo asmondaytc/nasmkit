@@ -65,7 +65,7 @@ _start:
     .endif
     mov [re], rax
     read_file r13
-    or_die "grepre: read the file"
+    jerr no_file
     mov r12, rax                        ; the rest of the text
     mov r13, rdx                        ; its length
     mov [done], rax
@@ -138,6 +138,11 @@ show_line:
     pop r12
     ret
 
+no_file:                                ; rax = -errno, r13 = FILE
+    errno_str rax
+    eprint "grepre: %s: %s\n", r13, rax
+    sys_exit 2
+
 usage:
     eprint "usage: grepre [-i] PATTERN FILE\n"
     sys_exit 2
@@ -170,8 +175,11 @@ grepre: missing ) at 5 in the pattern
 exit status 2
 $ ./grepre 'zzz' log.txt; echo "exit status $?"
 exit status 1
+$ ./grepre 'x' nofile; echo "exit status $?"
+grepre: nofile: No such file or directory
+exit status 2
 ```
-The exit status is 0 if a line matched, 1 if none did, 2 for a bad pattern or file, as with `grep`, so `grepre 'x' f && ...` works in scripts.
+The exit status is 0 if a line matched, 1 if none did, 2 for a bad pattern or file, as with `grep`, so `grepre 'x' f && ...` works in scripts. That is why a file that cannot be read does not go through [[or_die]] (which exits with 1): [[errno_str]] gives the text of the error for a message of the program's own.
 
 ## Searching on all cores
 A compiled regex is read-only: compile it once in the main thread and let every thread search with the same handle, for example one file per piece of work with [[parallel_for]] or a work queue (see [[Recipe - Use All CPU Cores]]). Each search keeps its working memory on its own stack. Only [[regex_free]] must wait until all threads are done.
@@ -190,4 +198,5 @@ A compiled regex is read-only: compile it once in the main thread and let every 
 
 ## See also
 - [[regex.inc]] (the syntax table, how a match is chosen, Python's rules for `$` and for loops around empty matches)
-- [[Recipe - Read a File Line by Line]], [[mem_find]], [[glob_match]]
+- [[Recipe - Read a File Line by Line]], [[mem_find]], [[glob_match]], [[errno_str]]
+- [[Application - seek]]: the same on all cores, for whole trees

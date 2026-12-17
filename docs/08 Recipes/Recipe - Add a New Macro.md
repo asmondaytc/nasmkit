@@ -7,7 +7,7 @@ tags: [recipe, meta]
 
 Two worked examples, both built and tested in a copy of the repository:
 - `sys_uname`: a syscall macro (kernel name, release and machine);
-- `streq A, B`: a new layer `str.inc` with a library routine `nk_streq` that compares two C strings.
+- `streq A, B`: a new layer `mystr.inc` with a library routine `nk_streq` that compares two C strings.
 
 For macros that only one program needs, skip all this: put them in a `.inc` file next to your program. `nkbuild` passes the program's own directory to NASM as an include path, so `%include "mymacros.inc"` finds it.
 
@@ -128,7 +128,7 @@ The `Makefile` assembles every `lib/*.asm` into `build/libnasmkit.a`, so the new
 
 ```text
 $ make lib && ar t build/libnasmkit.a | tr '\n' ' '
-args.o crash.o curses.o debug.o file.o fmt.o font5x7.o game.o heap.o io.o map.o mystr.o random.o str.o term.o time.o vec.o
+args.o buf.o crash.o curses.o debug.o dir.o file.o fmt.o fmtsize.o font5x7.o game.o hash.o heap.o ini.o io.o map.o memfind.o mutex.o mystr.o net.o opts.o pwalk.o queue.o random.o regex.o simd.o sort.o spawn.o str.o term.o test.o thread.o time.o utf8.o vec.o
 ```
 
 `nkbuild` always links the library; the linker pulls in only the object files a program uses.
@@ -196,10 +196,10 @@ doccheck: macro 'sys_uname' (syscalls.inc) has no note in docs/04 Macros/
 Every `%macro` in `include/*.inc` whose name does not start with `__` must have a note. Internal helpers get the `__nk_` prefix so they are exempt.
 
 ### 2. Write the notes
-One note per macro, named exactly like the macro, in `docs/04 Macros/<layer>/`: `docs/04 Macros/syscalls/sys_uname.md` and a new folder `docs/04 Macros/mystr/` for `streq.md`. Follow the template in [[Writing the Docs]]; `tools/doccheck` requires the sections `## Syntax`, `## Example` and `## See also`. Model syscall note: [[sys_write]]. A new include file also gets a layer note in `docs/03 Layers/` (`mystr.inc.md`), an entry in the [[Macro Index]], and the routine goes into [[libnasmkit Routines]] (including its `aliases:` list).
+One note per macro, named exactly like the macro, in `docs/04 Macros/<layer>/`: `docs/04 Macros/syscalls/sys_uname.md` and a new folder `docs/04 Macros/mystr/` for `streq.md`. Follow the template in [[Writing the Docs]]; `tools/doccheck` requires the sections `## Syntax`, `## Example` and `## See also`. Model syscall note: [[sys_write]]. A new include file also gets a layer note in `docs/03 Layers/` (`mystr.inc.md`), and the routine goes into [[libnasmkit Routines]] (including its `aliases:` list). The [[Macro Index]] is generated from the notes: run `tools/docindex` after adding them (`tools/doccheck` reports an index that is out of date).
 
 ### 3. Add a test
-Add a test program to `tests/` (a `*_test.asm` with a `.expected` output file) and a check in `tests/run.sh`; [[Running the Tests]] explains the layout.
+Add a test program to `tests/` (for example a `*_test.asm` whose output is compared with a `.expected` file, or tests written with [[test.inc]]) and a new file `tests/checks/NAME.sh` that runs it: `tests/run.sh` sources every file in `tests/checks/` and gives it the helpers `check`, `ok`, `bad` and `skp` (see `tests/checks/README.md`). [[Running the Tests]] explains the layout. For the routine's own logic, [[Recipe - Test Your Code]] shows `testcase` ... `endtest`.
 
 ### 4. Run everything
 ```sh

@@ -1,5 +1,5 @@
 ---
-tags: [recipe, layer/syscalls, memory]
+tags: [recipe, layer/syscalls, layer/heap, memory]
 ---
 # Recipe - Allocate Memory
 
@@ -8,12 +8,57 @@ tags: [recipe, layer/syscalls, memory]
 | Need | Use | Freed by |
 |---|---|---|
 | fixed size, known when writing the program | `.bss` (`resb`, `resq`) | never needs freeing |
-| any size at run time, large blocks | [[alloc_pages]] (an `mmap`) | [[sys_munmap]] |
+| many blocks of any size at run time (the usual case) | the kit's heap: [[mem_alloc]], [[mem_alloc_zero]], [[mem_realloc]] ([[heap.inc]]) | [[mem_free]] |
+| a list of items, text that grows | [[vec.inc]], [[buf.inc]] (they use the heap) | [[vec_free]], [[buf_free]] |
+| large blocks straight from the kernel | [[alloc_pages]] (an `mmap`) | [[sys_munmap]] |
 | a block that grows | `mmap` + [[sys_mremap]] | [[sys_munmap]] |
 | a classic heap end you move yourself | [[sys_brk]] | moving the break back |
-| many small objects, in a `main` program | libc `malloc` / `free` via [[ccall]] | `free` |
+| in a `main` program, if you prefer | libc `malloc` / `free` via [[ccall]] | `free` |
 
-## The program: three ways
+Most programs need only the first two rows: `.bss` for what has a fixed size and [[heap.inc]] for the rest. The heap works in `_start` and `main` programs alike, catches double frees and writes after free, and is safe from several threads ([[thread.inc]]). The rest of this recipe shows what is underneath: the system calls that give memory.
+
+## The kit's heap
+
+```nasm
+; heapdemo.asm - small blocks from the kit's heap: mem_alloc, mem_realloc, mem_free
+%include "io.inc"
+%include "heap.inc"
+
+section .text
+global _start
+_start:
+    mem_alloc 16                        ; rax = 16 bytes (not zeroed), or 0
+    test rax, rax
+    jz .no_memory
+    mov rbx, rax                        ; rbx = the block (survives the macros)
+    mov qword [rbx], 1
+    mov qword [rbx + 8], 2
+    mem_realloc rbx, 4096               ; grow it: contents kept, may move
+    test rax, rax
+    jz .no_memory
+    mov rbx, rax                        ; use the new address from now on
+    mov qword [rbx + 4088], 3
+    mem_size rbx                        ; rax = usable bytes (>= 4096)
+    mov r12, rax
+    print_lit "first = "
+    print_udec qword [rbx]
+    print_lit ", last = "
+    print_udec qword [rbx + 4088]
+    print_lit ", usable bytes = "
+    print_udec r12
+    print_nl
+    mem_free rbx                        ; give it back
+    sys_exit 0
+.no_memory:
+    fail "out of memory"
+```
+```text
+first = 1, last = 3, usable bytes = 8176
+```
+
+[[mem_alloc]] returns 0 (not `-errno`) when memory runs out, so test with `test rax, rax`, not [[or_die]]. Blocks are 16-byte aligned. A small `mem_alloc` + `mem_free` pair costs about 20 ns; big blocks get their own pages. `NK_HEAP_DEBUG=1` in the environment puts every block on its own pages, so a write past the end or after the free crashes at the faulty line ([[heap.inc]]).
+
+## Underneath: three ways without the heap
 
 ```nasm
 ; memory.asm - three ways to get memory without libc
@@ -107,7 +152,7 @@ Constants: [[Memory Constants]].
 ### 3. `brk` for a heap you manage
 The *program break* is the end of the data segment. [[sys_brk]] `0` returns the current break; [[sys_brk]] `ADDR` moves it, and memory between the old and new break becomes usable. The raw syscall returns the new break on success and the **old** break on failure (not `-errno`), so compare the result with the address you asked for. Moving it back releases the memory.
 
-`brk` gives one contiguous region, which makes it a base for a simple bump allocator: keep a "next free" pointer, hand out blocks by advancing it, and grow the break when it passes the end. Do not use `brk` in a `main` program: libc's `malloc` owns the break there.
+`brk` gives one contiguous region, which makes it a base for a simple bump allocator: keep a "next free" pointer, hand out blocks by advancing it, and grow the break when it passes the end. Do not use `brk` in a `main` program: libc's `malloc` owns the break there. (The kit's heap does not use `brk`, only `mmap`, so the two do not get in each other's way.)
 
 ## Growing a buffer with `mremap`
 
@@ -158,13 +203,15 @@ With `MREMAP_MAYMOVE` the block can move to a new address, so every pointer into
 
 ## Variations
 
-- **libc's allocator:** in a `main` program, `extern malloc, free, realloc` and `ccall malloc, size` (pointer or 0 in `rax`), `ccall free, ptr`. `malloc` returns 16-byte-aligned blocks and is fast for small objects. [[Recipe - Call Any C Function]].
+- **libc's allocator:** in a `main` program, `extern malloc, free, realloc` and `ccall malloc, size` (pointer or 0 in `rax`), `ccall free, ptr`. `malloc` returns 16-byte-aligned blocks and is fast for small objects. Never free a `malloc` block with [[mem_free]] or the other way round. [[Recipe - Call Any C Function]].
 - **Memory on the stack:** `sub rsp, N` reserves `N` bytes, freed by `add rsp, N` (or by `mov rsp, rbp` in a [[cfunc]]). Keep `rsp` 16-byte aligned before C calls (`N` a multiple of 16), and remember that nasmkit macros do not accept `rsp`-relative arguments: take the address first with `mov rbx, rsp` or `lea rbx, [rsp + 8]` ([[How Macro Arguments Are Passed]]).
 - **Guard pages:** map one extra page and make it inaccessible with [[sys_mprotect]] (`PROT_NONE`): overruns then crash at once instead of corrupting data.
 - **Memory shared with a child:** use `MAP_SHARED|MAP_ANONYMOUS` instead of `MAP_PRIVATE` before `fork`; both processes then see each other's writes.
 - **A file in memory:** `sys_mmap 0, size, PROT_READ, MAP_PRIVATE, fd, 0` maps a file's contents directly; or use [[read_file]].
 
 ## See also
+- [[heap.inc]]: [[mem_alloc]], [[mem_alloc_zero]], [[mem_realloc]], [[mem_free]], [[mem_size]]
+- [[Recipe - Dynamic Arrays]], [[Recipe - Build Output in a Buffer]]
 - [[alloc_pages]], [[sys_mmap]], [[sys_munmap]], [[sys_mremap]], [[sys_brk]]
 - [[Memory Constants]]
 - [[Sections and Data]]

@@ -120,7 +120,7 @@ coffee             10.99
 total              13.93
 ```
 
-Money is kept as whole cents, so nothing is lost to rounding: `div` by 100 gives euros in `rax` and cents in `rdx`, and `%02d` puts the leading zero in `0.45`.
+Money is kept as whole cents, so nothing is lost to rounding: `div` by 100 gives euros in `rax` and cents in `rdx`, and `%02d` puts the leading zero in `0.45`. File sizes have a ready-made formatter: [[fmt_size]] writes `4.5 KiB` or `1.2 MiB` into a buffer.
 
 ## 3. The command line
 
@@ -161,7 +161,7 @@ _start:
 an unset variable gives 0
 ```
 
-Argument 0 is the program's own path. The shell splits the command line at spaces before your program sees it, so `two-words` is one argument but `two words` would be two.
+Argument 0 is the program's own path. The shell splits the command line at spaces before your program sees it, so `two-words` is one argument but `two words` would be two. Options such as `-v` or `--width=N` are better left to [[opts.inc]], which reads them from a table and writes the `--help` text.
 
 ## 4. Reading numbers from input
 
@@ -484,6 +484,6 @@ Things to notice:
 
 - [[fmt.inc]] and [[print]]: every conversion and flag.
 - [[str.inc]]: comparing, searching and splitting strings.
-- [[Recipe - Process Command-Line Arguments]].
+- [[Recipe - Process Command-Line Arguments]] and [[opts.inc]].
 
 Next: [[Lesson 09 - Dynamic Memory and Data Structures]]

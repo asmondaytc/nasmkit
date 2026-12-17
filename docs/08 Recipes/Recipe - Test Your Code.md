@@ -1,5 +1,5 @@
 ---
-tags: [recipe]
+tags: [recipe, layer/test]
 ---
 # Recipe - Test Your Code
 
@@ -102,15 +102,20 @@ $ nk test
 `left` is what the code gave (`rax`), `right` what the test expected. `nk test` exits with status 1, so `make test` or a script stops there.
 
 ## 5. In a project
-Put test files in `tests/` (`tests/parser_test.asm`), include the headers of the code they test (`%include "parser.inc"`), and run `nk test` (or `make test`) anywhere in the project: each test file is built with all the project's sources except the one with `_start`. `nk new project NAME` starts you with one.
+Put test files in `tests/` (`tests/parser_test.asm`), include the headers of the code they test (`%include "parser.inc"`), and run `nk test` (or `make test`) anywhere in the project: each test file is built with all the project's sources except the one with the entry point (`_start` or `main`). `nk new project DIR` starts you with one.
+
+## In the editor
+In Lite XL, F6 runs the tests of the file or project and marks every failed check at its line with both values; Shift+F6 runs only the test at the caret ([[Lite XL - Tests and Output]]). [[Lesson 15 - The Everyday Loop]] of the course goes through the whole cycle: a procedure, its tests, nklint, the debugger.
 
 ## Tips
 - **Test the procedures, not `_start`.** Keep the work in procedures with arguments and results (a [[proc]] each); `_start` only reads the arguments and prints. That is good structure anyway, and it makes everything testable.
 - **One behaviour per test,** with a name that says it: the FAIL line then tells you what broke without reading code.
 - **Checks keep every register,** so put them right after each step: `expect_eq rax, 3` and go on using `rax`.
+- **Programs with `main`** (the C library) are tested the same way ([[test.inc]]).
 - **Crashes and endless loops** fail only their test; the crash report shows the line. To step through a test in [[nkgdb]]: `NK_TEST_NOFORK=1 nkgdb build/wordcount_test -b wordcount.asm:12`.
 - **Files and other side effects:** each test runs in its own process, but files it writes stay. Use a name with the process id, or clean up at the end of the test.
 
 ## See also
 - [[test.inc]], [[testcase]], [[expect_eq]], [[expect_str]], [[nk]]
 - [[Recipe - Structured Programs with proc]]
+- [[Lite XL - Tests and Output]], [[Lesson 15 - The Everyday Loop]]

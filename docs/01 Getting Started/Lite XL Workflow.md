@@ -30,7 +30,7 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | Ctrl+Shift+F9 | `nasmkit:debug-start` / `-pause` | build and debug in the editor (run to the F8 breakpoints, current line marked, registers and call stack panel); while the program runs: pause it ([[Lite XL - Debugging in the Editor]]) |
 | F10 / Shift+F10 | `nasmkit:debug-step-over` / `-step-into` | during a session: one source line (a macro line is one step) / into a call or invoke |
 | F5 / Shift+F5 / Ctrl+Shift+F10 | `nasmkit:debug-continue` / `-stop` / `-run-to-caret` | during a session: run on / kill the program and gdb / run to the caret line (outside a session F5 and Shift+F5 run the program) |
-| (palette) | `nasmkit:debug-memory`, `-breakpoint-condition`, `-step-out` | memory at an address; a condition for the caret line's breakpoint; run to the caller |
+| (palette) | `nasmkit:debug-memory`, `-memory-qwords`, `-breakpoint-condition`, `-step-out` | memory at an address (bytes or qwords); a condition for the caret line's breakpoint; run to the caller |
 | Ctrl+Alt+A | `nasmkit:format` | line up the selection or the whole file with [[nkfmt]] (one undo step) ([[Lite XL - Formatting and Snippets]]) |
 | Tab | `nasmkit:expand-snippet` | after `proc`, `.if`, `testcase`, any macro name ...: expand it; Tab/Shift+Tab walk its blanks, Esc leaves |
 | Ctrl+Alt+S | `nasmkit:insert-snippet` | list every snippet (built-in, macros, your `nasmkit_snippets.lua`) and insert one |
@@ -43,13 +43,15 @@ The nasmkit plugin for Lite XL (`editor/lite-xl/nasmkit.lua`) builds, runs and d
 | | `nasmkit:clear-diagnostics` | remove all error and warning marks |
 | | `nasmkit:toggle-build-on-save` | switch [[#Build on save]] on or off until Lite XL restarts |
 | | `nasmkit:clear-breakpoints` | remove all breakpoints |
+| | `nasmkit:copy-breakpoint-addresses` | build, then copy the code addresses of the F8 breakpoints to the clipboard (what F9 does before it starts edb) |
 | | `nasmkit:reload-docs` | read the docs vault again (after you add or rename notes) |
+| Enter (in a panel) | `nasmkit:panel-open-line` | in a panel of the plugin (tests, references, search, expansion, call stack ...): go to the place the line names, like a double-click |
 
 The commands are also in the command palette (Ctrl+Shift+P): type `nasmkit`.
 
 Ctrl+Shift+O is Lite XL's own "open project folder", so the outline is on Ctrl+Alt+O.
 
-Build, run and debug work on the **active document**, which must be a saved file ending in `.asm`. Otherwise the status bar says `nasmkit: current view is not a saved file` or `nasmkit: notes.txt is not a .asm file`.
+Build, run and debug work on the **active document**, which must be a saved file ending in `.asm`, or a `.inc` file of a [[Multi-file Projects|project]] (that builds the project). Otherwise the status bar says `nasmkit: current view is not a saved file`, `nasmkit: notes.txt is not a .asm file` or `nasmkit: util.inc is an include file outside a project: build the .asm that includes it`.
 
 ## Building (F7)
 
@@ -85,6 +87,7 @@ What is recognised:
 | `prog.asm:12: fatal: ...` | NASM, nasmkit's macro checks | error |
 | `prog.asm:12: warning: ... [-w+...]` | NASM | warning |
 | `prog.asm:7: warning: memory operand has no size ... [nkbuild]` | nkbuild's size check (`tools/nksizecheck`) | warning |
+| `prog.asm:8: warning: rax is read here, but ... changed it ... [nklint]` | [[nklint]], which nkbuild runs before nasm | warning |
 | `` prog.asm:6:(.text+0x6): undefined reference to `x' `` | ld (also when gcc links) | error |
 
 Lines without a line number (`collect2: error: ld returned 1 exit status`) are not marked; the status bar and the log (Shift+F7) have them. NASM's `` ... from macro `foo' defined here `` lines only point at the macro and are skipped: the error is marked on the line that used the macro.
@@ -137,7 +140,7 @@ Hello, assembly!
 
 The exit code is the value given to [[sys_exit]] or returned from `main`. A crash shows as 139 (128 + signal 11, `SIGSEGV`); see [[Debugging with edb and gdb#Catching a segfault]].
 
-The program gets no command-line arguments. To pass arguments or redirect input, run it from a terminal yourself: `./build/prog arg1 < input.txt`.
+F5 gives the program no command-line arguments. `config.plugins.nasmkit.run_args` (set with `nasmkit:set-run-arguments`) is used by Shift+F5 and run on save ([[Lite XL - Tests and Output]]) and by the debugger in the editor, not by F5. To run it in a terminal with arguments or redirected input, run it there yourself: `./build/prog arg1 < input.txt`.
 
 ## Debugging (F9, Shift+F9)
 
@@ -150,7 +153,7 @@ The program gets no command-line arguments. To pass arguments or redirect input,
 
 ### Breakpoints (F8)
 
-F8 toggles a breakpoint on the line with the cursor; a red square in the gutter marks it, and the status bar logs `nasmkit: breakpoint set at ui.asm:42`. Breakpoints belong to the file and line and follow your edits like the error marks: lines inserted or deleted above a breakpoint move it, and deleting its own line removes it. They are kept between sessions in `~/.config/lite-xl/nasmkit_breakpoints.lua` (written when you set or remove one and when you save the file). They are passed to gdb as `FILE:LINE` with the full path ([[Debugging with edb and gdb#Always name the file in a line breakpoint]]). Command `nasmkit:clear-breakpoints` removes them all.
+F8 toggles a breakpoint on the line with the cursor; a red square in the gutter marks it, and Lite XL's log (command `Core: Open Log`) gets `nasmkit: breakpoint set at ui.asm:42` (or `removed`). Breakpoints belong to the file and line and follow your edits like the error marks: lines inserted or deleted above a breakpoint move it, and deleting its own line removes it. They are kept between sessions in `~/.config/lite-xl/nasmkit_breakpoints.lua` (written when you set or remove one and when you save the file). They are passed to gdb as `FILE:LINE` with the full path ([[Debugging with edb and gdb#Always name the file in a line breakpoint]]). Command `nasmkit:clear-breakpoints` removes them all.
 
 Both build first, so the debugger always sees the current code. [[Debugging with edb and gdb]] covers both debuggers.
 
@@ -190,12 +193,13 @@ F12 searches for the definition of the word at the cursor in every `.asm` and `.
 | a proc or cfunc | `proc list_add, text, len` |
 | a macro | `%macro print 1-11.nolist` |
 | a single-line macro or constant | `%define MAX_LEN 768`, `%assign n 3`, `COLS equ 12` |
+| data without a colon | `msg db "hi", 10`, `buf resb 64`, `table times 8 dq 0`, `font incbin "font.bin"` |
 | a struc | `struc Item` |
 | a [[cstr]] | `cstr title, "Snake"` |
 | an `extern` declaration | `extern list_add` (used only when there is no real definition) |
 
 - One result: the file opens at that line. Several: a list appears (`file:line  text`); type to filter, Enter to jump.
-- A word starting with `.` is a local label: only the current file is searched.
+- A word starting with `.` is a local label: only the current file is searched, between the label, `proc`, `cfunc` or `testcase` above the caret and the next one.
 - `Struct.field` (`Item.done`): if the field itself is not found, F12 goes to the struc (`struc Item`).
 - No result: `nasmkit: no definition of 'xyz' found`.
 
@@ -205,7 +209,7 @@ A list of the current file's `proc`s, `cfunc`s, top-level labels, `%macro`s and 
 
 ## Autocomplete
 
-Lite XL's autocomplete offers every nasmkit macro and every x86 instruction that has a note (over 400 names), with the note's first sentence as the description, in `.asm` and `.inc` files, alongside the words already in your files.
+Lite XL's autocomplete offers every nasmkit macro and every x86 instruction that has a note (over 500 names), with the note's first sentence as the description, in `.asm` and `.inc` files, alongside the words already in your files.
 
 ## Syntax highlighting for .inc files
 
@@ -221,13 +225,30 @@ The plugin's settings and their defaults (the theme is described [[#The energy-g
 | `config.plugins.nasmkit.terminal` | `{ "xfce4-terminal", "-x" }` | the command that opens a terminal; the program to run is appended as `sh -c "..."` |
 | `config.plugins.nasmkit.build_on_save` | `false` | `true`: saving a `.asm`/`.inc` file builds it in the background ([[#Build on save]]) |
 | `config.plugins.nasmkit.build_on_save_delay` | `0.3` | seconds after the last save before that build starts |
+| `config.plugins.nasmkit.theme` | `"energy-green"` | the colour theme, or `false` ([[#The energy-green theme]]) |
+
+The feature files add their own settings, described in their notes:
+
+| Setting | Default | Note |
+|---|---|---|
+| `run_args` | `""` | [[Lite XL - Tests and Output#Settings]] (also used by the debugger) |
+| `panel_timeout` | `10` | [[Lite XL - Tests and Output#Settings]] |
+| `run_on_save` | `false` | [[Lite XL - Tests and Output#Settings]] |
+| `live_lint`, `live_lint_delay` | `true`, `0.7` | [[Lite XL - Live Lint#Commands and settings]] |
+| `hover`, `hover_delay`, `search_max` | `true`, `0.5`, `2000` | [[Lite XL - Symbols and Search#Settings]] |
+| `format_args`, `snippets_file`, `snippet_files` | `{}`, `USERDIR/nasmkit_snippets.lua`, `{ "%.asm$", "%.inc$", "%.s$" }` | [[Lite XL - Formatting and Snippets]] |
+| `machine_code`, `machine_code_column`, `machine_code_bytes` | `false`, `48`, `8` | [[Lite XL - Machine Code and Macros#Settings]] |
+| `gdb`, `debug_line_color`, `debug_condition_color` | `"gdb"`, `{ 70, 130, 210, 80 }`, `{ 240, 200, 60, 255 }` | [[Lite XL - Debugging in the Editor#Settings]] |
+
+(All are fields of `config.plugins.nasmkit`.)
 
 The plugin finds `nkbuild` **only** through `root`; it does not search your `PATH`. Unless you set it, `root` is the first of these that contains `include/syscalls.inc`:
 
 1. `$NASMKIT_HOME`
 2. `~/.local/share/nasmkit` (where `make install` puts the kit)
 3. `/usr/local/share/nasmkit` (`make install PREFIX=/usr/local`)
-4. `~/development/nasmkit`
+4. `/usr/share/nasmkit` (the Debian package)
+5. `~/development/nasmkit`
 
 See [[Installation and Toolchain#Installing the kit]].
 
@@ -278,7 +299,7 @@ keymap.add({ ["ctrl+r"] = "nasmkit:run" })
 
 ## How the plugin is tested
 
-`make test` starts a real Lite XL headless (SDL's dummy video driver, `SDL_VIDEODRIVER=dummy`) with the plugin and a test plugin, `tests/lite-xl/plugin_test.lua`, that drives it like a user: F12 into another file of `apps/todo`, F12 on a struct field, F1 on `print`, the outline, autocomplete names, a breakpoint, and an F7 build of a project file. It then builds a file with a deliberate error and an unsized `mov` and checks the marks (lines, severity, messages, the status bar text), F4/Shift+F4, marks following inserted and deleted lines, a linker error, clearing, and build on save (a failing and a fixed save, three quick saves giving one build, a lone `.inc` building nothing). It runs only when a `~/bin/LiteXL*.AppImage` and `luac5.4` (Debian package `lua5.4`) are present; otherwise it is skipped with the reason. On GitHub the test workflow downloads the official AppImage, so these tests run on every push too ([[Running the Tests#On GitHub]]).
+`make test` starts a real Lite XL headless (SDL's dummy video driver, `SDL_VIDEODRIVER=dummy`) with the plugin and a test plugin, `tests/lite-xl/plugin_test.lua`, that drives it like a user: F12 into another file of `apps/todo`, F12 on a struct field, F1 on `print`, the outline, autocomplete names, a breakpoint, and an F7 build of a project file. It then builds a file with a deliberate error and an unsized `mov` and checks the marks (lines, severity, messages, the status bar text), F4/Shift+F4, marks following inserted and deleted lines, a linker error, clearing, and build on save (a failing and a fixed save, three quick saves giving one build, a lone `.inc` building nothing). A second run with a theme set in `init.lua` checks that the plugin then leaves the colours alone. Each feature file has its own test plugin, run in its own headless Lite XL: `run_test.lua`, `live_test.lua`, `symbols_test.lua`, `edit_test.lua`, `listing_test.lua`, `debug_test.lua` (a real gdb session), plus `toolbox_test.lua` (the panels and helpers the feature files share) and `fixes_test.lua` (bugs found earlier). They run only when a `~/bin/LiteXL*.AppImage` and `luac5.4` (Debian package `lua5.4`) are present; otherwise it is skipped with the reason. On GitHub the test workflow downloads the official AppImage, so these tests run on every push too ([[Running the Tests#On GitHub]]).
 
 
 ## The energy-green theme

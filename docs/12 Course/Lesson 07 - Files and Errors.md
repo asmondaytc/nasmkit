@@ -321,7 +321,7 @@ count: no-such-file.txt: No such file or directory
      6  sample.txt
 ```
 
-The error goes to stderr with [[eprint]], the program carries on with the next file, and [[quit]] ends with the saved status. That is how `cat`, `wc` and friends behave. Note again `mov r13, rax` before `eprint`: the -errno would be lost otherwise.
+The error goes to stderr with [[eprint]], the program carries on with the next file, and [[quit]] ends with the saved status. That is how `cat`, `wc` and friends behave. Note again `mov r13, rax` before `eprint`: the -errno would be lost otherwise. With [[errno_str]], which gives the text of an error as a string, the three lines of the message become one: `errno_str r13`, then `eprint "count: %s: %s\n", r12, rax`.
 
 ### 3. Copy and check
 
@@ -384,6 +384,7 @@ the copy is identical
 ## Going further
 
 - [[file.inc]]: everything about whole files and lines.
+- [[dir.inc]]: directories, file sizes and types ([[file_size]], [[is_dir]]), walking a tree, [[remove_tree]]; `struc Stat` in [[syscalls.inc]] names every field that [[sys_stat]] and [[sys_fstat]] fill in.
 - [[Recipe - Read a File Line by Line]]: the three ways side by side.
 - [[Example - cat]] and [[Example - wc]]: complete tools.
 - [[Linux System Calls]]: how `syscall` works underneath the macros.

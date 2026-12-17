@@ -13,20 +13,22 @@ Move an `@` with the arrow keys; `q` or Esc quits and prints the final position.
 ; keys.asm - move a marker with the arrow keys; q or Esc quits
 %include "term_ansi.inc"
 
-%define ROWS 10
-%define COLS 30
-
 section .data
 row:    dq 5                    ; marker position, 1-based
 col:    dq 15
-pfd:    dd STDIN                ; struct pollfd { int fd; short events, revents; }
-        dw POLLIN, 0
+
+section .bss
+rows:   resq 1                  ; the terminal's size
+cols:   resq 1
 
 section .text
 global _start
 _start:
     term_raw                    ; keys arrive one at a time, no echo
     jerr .not_a_tty             ; rax = -errno if stdin is not a terminal
+    term_size                   ; rax = rows, rdx = columns
+    mov [rows], rax
+    mov [cols], rdx
     term_alt_screen
     term_hide_cursor
 
@@ -41,40 +43,31 @@ _start:
     term_reset
 
 .key:
-    read_key                    ; rax = byte, -1 at end of input
+    read_keycode                ; rax = byte, TK_* for special keys, -1 at the end
     cmp rax, -1
     je .quit
     cmp rax, 'q'
     je .quit
-    cmp rax, ESC
-    jne .key                    ; other keys: ignore
-
-    ; ESC alone is the Esc key; ESC [ A..D is an arrow key.
-    ; Wait up to 50 ms for the rest of a sequence.
-    sys_poll pfd, 1, 50         ; rax = number of ready fds, 0 = timeout
-    cmp rax, 0
-    jle .quit                   ; nothing followed: Esc was pressed
-    read_key
-    cmp rax, '['
-    jne .key
-    read_key
-    cmp rax, 'A'
+    cmp rax, TK_ESC             ; the Esc key alone
+    je .quit
+    cmp rax, TK_UP
     je .up
-    cmp rax, 'B'
+    cmp rax, TK_DOWN
     je .down
-    cmp rax, 'C'
+    cmp rax, TK_RIGHT
     je .right
-    cmp rax, 'D'
+    cmp rax, TK_LEFT
     je .left
-    jmp .key
+    jmp .key                    ; other keys: ignore
 
 .up:
-    cmp qword [row], 2
+    cmp qword [row], 2          ; row 1 is the title
     jbe .draw
     dec qword [row]
     jmp .draw
 .down:
-    cmp qword [row], ROWS
+    mov rax, [rows]
+    cmp [row], rax
     jae .draw
     inc qword [row]
     jmp .draw
@@ -84,7 +77,8 @@ _start:
     dec qword [col]
     jmp .draw
 .right:
-    cmp qword [col], COLS
+    mov rax, [cols]
+    cmp [col], rax
     jae .draw
     inc qword [col]
     jmp .draw
@@ -138,16 +132,16 @@ exit=1
 [[term_raw]] switches the terminal so that each key is delivered as soon as it is pressed (no waiting for Enter) and is not echoed. It saves the old settings for [[term_restore]]. It returns 0, or `-errno` when stdin is not a terminal (a pipe or a file), which [[jerr]] catches.
 
 ### 2. Screen set-up
-[[term_alt_screen]] switches to the alternate screen, so the shell's text comes back untouched afterwards. [[term_hide_cursor]] hides the cursor.
+[[term_size]] gives the terminal's rows (`rax`) and columns (`rdx`); the marker stays inside them. [[term_alt_screen]] switches to the alternate screen, so the shell's text comes back untouched afterwards. [[term_hide_cursor]] hides the cursor.
 
 ### 3. Drawing
 Each move redraws everything: [[term_clear]], a title with [[term_bold]] and [[term_reset]], then [[term_goto]] `qword [row], qword [col]` and the marker in [[term_fg_bright]] `YELLOW`. For larger screens, redraw only what changed: move to the old position and print a space, then draw the new one.
 
 ### 4. Reading keys
-[[read_key]] waits for one byte and returns it in `rax` (0-255), or -1 when input ends. Ordinary keys are one byte: letters, digits, Enter (10: `term_raw` leaves the terminal's CR-to-newline translation on), Tab (9), Backspace (127), Ctrl+letter (1-26).
+[[read_keycode]] waits for one key and returns it in `rax`: the byte for an ordinary key, a `TK_*` code (above 255) for the arrow and editing keys, `TK_ESC` (27) for the Esc key alone, -1 when input ends. Ordinary keys are one byte: letters, digits, Enter (10: `term_raw` leaves the terminal's CR-to-newline translation on), Tab (9), Backspace (127), Ctrl+letter (1-26). When only bytes matter, [[read_key]] returns the next byte as it is.
 
 ### 5. Escape sequences
-Special keys send several bytes, starting with ESC (27):
+What `read_keycode` decodes for you: special keys send several bytes, starting with ESC (27):
 
 | Key | Bytes | In NASM |
 |---|---|---|
@@ -159,9 +153,7 @@ Special keys send several bytes, starting with ESC (27):
 | Delete | ESC `[` `3` `~` | |
 | F1 | ESC `O` `P` | |
 
-The Esc key alone sends only ESC. To tell the two apart, the program waits briefly for more input with [[sys_poll]]: a key sequence arrives all at once, so if nothing follows within 50 ms, it was the Esc key. `pfd` is a `struct pollfd` (`int fd; short events; short revents;`) asking for `POLLIN` on stdin ([[Time and Poll Constants]]). `sys_poll pfd, 1, 50` returns the number of ready descriptors, 0 on timeout.
-
-Some terminals send ESC `O` `A` instead of ESC `[` `A` when a program has switched them to "application cursor" mode (ncurses does). A robust decoder accepts both `[` and `O` as the second byte.
+The Esc key alone sends only ESC. To tell the two apart, `read_keycode` waits briefly for more input with [[sys_poll]]: a key sequence arrives all at once, so if nothing follows within 30 ms, it was the Esc key. It also accepts ESC `O` `A` for ESC `[` `A` (terminals in "application cursor" mode, which ncurses switches on) and skips sequences it does not know (F1, Ctrl+arrow ...), so they never arrive as stray letters. To decode more keys yourself, do the same with [[read_key]] and `sys_poll` on a `struct pollfd` (`int fd; short events; short revents;`) asking for `POLLIN` on stdin ([[Time and Poll Constants]]).
 
 ### 6. Leaving cleanly
 Every normal exit goes through `.quit`: [[term_restore]], [[term_show_cursor]], [[term_main_screen]] (or [[term_cleanup]], which does all three). Doing it explicitly is still good practice: it is visible in the code, and it works the same whether the program ends with [[sys_exit]] or [[quit]].
@@ -178,14 +170,16 @@ In raw mode Ctrl+D is not end of input: it arrives as byte 4. `read_key` returns
 
 ## Variations
 
-- **Animation without waiting for keys:** call [[sys_poll]] with a timeout (say 100 ms) before each `read_key`. On 0 (timeout), update the screen and loop; on 1, read the key.
-- **The terminal size:** `sys_ioctl STDOUT, 0x5413, winsize` (`TIOCGWINSZ`) fills `struct winsize { unsigned short rows, cols, xpixel, ypixel; }`; use it to limit `row` and `col`.
-- **Read a whole line in raw mode:** collect bytes into a buffer until Enter (10), handle Backspace (127) by moving back and printing `8, ' ', 8`.
+- **Animation without waiting for keys:** call [[sys_poll]] with a timeout (say 100 ms) before each `read_keycode`. On 0 (timeout), update the screen and loop; on 1, read the key.
+- **A resized window:** call [[term_size]] again before each redraw (it gives 24 x 80 when stdout is not a terminal; [[is_tty]] `STDOUT` tells).
+- **Read a whole line in raw mode:** [[term_read_line]] `BUF, SIZE` echoes the typed text, handles Backspace and returns the length at Enter (-1 on Esc).
+- **Is there a terminal at all?** [[is_tty]] `FD` answers without changing anything, for programs that only want colours when writing to a terminal.
 - **Colours:** [[term_fg]] / [[term_bg]] with the constants in [[Terminal Colors]], or [[term_sgr]] with a number computed at run time (30-37, 40-47, 90-97, 100-107).
-- **ncurses instead:** it decodes keys (`KEY_UP`), handles the terminal size and redraws only changes. [[Example - curses_demo]].
+- **ncurses instead:** it decodes keys (`KEY_UP`), handles the terminal size and redraws only changes; [[ncurses.inc]] adds [[curses_start]] / [[curses_end]] (the terminal always given back), [[curses_print]], and [[curses_addn]] to cut text to the columns left, wide characters included. [[Example - curses_demo]], [[Application - view]].
 
 ## See also
 - [[Example - ansi_demo]]
 - [[term_ansi.inc]]
+- [[read_keycode]], [[term_size]], [[term_read_line]], [[is_tty]]
 - [[nk_term_raw]], [[nk_read_key]]
 - [[Recipe - Measure Time and Sleep]]: timing for animation

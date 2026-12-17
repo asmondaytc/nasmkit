@@ -18,6 +18,9 @@
 --    F4          nasmkit:next-diagnostic      next error/warning of the last build
 --    Shift+F4    nasmkit:previous-diagnostic  (also nasmkit:clear-diagnostics,
 --                                         nasmkit:toggle-build-on-save)
+--    (no key)    nasmkit:clear-breakpoints, nasmkit:copy-breakpoint-addresses
+--                (F9's edb addresses to the clipboard), nasmkit:reload-docs
+--    Enter in a panel  nasmkit:panel-open-line  (like a double-click)
 --    autocomplete: every nasmkit macro and x86 instruction, with a summary
 --    status bar: the syntax of the macro on the caret's line (str_eq A, B)
 --
@@ -36,6 +39,12 @@
 --    config.plugins.nasmkit.build_on_save = true   (default false): saving a
 --                                     .asm/.inc builds it, or its project, in
 --                                     the background and updates the marks
+--    config.plugins.nasmkit.build_on_save_delay = 0.3   seconds of quiet
+--                                     after a save before that build
+--    config.plugins.nasmkit.theme = "energy-green"   (false: keep the colours)
+--  The feature files in nasmkit/ (run, live, symbols, edit, listing, debug)
+--  add their own keys and settings: see the top of each file, and the notes
+--  docs/01 Getting Started/Lite XL*.md.
 -- =============================================================================
 local core    = require "core"
 local command = require "core.command"

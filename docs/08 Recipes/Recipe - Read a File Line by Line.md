@@ -205,13 +205,13 @@ _start:
     sys_exit 2
 ```
 
-With `sample.txt` holding four lines, the third one empty, run as `./build/numbered sample.txt`:
+With the `sample.txt` from Method 1, run as `./build/numbered sample.txt`:
 
 ```text
    1 | first line
-   2 | second line
+   2 | second, longer line
    3 | 
-   4 | fourth, after an empty one
+   4 | last line has no newline
 ```
 
 `%4d` pads the line number to four columns. To work on the words of a line, split it with [[next_token]]; to drop surrounding blanks, make a NUL-terminated copy and use [[str_trim]]. For a line from [[read_line]] copy it with [[mem_copy]] and store the `0` after it yourself: [[str_copy]] would measure the unterminated source with `strlen` and read past the line.
@@ -219,14 +219,15 @@ With `sample.txt` holding four lines, the third one empty, run as `./build/numbe
 ## Variations
 
 - **Only count lines:** keep a counter and add `rcx` for every line (not 1): that is how `wc -l` counts, and a final line without a newline does not count. [[Example - wc]] does this.
-- **Search for text:** compare each line with a pattern. For a fixed prefix, compare bytes in a loop, or call libc's `memmem` from a `main` program ([[Recipe - Call Any C Function]]).
+- **Search for text:** [[mem_find]] `LINE, LEN, TEXT, TEXTLEN` finds a fixed text in a line (SIMD; [[mem_find_nocase]] ignores the case of ASCII letters); [[str_starts]] tests a prefix of a NUL-terminated copy. For patterns, [[regex_find_line]] goes through the whole buffer from `read_file` and stops only at matching lines ([[Recipe - Match Text with Regular Expressions]]).
 - **Modify lines in place:** the `read_file` buffer is writable. Upper-case it, then write it back with [[write_file]] `PATH, BUF, LEN`.
-- **Split a line into fields:** scan from `rax` to `rax + rdx` for a separator, as the word counter in [[Example - wc]] scans for blanks.
+- **Split a line into fields:** [[mem_chr]] `LINE, LEN, ','` finds the next separator; [[next_token]] splits a NUL-terminated copy at any of several characters ([[Recipe - Count Words with a Map]]). [[mem_count]] `BUF, LEN, 10` counts the newlines of a whole buffer at once.
 - **Lines from a socket:** `reader_init rd, r13` with a connected socket descriptor works the same way.
-- **Several readers at once:** each needs its own `NkReader` in `.bss` (or memory from [[alloc_pages]]).
+- **Several readers at once:** each needs its own `NkReader` (64 KiB) in `.bss`, or a block from [[mem_alloc]] `NkReader_size`.
 
 ## See also
-- [[print]] (`%S`), [[next_token]], [[str_trim]]
+- [[print]] (`%S`), [[next_token]], [[str_trim]], [[mem_find]], [[mem_chr]]
+- [[Recipe - Match Text with Regular Expressions]], [[Recipe - Build Output in a Buffer]]
 - [[file.inc]], [[nk_read_line]], [[nk_next_line]]
 - [[Example - wc]], [[Example - cat]]
 - [[Error Handling]]

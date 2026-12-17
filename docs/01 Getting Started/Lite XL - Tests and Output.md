@@ -28,9 +28,9 @@ F6 saves every modified file, then runs [[nk|nktest]] in the background, the way
 The output goes into the panel **nasmkit tests** as it comes. When it ends:
 
 - every failed check becomes an error mark (red underline, gutter bar) at the check's line, with the values in the message: `expect_eq rax, 5: left 4, right 5`, `expect_true 0: value 0`, `expect_str rax, rbx: left "abc", right "abd"`, `expect_mem rdi, rsi, 4: first difference at byte 2: left 0x41, right 0x42`;
-- a test that crashed or timed out gets a mark at its `testcase "NAME"` line: `test "crashes" crashed: SIGSEGV (invalid memory access) at address 0x0; in calc_test.asm:17`;
+- a test that crashed or timed out gets a mark at its `testcase "NAME"` line: `test "crashes" crashed: SIGSEGV (invalid memory access) at address 0x0; in calc_test.asm:17`, or `test "loops" timed out (it ran longer than NK_TEST_TIMEOUT seconds, default 10)`;
 - a test file that does not build gets the build's marks, as F7 gives them, and the cursor goes to the first error;
-- the status bar says `nasmkit: tests: 1 passed, 3 failed  (F4 goes to them)` (or `nasmkit: tests: 0 passed, 0 failed, 1 test program did not build (F4 goes to the errors)`).
+- the status bar says `nasmkit: tests: 1 passed, 3 failed  (F4 goes to them)` (or `nasmkit: tests: 0 passed, 0 failed, 1 test program did not build (F4 goes to the errors)`; when nothing ran, `nasmkit: tests: none ran` with nktest's reason in brackets).
 
 F4 and Shift+F4 then walk through the marks. With the caret on a marked line the status bar shows its message. The marks replace those of the last build, like every build.
 
@@ -80,7 +80,7 @@ err line
 - **stdin** is `/dev/null`: a program that reads gets end of file at once (a `sys_read` returns 0), as the first line says. Use F5 (a terminal) for programs that read the keyboard.
 - **Arguments** come from `config.plugins.nasmkit.run_args`, set with `nasmkit:set-run-arguments` (a prompt) or in `init.lua`. They are shell syntax: `a 'b c'` gives two arguments, `*.txt` is expanded in the program's folder.
 - **A crash** is shown as the signal: `[killed by signal 11 (SIGSEGV), 0.004 s]`. (A program that exits with a status above 128 looks the same, as in a shell.)
-- **A program that keeps running** is stopped after `config.plugins.nasmkit.panel_timeout` seconds (default 10; 0 = never): `[stopped: still running after 10 s (panel_timeout)]`. `nasmkit:stop-program` stops it earlier, and Shift+F5 again stops the old run before starting the new one. Only the program itself is stopped, not processes it started.
+- **A program that keeps running** is stopped after `config.plugins.nasmkit.panel_timeout` seconds (default 10; 0 = never): `[stopped: still running after 10 s (panel_timeout)]`. `nasmkit:stop-program` stops it earlier (`[stopped after 2.315 s]`), and Shift+F5 again stops the old run before starting the new one. Only the program itself is stopped, not processes it started.
 - ANSI colour codes are removed; after 512 KB of output the panel shows `[... output cut: more than 512 KB]` and the rest is read and thrown away.
 
 ## Run on save (Ctrl+Shift+F5)

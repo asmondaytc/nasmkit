@@ -112,6 +112,7 @@ _start:
 ```
 ```text
 $ ./build/scores ann:72 bob:55 cy:90 dee:61 bogus eve:80
+skipping bogus: expected NAME:SCORE
 all:
   ann        72
   bob        55
@@ -123,7 +124,6 @@ at or above average:
   ann        72
   cy         90
   eve        80
-skipping bogus: expected NAME:SCORE
 ```
 
 ## How it works
@@ -139,11 +139,11 @@ String literals passed to macros and [[invoke]] — `invoke show, "all"` — bec
 
 ## Variations
 
-- **Sort the records:** an insertion sort over the vector's items, comparing `.score`, as in [[Recipe - Count Words with a Map]].
+- **Sort the records:** [[vec_sort]] `players, by_score` with a comparison [[proc]] that gets the addresses of two records and returns a negative, zero or positive `rax` (for example `.score` of the second minus `.score` of the first: highest first), as in [[Recipe - Count Words with a Map]]. [[vec_sort_unstable]] sorts in place without memory if the order of equal scores does not matter.
 - **Records that own their strings:** copy the name with [[mem_alloc]] + [[mem_copy]] into each record, and free those blocks before [[vec_free]].
 - **A vector of pointers** (8-byte items) to records allocated one by one with [[mem_alloc]]: moving pointers is cheaper than moving big records when sorting or removing.
 - **Stack:** [[vec_push]] and [[vec_pop]] on 8-byte items.
 
 ## See also
-- [[vec.inc]], [[heap.inc]], [[Structures and Alignment]]
+- [[vec.inc]], [[vec_sort]], [[heap.inc]], [[Structures and Alignment]]
 - [[Recipe - Process Command-Line Arguments]]

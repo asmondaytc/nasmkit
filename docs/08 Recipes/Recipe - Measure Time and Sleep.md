@@ -1,18 +1,85 @@
 ---
-tags: [recipe, layer/syscalls, time]
+tags: [recipe, layer/time, layer/syscalls, time]
 ---
 # Recipe - Measure Time and Sleep
 
-**Goal:** read the current time, pause for a while, and measure how long something takes, with system calls only.
+**Goal:** read the current time, pause for a while, and measure how long something takes, without libc.
 
-| To | Use |
-|---|---|
-| get the date and time (seconds since 1970-01-01 UTC) | [[sys_clock_gettime]] `CLOCK_REALTIME, ts` |
-| measure an interval | [[sys_clock_gettime]] `CLOCK_MONOTONIC, ts`, twice |
-| sleep | [[sys_nanosleep]] `req, rem` |
-| microsecond wall-clock time, older API | [[sys_gettimeofday]] `tv, 0` |
+| To | With [[time.inc]] | With the system call |
+|---|---|---|
+| get the date and time (seconds since 1970-01-01 UTC) | [[time_now]] | [[sys_clock_gettime]] `CLOCK_REALTIME, ts` |
+| measure an interval | [[time_mono]], twice | [[sys_clock_gettime]] `CLOCK_MONOTONIC, ts`, twice |
+| sleep | [[sleep_ms]] `MS` | [[sys_nanosleep]] `req, rem` |
+| the date as text or as fields (UTC) | [[time_format]], [[time_split]] | |
+| microsecond wall-clock time, older API | | [[sys_gettimeofday]] `tv, 0` |
 
 ## The program
+
+```nasm
+; clock.asm - the date, a sleep and a timed loop with time.inc
+%include "time.inc"
+%include "fmt.inc"
+
+section .bss
+text:   resb 32                         ; "YYYY-MM-DD HH:MM:SS"
+day:    resb Tm_size
+
+section .text
+global _start
+_start:
+    ; the date and time (UTC)
+    time_now                            ; rax = seconds since 1970, rdx = ns
+    mov rbx, rax
+    time_format text, 32, rbx
+    time_split rbx, day
+    print "now: %s UTC, day %d of the year\n", text, qword [day + Tm.yearday]
+
+    ; measure a sleep with the monotonic clock (never jumps backwards)
+    time_mono                           ; rax = nanoseconds
+    mov rbx, rax
+    sleep_ms 250
+    time_mono
+    sub rax, rbx                        ; rax = elapsed ns
+    mov rbx, rax
+    xor edx, edx
+    mov ecx, 1000000
+    div rcx                             ; rax = whole ms, rdx = the rest in ns
+    print "slept 250 ms, measured %d ns = %d ms + %d ns\n", rbx, rax, rdx
+
+    ; time a loop of 100 million iterations
+    time_mono
+    mov rbx, rax
+    mov ecx, 100000000
+.spin:
+    dec ecx
+    jnz .spin
+    time_mono
+    sub rax, rbx
+    xor edx, edx
+    mov ecx, 1000
+    div rcx                             ; microseconds
+    print "100M-iteration loop took %d us\n", rax
+    sys_exit 0
+```
+
+```sh
+tools/nkbuild clock.asm && build/clock
+```
+```text
+now: 2026-12-17 02:00:16 UTC, day 350 of the year
+slept 250 ms, measured 250069696 ns = 250 ms + 69696 ns
+100M-iteration loop took 24013 us
+```
+
+The numbers change with every run and every machine: a sleep always lasts a little longer than asked, and the loop speed depends on the CPU.
+
+- [[time_now]] gives the wall-clock time as seconds (`rax`) and nanoseconds (`rdx`); [[time_format]] writes it as `YYYY-MM-DD HH:MM:SS` and [[time_split]] fills a `Tm` struct (year, month, day ... weekday, day of the year). Both are UTC: local time zones need the tz database, which the kit does not read.
+- [[time_mono]] is one number of nanoseconds on the monotonic clock: subtract two readings and you have the duration.
+- The results are kept in `rbx` (or memory) across the macros, which clobber `rax`, `rcx`, `rdx` and the rest ([[Clobbered Registers]]).
+
+## With system calls only
+
+The same with the raw system calls and a `struc` of your own, to show what [[time.inc]] does underneath:
 
 ```nasm
 ; timing.asm - read clocks, sleep, measure elapsed time
@@ -97,12 +164,10 @@ elapsed_ns:
 tools/nkbuild timing.asm && build/timing
 ```
 ```text
-seconds since the epoch: 1797386820
-slept 250 ms, measured 250063123 ns = 250 ms + 63123 ns
-100M-iteration loop took 26256 us
+seconds since the epoch: 1797472807
+slept 250 ms, measured 250056781 ns = 250 ms + 56781 ns
+100M-iteration loop took 22611 us
 ```
-
-The numbers change with every run and every machine: a sleep always lasts a little longer than asked, and the loop speed depends on the CPU.
 
 ## Step by step
 
@@ -125,7 +190,7 @@ Both constants are in [[Time and Poll Constants]]. [[sys_clock_gettime]] `CLOCK,
 `div rcx` divides the 128-bit value `rdx:rax` by `rcx`: quotient in `rax`, remainder in `rdx`. Clear `rdx` first (`xor edx, edx`), or the division uses garbage and may fault. Division by 1 000 000 gives milliseconds and the leftover nanoseconds; by 1000, microseconds. The values are saved in callee-saved registers (`rbx`, `r12`) before [[print_lit]] and [[print_udec]], which clobber `rax`, `rcx`, `rdx` ([[Clobbered Registers]]).
 
 ### 6. Timing code
-Read the monotonic clock before and after. For short pieces of code, repeat them many times in a loop and divide, because one `clock_gettime` costs tens of nanoseconds. The example loop of 100 million `dec`/`jnz` took about 26 ms: roughly 0.26 ns, or one clock cycle, per iteration.
+Read the monotonic clock before and after. For short pieces of code, repeat them many times in a loop and divide, because one `clock_gettime` costs tens of nanoseconds. The example loop of 100 million `dec`/`jnz` took about 23 ms: roughly 0.23 ns, or one clock cycle, per iteration.
 
 ## Variations
 
@@ -133,11 +198,12 @@ Read the monotonic clock before and after. For short pieces of code, repeat them
 - **Milliseconds since the program started:** read `CLOCK_MONOTONIC` once at start and subtract in a helper, as `SDL_GetTicks` does ([[Recipe - SDL2 Game Loop]]).
 - **Waiting for input with a timeout:** [[sys_poll]] with a timeout in milliseconds sleeps until data arrives *or* the time runs out ([[Recipe - Interactive Terminal Program]]).
 - **`gettimeofday`:** [[sys_gettimeofday]] `tv, 0` fills `struct timeval { tv_sec; tv_usec }` (microseconds); the second argument (time zone) should be 0.
-- **Date and time as text:** in a `main` program use libc: `time`, `localtime_r` and `strftime` ([[Recipe - Call Any C Function]]).
-- **Time a child process:** read the monotonic clock around `fork` ... `wait4` ([[Recipe - Run Another Program]]).
+- **Date and time as text:** [[time_format]] (UTC). For local time in a `main` program use libc: `time`, `localtime_r` and `strftime` ([[Recipe - Call Any C Function]]).
+- **Time a child process:** read [[time_mono]] around [[run]] ([[Recipe - Run Other Programs]]), or let [[run_timeout]] stop it after a time limit.
 - **Cycle counts:** `rdtsc` puts a 64-bit cycle counter in `edx:eax`; `shl rdx, 32` / `or rax, rdx` combines it. Fine for comparing two versions of a loop on the same machine; not a measure of real time.
 
 ## See also
+- [[time.inc]]: [[time_now]], [[time_mono]], [[sleep_ms]], [[time_format]], [[time_split]]
 - [[sys_clock_gettime]], [[sys_nanosleep]], [[sys_clock_nanosleep]], [[sys_gettimeofday]]
 - [[Time and Poll Constants]]
 - [[Recipe - SDL2 Game Loop]]

@@ -108,7 +108,7 @@ _start:
 Hello from assembly!
 ```
 
-The program does the same two system calls as `hello_raw`. The instructions differ slightly: nasmkit macros load the registers with `push`/`pop` instead of `mov`, which lets you pass any register as any argument ([[How Macro Arguments Are Passed]]). [[print_lit]] defines the bytes in `.rodata`, works out their length and calls `write`. [[sys_exit]] loads `rax` and `rdi` and makes the system call. Press F1 in Lite XL on any macro to read exactly what it expands to. The rest of the course uses macros once you have seen the raw version.
+The program does the same two system calls as `hello_raw`. The instructions differ slightly: nasmkit macros load the registers with `push`/`pop` instead of `mov`, which lets you pass any register as any argument ([[How Macro Arguments Are Passed]]). [[print_lit]] defines the bytes in `.rodata`, works out their length and calls `write`. [[sys_exit]] loads `rax` and `rdi` and makes the system call. Press F1 in Lite XL on any macro to read its note, and Ctrl+Alt+E on a macro line to see exactly the instructions it becomes. The rest of the course uses macros once you have seen the raw version.
 
 ## 5. Your tools
 

@@ -5,7 +5,7 @@ tags: [recipe]
 
 **Goal:** read text from standard input, count how often each word occurs (ignoring case and punctuation), and print the most frequent words, most frequent first. The assembly version of `tr | sort | uniq -c | sort -rn | head`.
 
-Ingredients: the buffered line reader ([[read_line]]), [[next_token]] to split lines, a [[map.inc|map]] for the counts ([[map_slotn]] + `inc qword [rax]`), a [[vec.inc|vector]] of results for sorting, [[print]] for the table, and [[proc]] to keep it readable.
+Ingredients: the buffered line reader ([[read_line]]), [[next_token]] to split lines, a [[map.inc|map]] for the counts ([[map_slotn]] + `inc qword [rax]`), a [[vec.inc|vector]] of results sorted with [[vec_sort]], [[print]] for the table, and [[proc]] to keep it readable.
 
 ## The program
 
@@ -67,13 +67,26 @@ proc count_words
 .eof:
 endproc
 
-; copy the map into a vector of Entry and sort it: count down, then A-Z
+; by_count(a, b) - the order of the rows: count down, then A-Z
+;   a and b are ADDRESSES of two Entry items
+proc by_count, a, b
+    mov rax, [a]
+    mov rcx, [b]
+    mov rdx, [rcx + Entry.count]
+    .if rdx != [rax + Entry.count]
+        sub rdx, [rax + Entry.count]    ; the bigger count first
+        return rdx
+    .endif
+    str_cmp qword [rax + Entry.key], qword [rcx + Entry.key]
+endproc
+
+; copy the map into a vector of Entry and sort it
 proc sort_rows
-    uses rbx, r12, r13, r14
+    uses rbx, r12
     vec_init rows, Entry_size
     mov qword [iter], 0
 .collect:
-    map_next counts, iter
+    map_next counts, iter           ; rax = key, rdx = value, 0 at the end
     test rax, rax
     jz .sort
     mov rbx, rax
@@ -83,41 +96,7 @@ proc sort_rows
     mov [rax + Entry.count], r12
     jmp .collect
 .sort:
-    ; insertion sort: fine for thousands of rows
-    mov r12, [rows + Vec.data]
-    mov r13, 1                      ; i
-    .while r13 u< [rows + Vec.len]
-        mov rax, r13
-        shl rax, 4
-        mov rbx, [r12 + rax + Entry.key]      ; the row being placed
-        mov r14, [r12 + rax + Entry.count]
-        mov rcx, r13                ; j: slide bigger rows up
-        .while rcx u> 0
-            lea rax, [rcx - 1]
-            shl rax, 4
-            mov rdx, [r12 + rax + Entry.count]
-            .break rdx > r14        ; already in front: stop
-            .if rdx == r14
-                push rcx
-                push rax
-                str_cmp qword [r12 + rax + Entry.key], rbx
-                mov rdx, rax
-                pop rax
-                pop rcx
-                .break rdx < 0       ; equal counts: alphabetical
-            .endif
-            mov rdx, [r12 + rax + Entry.key]      ; move row j-1 to j
-            mov [r12 + rax + 16 + Entry.key], rdx
-            mov rdx, [r12 + rax + Entry.count]
-            mov [r12 + rax + 16 + Entry.count], rdx
-            dec rcx
-        .endw
-        mov rax, rcx
-        shl rax, 4
-        mov [r12 + rax + Entry.key], rbx
-        mov [r12 + rax + Entry.count], r14
-        inc r13
-    .endw
+    vec_sort rows, by_count
 endproc
 
 proc run, argc, argv
@@ -176,7 +155,7 @@ $ tr 'A-Z' 'a-z' < story.txt | tr -s ' \t.,;:!?"()[]\-' '\n' | grep -v '^$' | so
 2. **A NUL-terminated copy.** [[mem_copy]] copies exactly `length` bytes into `line` and a `0` byte is stored after them, so [[str_lower]] can change the text and [[next_token]] can walk it. ([[str_copy]] is not the right tool for a pointer + length piece: it measures the whole source with `strlen` for its result, which would read past the end of an unterminated line.)
 3. **Splitting.** `next_token cursor, ...` skips delimiter characters and returns the next word as pointer + length. The delimiters are a backquoted string literal: a backquoted literal can contain `\t` and `"`, and any string literal given to a macro becomes a pointer to that text ([[How Macro Arguments Are Passed#String literals]]).
 4. **Counting.** `map_slotn counts, rax, rdx` returns the address of the word's counter, creating it with 0 the first time; `inc qword [rax]` counts. The map copies each new word, so the line buffer can be reused for the next line.
-5. **Sorting.** [[map_next]] walks the map in arbitrary order. Each entry (pointer to the map's copy of the word, and the count) goes into a vector of 16-byte `Entry` items with [[vec_add]]. An insertion sort orders them by count, highest first, and alphabetically ([[str_cmp]]) among equal counts. Insertion sort is O(n²), fine for a few thousand distinct words; for very large inputs, use a merge sort or call libc's `qsort` with a [[proc]] comparator (see [[proc]]).
+5. **Sorting.** [[map_next]] walks the map in arbitrary order. Each entry (pointer to the map's copy of the word, and the count) goes into a vector of 16-byte `Entry` items with [[vec_add]]. [[vec_sort]] orders them with the comparison `by_count`: a [[proc]] that gets the *addresses* of two items and returns a negative, zero or positive `rax`. Here: the bigger count first (`b.count - a.count`), and alphabetically ([[str_cmp]]) among equal counts. `vec_sort` is stable and about as fast as C's `qsort`, so a million different words are no problem.
 6. **Output.** `print "%7d  %s\n"` prints the first N rows; N comes from the first argument via [[parse_udec]] (default 10).
 
 The program uses only system calls: no libc. Memory for the map, the keys and the vector comes from [[heap.inc]]; everything is released before exit with [[vec_free]] and [[map_free]] (not strictly needed just before exit, but a good habit in a function that may be reused).
@@ -189,5 +168,5 @@ The program uses only system calls: no libc. Memory for the map, the keys and th
 - **Ignore short words:** `.continue rdx u< 3` style checks on the token length before counting (inside a [[while]] loop), or a `cmp rdx, 3` / `jb` with plain labels as in the program.
 
 ## See also
-- [[map.inc]], [[vec.inc]], [[file.inc]], [[str.inc]], [[fmt.inc]]
+- [[map.inc]], [[vec.inc]], [[vec_sort]], [[file.inc]], [[str.inc]], [[fmt.inc]]
 - [[Example - wc]]: counting lines, words and bytes

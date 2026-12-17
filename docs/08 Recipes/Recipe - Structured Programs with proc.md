@@ -124,7 +124,7 @@ Both print:
 | the division test written out three times | one proc, `divides`, called with [[invoke]] |
 | `n` lives in `rbx` for the whole program | `n` is a named argument, `[n]`, inside `fizzbuzz` |
 | `jg .done`: you pick the right jump for "greater, signed" | `.while rbx <= 15`: the macro picks `jg` for the exit |
-| 3183 bytes of code | 3295 bytes: the extra prologues, epilogues and calls |
+| 849 bytes of code (`.text`, with the library's print routines) | 961 bytes: the extra prologues, epilogues and calls |
 
 The structured version costs a few calls and frames. In return each piece can be read, tested and reused on its own, and the jumps are generated correctly every time.
 
@@ -138,17 +138,17 @@ The structured version costs a few calls and frames. In return each piece can be
 
 ## Variations
 
-- **Locals instead of registers:** inside a proc, `local i` and `.while qword [i] <= 15` keep the counter in memory, safe from any call.
+- **Locals instead of registers:** inside a proc, `local i` and `.while qword [i] <= 15` keep the counter in memory, safe from any call. A local can be a buffer or a struct: `local st:Stat_size` (a `struct stat`, [[syscalls.inc]]), `local items:Item_size * 4` ([[local]]).
 - **Early exit from a loop:** [[break|.break]] `rax == 0`; skip one pass: [[continue|.continue]] `rbx == 13`.
 - **At least once:** [[repeat|.repeat]] / [[until|.until]] tests at the bottom.
-- **Callbacks:** a proc is a C function: `tests/proc_c_test.asm` hands one to libc's `qsort`.
+- **Callbacks:** a proc is a C function: [[vec_sort]] calls one to compare two items ([[Recipe - Count Words with a Map]]), and `tests/proc_c_test.asm` hands one to libc's `qsort`.
 
 ## Pitfalls
 
 - Spaces around operators: `.if rax == 0`, not `rax==0`.
 - Signed or unsigned: `<` is signed, `u<` unsigned. A size or address compared with `<` breaks above 2⁶³.
 - Memory on the left needs a size: `.if qword [count] > 0`.
-- `.if rax` right after a print macro tests the print's byte count.
+- `.if rax` right after a print macro tests the print's byte count. [[nklint]] (run by nkbuild) warns about a register read after a macro or call changed it.
 
 ## See also
 - [[proc.inc]], [[proc]], [[if|.if]], [[while|.while]]
