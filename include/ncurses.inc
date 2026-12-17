@@ -18,8 +18,10 @@
 ;                                  back by die/quit/fail and crash reports too
 ;    curses_end                    endwin
 ;    mvprint ROW, COL, FMT, args   print formatted text at a position (nasmkit
-;                                  formats: %d %s %x ...; up to 8 args)
-;    curses_color N, FG, BG        define color pair N (-1 = terminal default)
+;                                  formats: %d %s %x ...; up to 8 args);
+;                                  rax = 0, or ERR (-1): outside the window
+;    curses_color N, FG, BG        define color pair N (-1 = terminal default);
+;                                  eax = 0, or ERR (-1)
 ;    curses_key                    rax = next key (getch), ERR (-1) if none
 ;    curses_size                   rax = rows, rdx = columns
 ;  At the cursor (stdscr), in the current attributes:
@@ -43,7 +45,8 @@
 ;                                  a status line); rax = how many. Knows
 ;                                  when the text before already reached the
 ;                                  edge (curses wrapped the cursor then)
-;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11 (C calls).
+;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11 and the xmm registers (C
+;  calls); curses_size only rax and rdx.
 ; =============================================================================
 
 %ifndef NASMKIT_NCURSES_INC

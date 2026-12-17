@@ -78,7 +78,7 @@ exit status 2
 ```
 
 ## Notes
-- Between `opts_begin` and [[opts_end]] go the settings [[opts_mode]], [[opts_operands]], [[opts_version]], [[opts_epilog]], [[opts_status]] and the options [[opt_flag]], [[opt_count]], [[opt_number]], [[opt_size]], [[opt_string]], [[opt_list]], [[opt_choice]], [[opt_call]], in any order. The options appear in the help in the order of the table.
+- Between `opts_begin` and [[opts_end]] go the settings [[opts_mode]], [[opts_operands]], [[opts_version]], [[opts_epilog]], [[opts_status]] and the options [[opt_flag]], [[opt_count]], [[opt_number]], [[opt_size]], [[opt_string]], [[opt_list]], [[opt_choice]], [[opt_call]] (each may be followed by [[opt_optional]]) and the subcommands [[opts_command]], in any order. The options appear in the help in the order of the table.
 - `-h` and `--help` come by themselves (unless the table uses those names for something else); so does `--version` with [[opts_version]].
 - Variables keep their value when an option is not given: put the default into `.data` (as `name` above), zero is the default in `.bss`.
 - Do not name your variables like the macros (`opt_count`, `opt_list` ...): NASM would warn that the macro needs parameters. `opt_verbose`, `opt_files` are fine.

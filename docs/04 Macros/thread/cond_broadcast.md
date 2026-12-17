@@ -18,7 +18,7 @@ cond_broadcast C
 
 ## Result
 - Every thread waiting on `C` wakes up; each then takes the mutex in turn and checks the state. If none waits, nothing happens.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

@@ -65,12 +65,12 @@ _start:
     sys_exit 0
 ```
 ```text
-$ wcl include/str.inc include/thread.inc include/dir.inc nosuch.txt
-     156 include/str.inc
-     179 include/thread.inc
-     178 include/dir.inc
+$ wcl examples/hello.asm examples/cat.asm examples/wc.asm nosuch.txt
+      25 examples/hello.asm
+      80 examples/cat.asm
+     154 examples/wc.asm
 wcl: nosuch.txt: No such file or directory
-     513 total
+     259 total
 ```
 
 The same numbers as `wc -l`. Like `wc -l` it counts newline characters, so a last line without a newline at the end is not counted.

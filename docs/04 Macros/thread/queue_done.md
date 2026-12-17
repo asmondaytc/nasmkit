@@ -18,7 +18,7 @@ queue_done Q
 
 ## Result
 - The queue counts one item less as pending. If that was the last (the queue is closed, no item waits, none is being handled), the queue is finished and all threads waiting in [[queue_pop]] wake up and return 0.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

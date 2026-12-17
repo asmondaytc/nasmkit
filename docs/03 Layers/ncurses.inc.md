@@ -17,7 +17,7 @@ global main
 - For simple colored output or a key-at-a-time loop without a library, [[term_ansi.inc]] is lighter.
 
 ## What it includes
-- [[ccall.inc]] (and through it [[syscalls.inc]]). Add [[io.inc]] yourself if you need it.
+- [[ccall.inc]] and [[fmt.inc]] (for [[mvprint]]'s formats), and through them [[syscalls.inc]], [[io.inc]] and [[proc.inc]]: [[print]], [[die]], `.if` and [[proc]] come along.
 
 ## Linking
 - The program must define **`global main`** (written with [[cfunc]]): ncurses needs libc.

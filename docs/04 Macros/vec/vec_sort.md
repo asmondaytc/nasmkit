@@ -18,7 +18,7 @@ vec_sort V, CMP
 | `CMP` | a function `cmp(a, b)` that gets the **addresses** of two items and returns `rax` < 0 if a comes first, 0 if they are equal, > 0 if b comes first | label of a [[proc]] or [[cfunc]], or a C function such as one you would give `qsort` |
 
 ## Result
-- The items are in order in `[V + Vec.data]`; `[V + Vec.len]` is unchanged. No result in `rax`.
+- The items are in order in `[V + Vec.data]`; `[V + Vec.len]` is unchanged. No value is returned in a register.
 - Out of memory (it needs 16 bytes of scratch memory per item, kept for the next sort) stops the program with a message, like [[vec_add]]. [[vec_sort_unstable]] needs none.
 
 ## Registers
@@ -90,12 +90,12 @@ banana
 - **Write the comparison without overflow:** `sub` of two keys is fine for small numbers, but for any 64-bit values compare them (`.if rax < rcx` ... `return -1`), because `a - b` can overflow and give the wrong sign.
 - **How:** it sorts an array of pointers to the items (8 bytes each, so big items are not copied over and over): insertion sort on runs of 16, then merging the runs, always taking the left item when two are equal (that is what makes it stable). Then it puts the items themselves in that order in one pass, following the permutation's cycles, so each item moves about once. Its scratch memory (16 bytes per item) is kept for the next sort, so sorting the same vector again touches no new memory; a sort started from inside a comparison gets its own scratch block.
 - **Speed:** 40,000 items of 104 bytes sort in about 4.5 ms on a Ryzen 5 5600X, as fast as C's `qsort`, which also calls a comparison through a pointer; C++'s `std::sort` and `std::stable_sort` are faster because the compiler builds the comparison into the loop. For numbers and pointers, [[vec_sort_unstable]] is about 20 % faster still (slightly faster than glibc's `qsort`), and needs no memory.
-- `make test` checks it against Python's `sorted` (also stable) up to 20000 items, with many equal keys.
+- `make test` checks it against Python's `sorted` (also stable): up to 100,000 items, many equal keys, item sizes 16 to 104 bytes with every byte checked.
 
 ## Under the hood
 ```nasm
     ; rdi = V, rsi = CMP
-    call nk_vec_sort                    ; lib/vec.asm
+    call nk_vec_sort                    ; lib/sort.asm
 ```
 
 ## See also

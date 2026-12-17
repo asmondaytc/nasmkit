@@ -18,7 +18,7 @@ vec_sort_unstable V, CMP
 | `CMP` | a function `cmp(a, b)` that gets the **addresses** of two items and returns `rax` < 0 if a comes first, 0 if they are equal, > 0 if b comes first | label of a [[proc]] or [[cfunc]], or a C function |
 
 ## Result
-- The items are in order in `[V + Vec.data]`. No result in `rax`.
+- The items are in order in `[V + Vec.data]`. No value is returned in a register.
 - It never allocates memory, so it cannot run out of memory and needs no [[heap.inc]] block.
 
 ## Registers

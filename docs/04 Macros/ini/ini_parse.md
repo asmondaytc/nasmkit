@@ -21,7 +21,7 @@ ini_parse BUF, LEN
 - `rax` = the handle, or `-EINVAL` with `rdx` = the line number of the first bad line.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, xmm0–xmm8 (the searches it uses), flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, xmm0, xmm1 (the searches it uses), flags
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

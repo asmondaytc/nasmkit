@@ -19,8 +19,8 @@ None. It asks about the terminal on stdout.
 - If stdout is not a terminal (redirected to a file or pipe): 24 rows, 80 columns.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11
-- **Preserves:** rbx, rbp, r12–r15
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags
+- **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example
 ```nasm

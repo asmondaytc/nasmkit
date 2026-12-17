@@ -66,7 +66,7 @@ total    49
 
 ## Notes
 - **The order is arbitrary** (it follows the hash table, as in the example). To print sorted, copy the entries into a [[vec.inc|vector]] and sort it (see [[Recipe - Count Words with a Map]]), or pipe the output through `sort`.
-- Do not call [[map_set]] or [[map_slot]] (or their `n` forms) while walking, not even for keys that exist: either may rebuild the table and the walk would skip or repeat entries. Deleting ([[map_del]]) and reading ([[map_get]]) are fine. To change values during a walk, collect the keys first, or use a second pass.
+- Do not add keys while walking: a [[map_set]] or [[map_slot]] (or their `n` forms) with a key that is not there yet may rebuild the table, and the walk would skip or repeat entries. For keys that exist they change only the value and never move anything, so changing values during a walk is fine (`map_slot M, rax` with the key just returned, then store through the address). Deleting ([[map_del]]) and reading ([[map_get]]) are fine too.
 - The key pointer belongs to the map: do not change or free it; it stays valid until that key is deleted or the map freed.
 - `rcx` is the third result: save it before calling another macro.
 

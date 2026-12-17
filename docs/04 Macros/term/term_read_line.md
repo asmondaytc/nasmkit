@@ -22,8 +22,8 @@ term_read_line BUF, SIZE
 - Esc or end of input: `rax` = -1; `BUF` holds what had been typed, NUL-terminated.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11
-- **Preserves:** rbx, rbp, r12–r15
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags
+- **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example
 ```nasm

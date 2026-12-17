@@ -159,11 +159,11 @@ _start:
 ```
 ```text
 $ lc include/thread.inc include/str.inc include/vec.inc nosuch.txt
-     105 include/thread.inc
-     125 include/str.inc
+     181 include/thread.inc
+     157 include/str.inc
       94 include/vec.inc
 lc: nosuch.txt: No such file or directory
-     324 total; the longest is include/str.inc
+     432 total; the longest is include/thread.inc
 ```
 
 ## Conditions
@@ -294,7 +294,7 @@ It is not recursive, not fair (a thread that just released it can take it again 
 - **Forgetting to join.** The results may not be there yet, and the thread's memory stays mapped. Join every thread you start.
 - **Exiting while threads run.** [[sys_exit]] (and [[quit]], [[die]], [[fail]]) uses `exit_group`: every thread ends at once, in the middle of whatever it does, possibly in the middle of writing a file. Join the threads first.
 - **A stack variable shared with a thread that outlives the function.** Passing the address of a [[local]] buffer to [[thread_start]] and returning before [[thread_join]] leaves the thread writing into a stack frame that is reused by the next call. Pass the address of `.bss` or heap memory, or join before returning. ([[parallel_for]] is safe here: it returns only when every call has finished.)
-- **The register clobber rule still applies,** in every thread: macros clobber rax, rcx, rdx, rsi, rdi, r8–r11, and a thread function must keep rbx, rbp, r12–r15 (use [[uses]]). The thread function's own `rbx` is not just good manners: [[nk_thread_start]] keeps the handle in `rbx` across the call and stores the result through it.
+- **The register clobber rule still applies,** in every thread: macros clobber rax, rcx, rdx, rsi, rdi, r8–r11, and a thread function must keep rbx, rbp, r12–r15 (use [[uses]]), like every function called with the C convention ([[parallel_for]] keeps its own state in them while it calls yours). ([[nk_thread_start]] itself keeps the handle on the new thread's stack, so a thread function that wrongly changes `rbx` still has its result delivered.)
 - **Recursive locking:** [[mutex_lock]] on a mutex the thread already holds deadlocks. So does taking two mutexes in different orders in different threads.
 - **Naming a mutex `lock`:** a NASM instruction prefix; the program does not assemble.
 - **False sharing.** Counters of different threads that lie in the same 64-byte cache line slow each other down badly, although no thread touches the other's counter: the cores pass the whole line back and forth. Keep per-thread data 64 bytes apart (`alignb 64`, or a 64-byte stride):

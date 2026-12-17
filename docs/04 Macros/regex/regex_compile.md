@@ -22,7 +22,7 @@ regex_compile PATTERN, FLAGS
 - `rax` = 0 if the pattern is bad (or memory ran out): `rdx` = a message (`"missing )"`, a NUL-terminated string in the library), `rcx` = the byte offset in `PATTERN` where the problem is.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers, flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags (no `xmm` register)
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example
@@ -70,7 +70,7 @@ a{2000}                      regex: repeat count too big (max 1000) at 1
 ```
 
 ## Notes
-- The messages: `missing )` (at its `(`), `unmatched )`, `missing ]` (at its `[`), `nothing to repeat` (`*a`, `^*`, `\b+`), `multiple repeat` (`a**`, `a*+`), `repeat count too big (max 1000)`, `repeat min is greater than max`, `bad range in [ ]` (`[z-a]`, `[\d-z]`), `bad escape` (`\q`, an unknown letter), `bad \x escape (needs two hex digits)`, `pattern ends with \`, `backreferences are not supported`, `unknown (? group (only (?: is supported)`, `too deeply nested` (more than 1000 open groups), `pattern too big` (more than 65536 instructions, as `(x{1000}){100}`), `out of memory`. The test suite checks each with its offset.
+- The messages: `missing )` (at its `(`), `unmatched )`, `missing ]` (at its `[`), `nothing to repeat` (`*a`, `^*`, `\b+`), `multiple repeat` (`a**`, `a*+`), `repeat count too big (max 1000)`, `repeat min is greater than max`, `bad range in [ ]` (`[z-a]`, `[\d-z]`), `bad escape` (`\q`, an unknown letter), `bad \x escape (needs two hex digits)`, `pattern ends with \`, `backreferences are not supported`, `unknown (? group (only (?: is supported)`, `too deeply nested` (groups nested more than 999 deep), `pattern too big` (more than 65536 instructions, as `(x{1000}){100}`), `out of memory`. The test suite checks each with its offset.
 - A pattern given as a string literal (`regex_compile "\d+", 0`) is put in `.rodata` by the macro; write it in **double quotes**: in backquote strings NASM itself turns `\d` and `\b` into other bytes.
 - Compiling costs microseconds: compile once, before a loop, not for every line.
 - One handle can be used by any number of threads at the same time.

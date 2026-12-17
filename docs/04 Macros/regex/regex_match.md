@@ -21,7 +21,7 @@ regex_match H, CSTR
 - `rax` = 1 if the pattern matches all of `CSTR`, from its first byte to the NUL; else 0 (`-ENOMEM` as in [[regex_search]]).
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers, flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, xmm0, xmm1 (`ymm0`, `ymm1` on AVX2: [[mem_chr]] is used inside), flags
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

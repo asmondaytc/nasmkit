@@ -71,7 +71,7 @@ press keys, q quits
   | Home / End | 27 91 72 / 27 91 70 | `ESC [ H` / `ESC [ F` |
   | Delete | 27 91 51 126 | `ESC [ 3 ~` |
 
-  When you read 27, call `read_key` twice more to get `[` and the letter. A lone Esc key press is also 27 with nothing after it; telling the two apart needs a timeout (for example [[sys_poll]] on fd 0), which `read_key` does not do. Some terminals send `ESC O A` instead of `ESC [ A` in "application cursor" mode.
+  When you read 27, call `read_key` twice more to get `[` and the letter. A lone Esc key press is also 27 with nothing after it; telling the two apart needs a timeout (for example [[sys_poll]] on fd 0), which `read_key` does not do. [[read_keycode]] does all this: one code per key, Esc alone told apart. Some terminals send `ESC O A` instead of `ESC [ A` in "application cursor" mode.
 - **Enter** arrives as 10, because [[term_raw]] leaves `ICRNL` on. Backspace is usually 127. Ctrl-letter gives 1–26 (Ctrl-A = 1), except those the terminal still handles: Ctrl-C, Ctrl-Z, Ctrl-\\, Ctrl-S, Ctrl-Q.
 - **UTF-8:** a non-ASCII character arrives as 2–4 bytes.
 - Without [[term_raw]], the terminal is line-buffered: the first `read_key` waits for Enter, then the following calls return the rest of the line one byte at a time.
@@ -86,7 +86,7 @@ press keys, q quits
 See [[nk_read_key]].
 
 ## See also
-- [[term_raw]], [[term_restore]]
+- [[read_keycode]], [[term_raw]], [[term_restore]]
 - [[sys_read]], [[sys_poll]]
 - [[Recipe - Interactive Terminal Program]]
 - [[Example - ansi_demo]]

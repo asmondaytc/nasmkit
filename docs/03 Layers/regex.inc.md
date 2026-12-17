@@ -151,9 +151,10 @@ A `grep` with line numbers and colored matches is in [[Recipe - Match Text with 
 - **[[regex_find_line]] matches each line alone:** `^` and `$` are the line's ends (with or without `REGEX_MULTILINE`) and a pattern containing `\n` never matches.
 - **Empty matches** (`a*`, `^`, `\b`): when you search again after one, start one byte further, or the same empty match comes back forever (see [[regex_search_from]]).
 - **[[regex_exec]] needs room** for 2 qwords per group plus 2 for the whole match ([[regex_groups]]); on "no match" `CAPS` keeps its old contents.
-- The macros clobber `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11` and the `xmm` registers ([[mem_find]] is used inside). Keep handles and positions in `rbx`, `r12`-`r15` or memory.
+- The macros clobber `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`-`r11`; the searches also `xmm0`-`xmm7` ([[mem_find]] and [[mem_chr]] are used inside; [[regex_match]] only `xmm0`, `xmm1`). Keep handles and positions in `rbx`, `r12`-`r15` or memory.
 
 ## See also
 - [[Recipe - Match Text with Regular Expressions]]
 - [[mem_find]], [[mem_find_nocase]], [[str_find]], [[glob_match]] (shell patterns like `*.asm`)
+- [[Application - seek]]: `seek -E` finds lines with [[regex_find_line]] and the matches in a line (for colors and `-w`) with [[regex_search_from]]
 - [[libnasmkit Routines#lib/regex.asm]]

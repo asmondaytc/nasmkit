@@ -54,7 +54,7 @@ Piped through `cat -v`:
 - **Row first, then column**, like the escape sequence. This is the opposite of x, y order.
 - Rows and columns start at 1. A 0 is treated as 1 by terminals. Values past the edge are clamped to the last row or column.
 - Numbers are printed unsigned: a negative register value becomes a huge number, which the terminal clamps.
-- The terminal size is not checked. To find it, use [[sys_ioctl]] with `TIOCGWINSZ` on stdout.
+- The terminal size is not checked. To find it, use [[term_size]].
 - For row 1, column 1 the literal [[term_home]] is shorter.
 - Unlike the literal macros, this calls a `libnasmkit` routine, so it has the full `nk_*` clobber list (`r8`–`r10` included). See [[Clobbered Registers]].
 

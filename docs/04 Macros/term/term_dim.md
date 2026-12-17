@@ -47,7 +47,7 @@ Piped through `cat -v`, which shows `ESC` as `^[` and a carriage return as `^M`:
 - SGR code 2. Not every terminal supports it; unsupported, it shows as normal text.
 - SGR 22 (`term_sgr 22`) ends both bold and dim.
 - This is a literal: a constant string in `.rodata` and a direct [[sys_write]], like [[print_lit]]. It works in `_start` and `main` programs and needs no library code. Like every `print_lit`, it clobbers `rdx`.
-- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal.
+- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal: [[is_tty]] `STDOUT` tells.
 
 ## Under the hood
 ```nasm

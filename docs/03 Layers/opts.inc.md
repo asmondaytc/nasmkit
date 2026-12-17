@@ -222,6 +222,8 @@ The program name is the first word of the usage line (not `argv[0]`, so messages
 - [[Application - seek]]: GNU style, a list option (`-g`), a number (`-j`).
 - [[Application - dupes]]: many kinds in one table ([[opt_size]], [[opt_choice]] for `-k` and `--hash`, [[opt_list]] for `-K`, [[opt_flag]] with a value for `-z`), and checks with [[opts_fail]] for options that exclude each other.
 - [[Application - ff]]: `find` style: `OPTS_OPERANDS_FIRST + OPTS_LONG_ONLY`, exit status 1, [[opt_choice]] for `-type`, [[opt_call]] for `-size`.
+- [[Application - httpd]]: [[opt_number]] with ranges (`-p`, `-t`), [[opt_call]] to check an address (`-b`); the options win over its settings file.
+- [[Application - nkdu]]: one optional operand, a long [[opts_epilog]], [[opt_list]] for `-e GLOB`.
 
 ## See also
 - [[Recipe - Command-Line Options]]

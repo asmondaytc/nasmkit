@@ -20,7 +20,7 @@ path_join DST, A, B, SIZE
 | `SIZE` | size of `DST` in bytes (often `PATH_MAX`) | register, immediate, `qword [mem]` |
 
 ## Result
-- `DST` = `A`, a `/`, then `B`, NUL-terminated. No `/` is added if `A` is empty or already ends in `/`; slashes at the start of `B` are dropped (`"src" + "/main.asm"` is `src/main.asm`).
+- `DST` = `A`, a `/`, then `B`, NUL-terminated. No `/` is added if `A` is empty or already ends in `/`; when `A` is not empty, slashes at the start of `B` are dropped (`"src" + "/main.asm"` is `src/main.asm`; `"" + "/etc"` stays `/etc`).
 - `rax` = the length of the whole joined path. **`rax >= SIZE` means it did not fit** and `DST` holds only its first `SIZE - 1` bytes (still NUL-terminated), as with [[str_copy]] and [[str_cat]].
 
 ## Registers

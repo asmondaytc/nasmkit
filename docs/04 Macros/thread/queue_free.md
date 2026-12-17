@@ -19,7 +19,7 @@ queue_free Q
 ## Result
 - The ring is freed with [[mem_free]] (if one was ever allocated) and all `NkQueue_size` bytes are set to 0.
 - The memory of `Q` itself is yours: it is not freed. [[queue_init]] can set it up again for new work.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

@@ -18,10 +18,10 @@ curses_color N, FOREGROUND, BACKGROUND
 | `FOREGROUND`, `BACKGROUND` | `COLOR_BLACK` … `COLOR_WHITE` (0–7), or `COLOR_DEFAULT` (-1): the terminal's own color | register, immediate |
 
 ## Result
-- `rax` = 0, or -1 (`ERR`) if the terminal has no colors or N is out of range.
+- `eax` = 0 (`OK`), or -1 (`ERR`) if the terminal has no colors or N is out of range: `init_pair`'s C `int`, so test `eax` (the upper half of `rax` is undefined).
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags (it calls C functions)
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers (xmm0–xmm15), flags (it calls C functions)
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

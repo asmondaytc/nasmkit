@@ -21,7 +21,8 @@ opts_fail FMT [, arg ...]
 Does not return: `PROGRAM: message` and the usage line on stderr, exit 2 (or [[opts_status]]).
 
 ## Registers
-- Does not return. The arguments may be in any register: `opts_fail` keeps them all while it prints `PROGRAM: `.
+- **Clobbers:** nothing that matters: it does not return. The arguments may be in any register: `opts_fail` keeps them all while it prints `PROGRAM: `.
+- **Preserves:** — (the program ends)
 
 ## Example
 ```nasm

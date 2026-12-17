@@ -46,9 +46,9 @@ Piped through `cat -v`, which shows `ESC` as `^[` and a carriage return as `^M`:
 
 ## Notes
 - **Show it again before exit** with [[term_show_cursor]] (or [[term_cleanup]]) on the normal exit path. The shell does not restore it. Once [[term_raw]] is active, error exits ([[die]], [[or_die]], [[fail]], [[quit]]) and Ctrl-C show it again automatically, because the macro records that the cursor is hidden. Without `term_raw`, or after a plain [[sys_exit]], a user whose cursor vanished can type `tput cnorm` or `reset`.
-- [[die]], [[or_die]] and [[fail]] exit without showing the cursor. In an interactive program, branch to your own cleanup code instead.
+- Without [[term_raw]], [[die]], [[or_die]] and [[fail]] exit without showing the cursor: call [[term_cleanup]] (or [[term_show_cursor]]) before them.
 - This is a literal: a constant string in `.rodata` and a direct [[sys_write]], like [[print_lit]]. It works in `_start` and `main` programs and needs no library code. Like every `print_lit`, it clobbers `rdx`.
-- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal.
+- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal: [[is_tty]] `STDOUT` tells.
 
 ## Under the hood
 ```nasm

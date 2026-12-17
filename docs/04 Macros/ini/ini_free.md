@@ -54,7 +54,7 @@ hello, Ada
 ```
 
 ## Notes
-- Freeing the same handle twice is caught by the heap ([[mem_free]]) and stops the program.
+- Do not free a handle twice: the second `ini_free` reads the handle's memory, which is already freed, and the program usually crashes. Set the variable to 0 after freeing it (`ini_free 0` does nothing).
 
 ## Under the hood
 [[nk_ini_free]] frees each section's key map, the section map, the entry vector, the text copy and the handle.

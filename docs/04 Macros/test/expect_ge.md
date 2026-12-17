@@ -18,7 +18,7 @@ expect_ge A, B
 | `B` | what it is compared with | register, immediate, label, `qword [mem]` |
 
 ## Result
-- Holds when `A >= B (signed)`.
+- Holds when `A >= B` (signed).
 - Failing: in the runner's output, `FILE:LINE: failed: expect_ge A, B`, then `left:` (`A`) and `right:` (`B`), each in decimal and hexadecimal; the test's failure count goes up, which makes the test `FAIL`.
 
 ## Registers
