@@ -7,11 +7,14 @@ tags: [example, application]
 
 ```text
 $ ff apps -name '*.inc'
+apps/httpd/include/httpd.inc
 apps/breakout/include/breakout.inc
+apps/nkdu/include/nkdu.inc
 apps/view/include/view.inc
 apps/notes/include/notes.inc
 apps/snake/include/snake.inc
 apps/todo/include/todo.inc
+apps/dupes/include/dupes.inc
 ```
 
 ## Using it
@@ -31,16 +34,26 @@ Every test given must pass. The start directories themselves are tested and prin
 
 ```text
 $ ff lib -size +20k
+lib/net.asm
+lib/regex.asm
+lib/hash.asm
 lib/fmt.asm
+lib/dir.asm
+lib/spawn.asm
 lib/heap.asm
+lib/opts.asm
 $ ff apps -maxdepth 1 -type d
 apps
+apps/httpd
 apps/breakout
+apps/nkdu
 apps/view
 apps/notes
 apps/ff
 apps/snake
 apps/todo
+apps/dupes
+apps/seek
 ```
 
 **Differences from `find`:**

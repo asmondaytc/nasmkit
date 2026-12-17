@@ -391,7 +391,7 @@ proc main
             invoke run_shot, rax, rbx, r12
             return rax
         .endif
-        eprint "usage: snake | snake --test SEED STEPS | snake --shot FILE SEED STEPS\n"
+        eprint "usage: snake | snake --test SEED STEPS | snake --shot FILE SEED STEPS | snake --title-shot FILE\n"
         return 2
     .endif
     invoke run_window

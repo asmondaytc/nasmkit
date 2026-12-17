@@ -22,12 +22,13 @@ built: /home/you/asm/build/hello
 | `nk build [WHAT]` | build with nkbuild |
 | `nk run [WHAT] [-- ARGS]` | build, then run with `ARGS` |
 | `nk watch [WHAT] [-- ARGS]` | build and run, then again every time a source or include file is saved; a failed build waits for the next save. Ctrl+C stops |
-| `nk test [WHAT]` | build and run the tests (see [[test.inc]]) |
+| `nk test [WHAT] [-- NAMES]` | build and run the tests (see [[test.inc]] and [[#nk test]]); with `NAMES`, only the tests whose name contains one of them |
 | `nk debug [WHAT] [-- ARGS]` | build, then start [[nkgdb]] on the program |
 | `nk lint [FILE.asm...]` | [[nklint]] on the files (default: the sources of the program here) |
 | `nk doc NAME` | the note for a macro, layer or tool, as text in the terminal (paged with `less` when long): `nk doc print`, `nk doc heap.inc`, `nk doc nklint` |
 | `nk doc -s WORD` | notes whose name contains `WORD` with their first line, then the notes that mention it |
-| `nk version` | the kit's version |
+| `nk version` | the kit's version (also `nk --version`, `nk -V`) |
+| `nk help` | the list of commands (also `nk -h`, `nk --help`, or `nk` alone) |
 
 `WHAT` is a `FILE.asm` or a project folder. Left out, `nk` takes the project you are in (a folder with an `nkproject` file, here or above), or else the only `.asm` file in the current folder (test files, `*_test.asm`, do not count). With several programs in the folder it asks you to name one. Arguments for your program go after `--`, so they are never mistaken for `nk`'s own: `nk run wc.asm -- notes.txt`.
 
@@ -43,6 +44,20 @@ built: /home/you/asm/build/hello
 ```
 
 It looks for changes twice a second (no extra package needed). For a full-screen or windowed program, use `nk run` instead: `watch` expects a program that ends.
+
+## nk test
+
+`nk test` runs `tools/nktest` (which also works on its own, with the same arguments). What it tests:
+
+| WHAT | Tests |
+|---|---|
+| `NAME_test.asm` | that test file, built as a program of its own |
+| `NAME.asm` | its test file `NAME_test.asm`, next to it |
+| a project folder | every `tests/*_test.asm` (and `*_test.asm` among the project's sources), each built together with the project's sources except the one with the entry point (`_start` or `main`) |
+| any other folder | every `*_test.asm` in it |
+| nothing | the project you are in, else the current folder |
+
+Each test program is announced with `== NAME`; with more than one, the last line is `== N test programs, M failed`. The exit status is 0 when every test passed. Words after `--` go to every test program, which then runs only the tests whose name contains one of them: `nk test calc_test.asm -- 'adds two'`.
 
 ## nk doc
 

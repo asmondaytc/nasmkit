@@ -58,7 +58,7 @@ The `build/` directory is created if needed. It does not matter which directory 
 1. Reads the source file and decides: `ld` or `gcc`, which `pkg-config` packages, which extra flags ([[#Linking rules]]).
 2. In a source checkout, runs `make -s -C <nasmkit> lib`, so `build/libnasmkit.a` is always current (silent unless a library source changed). In an installed kit the library is used as shipped ([[#The installed kit]]).
 3. Checks whether the binary is up to date ([[#Incremental builds]]). If it is, prints `nkbuild: NAME is up to date` and stops.
-4. Assembles with `nasm`.
+4. For each source to assemble: runs [[#The size check]] and [[#The register check]], then `nasm`, whose messages go through [[#Clearer messages|nkerrors]].
 5. Links with `ld` or `gcc`.
 6. Removes NASM's internal macro labels (`..@123.next0`) and all local labels (`scan.loop`) from the program's symbol table with `objcopy --wildcard --strip-symbol='..@*' --strip-symbol='*.*'`, so that gdb backtraces and [[crash_report]] name the function that contains the code. The debug line information is not touched; set gdb breakpoints by `file:line`.
 7. Prints `built: PATH`.
@@ -102,8 +102,8 @@ A wrong number of macro arguments is an error (plain NASM only warns, and a macr
 Always the same:
 
 ```sh
-nasm -f elf64 -g -F dwarf -w+error=number-overflow -I <nasmkit>/include/ -I <source dir>/ \
-     -MD <dir>/build/prog.d -MT <dir>/build/prog.o -o <dir>/build/prog.o <dir>/prog.asm
+nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi \
+     -I <nasmkit>/include/ -I <source dir>/ -MD <dir>/build/prog.d -MT <dir>/build/prog.o -o <dir>/build/prog.o <dir>/prog.asm
 ```
 
 | Flag | Why |
@@ -111,6 +111,7 @@ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I <nasmkit>/include/ -I <sou
 | `-f elf64` | 64-bit ELF object file, the Linux format |
 | `-g -F dwarf` | DWARF debug info: gdb shows your source lines; edb shows the symbols but not the source (see [[Debug Info and .nolist Macros]]) |
 | `-w+error=number-overflow` | a constant too big for its place (`BIG equ 0x100000005` passed as an argument, `mov byte [x], 300`) is an error instead of a warning: NASM would otherwise cut it down silently |
+| `-w+error=pp-macro-params-multi` | a macro called with a wrong number of arguments is an error (plain NASM only warns, then reports "instruction expected" or makes a label of it) |
 | `-I <nasmkit>/include/` | `%include "io.inc"` finds the nasmkit layers |
 | `-I <source dir>/` | `%include "mine.inc"` finds your own include files next to the source |
 | `-MD file.d -MT file.o` | write the list of files actually included, for [[#Incremental builds]] |
@@ -186,7 +187,7 @@ cret
 
 ```text
 $ nkbuild cmain.asm
-+ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I /home/you/development/nasmkit/include/ -I /home/you/asm/ -MD /home/you/asm/build/cmain.d -MT /home/you/asm/build/cmain.o -o /home/you/asm/build/cmain.o /home/you/asm/cmain.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I /home/you/development/nasmkit/include/ -I /home/you/asm/ -MD /home/you/asm/build/cmain.d -MT /home/you/asm/build/cmain.o -o /home/you/asm/build/cmain.o /home/you/asm/cmain.asm
 + gcc -no-pie -g -o /home/you/asm/build/cmain /home/you/asm/build/cmain.o /home/you/development/nasmkit/build/libnasmkit.a -lm
 built: /home/you/asm/build/cmain
 $ ./build/cmain a b
@@ -266,7 +267,7 @@ nkbuild always assembles from the source file's own directory, so relative `%inc
 
 ## The Makefile
 
-The top-level `Makefile` builds the library and the examples. Run it from the nasmkit directory.
+The top-level `Makefile` builds the library and the examples, runs the tests and installs the kit. Run it from the nasmkit directory.
 
 | Target | What it does |
 |---|---|
@@ -274,7 +275,12 @@ The top-level `Makefile` builds the library and the examples. Run it from the na
 | `make lib` | assembles `lib/*.asm` into `build/lib/*.o` and archives them into `build/libnasmkit.a` |
 | `make examples` | builds every `examples/*.asm` into `examples/build/` (with `nkbuild --force`) |
 | `make run-NAME` | builds `examples/NAME.asm` if needed, then runs it: `make run-hello` |
+| `make apps` | builds the programs of `apps/` that are installed as commands (seek, ff, dupes, view, nkdu), each with `nkbuild` |
 | `make test` | runs `tests/run.sh` (see [[Running the Tests]]) |
+| `make audit` | only the random-input checks and the documentation programs (`tests/audit/run.sh`; also part of `make test`) |
+| `make bench` | assembly against C++ and Python ([[Benchmark - Assembly, C++ and Python]]); about 2 minutes |
+| `make bench-seek` | [[Application - seek]] against GNU grep and ripgrep: `bench/results/SEEK.md` |
+| `make install`, `make uninstall`, `make install-editor`, `make dist`, `make deb` | install the kit, the editor plugin, or make a tarball or a Debian package: see [[Installation and Toolchain#Installing the kit]] |
 | `make clean` | deletes `build/`, `examples/build/` and `tests/build/` |
 
 Make decides whether an example needs rebuilding from the example source, every `include/*.inc` and the library. When it does, it calls `nkbuild --force`.
@@ -287,7 +293,7 @@ My PID is 825752
 I was given 0 argument(s).
 ```
 
-The library objects use the same `nasm -MD` dependency tracking as `nkbuild`. The library flags are `-f elf64 -g -F dwarf -w+error=number-overflow -I include/`; override the assembler with `make NASM=/path/to/nasm`.
+The library objects use the same `nasm -MD` dependency tracking as `nkbuild`. The library flags are `-f elf64 -g -F dwarf -w+error=number-overflow -I include/ -I lib/`; override the assembler with `make NASM=/path/to/nasm`.
 
 ## Building by hand
 
@@ -296,7 +302,7 @@ What `nkbuild` does, written out, in case you need to build elsewhere:
 ```sh
 NK=~/development/nasmkit
 make -C $NK lib
-nasm -f elf64 -g -F dwarf -w+error=number-overflow -I $NK/include/ -o prog.o prog.asm
+nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I $NK/include/ -o prog.o prog.asm
 ld -o prog prog.o $NK/build/libnasmkit.a                          # _start program
 gcc -no-pie -g -o prog prog.o $NK/build/libnasmkit.a $(pkg-config --libs gtk+-3.0)   # main program
 ```
@@ -308,7 +314,7 @@ Without `-no-pie`, `gcc` refuses: see [[Troubleshooting#relocation R_X86_64_32S 
 After `make install` ([[Installation and Toolchain#Installing the kit]]), `PREFIX/bin/nkbuild` is a symlink to `PREFIX/share/nasmkit/tools/nkbuild`. nkbuild follows the symlink to find the kit, so it uses `PREFIX/share/nasmkit/include/` and `PREFIX/share/nasmkit/build/libnasmkit.a`:
 
 ```text
-+ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I /home/you/.local/share/nasmkit/include/ -I /home/you/asm/ ...
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I /home/you/.local/share/nasmkit/include/ -I /home/you/asm/ ...
 ```
 
 An installed kit has no library sources and no `Makefile`, so step 2 is skipped: the library is used as it was built when you ran `make install`. If it is missing, nkbuild stops with `nkbuild: .../build/libnasmkit.a is missing (run make in ...)`. To get a newer library into the install, update the checkout and run `make install` again.

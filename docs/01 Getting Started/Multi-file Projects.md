@@ -28,15 +28,16 @@ In Lite XL, **Ctrl+Alt+N**, choose `project`, and give the directory: it is crea
 | `src/main.asm` | `_start` and the main flow |
 | `src/greet.asm` | two helper functions (`greet`, `count_chars`) |
 | `include/greet.inc` | their declarations, included by both `.asm` files |
-| `Makefile` | `make`, `make run`, `make clean` (calls `nkbuild`) |
+| `tests/greet_test.asm` | tests of `count_chars` ([[test.inc]]); `nk test` (or `make test`) builds each `tests/*_test.asm` with the project's sources except the one with the entry point, and runs it ([[nk#nk test]]) |
+| `Makefile` | `make`, `make run`, `make test`, `make clean` (calls `nkbuild` and `nktest`) |
 | `.gitignore` | ignores `build/` |
 
 ## Build and run
 
 ```text
 $ nkbuild .
-+ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/greet.d -MT /home/you/asm/myapp/build/obj/src/greet.o -o /home/you/asm/myapp/build/obj/src/greet.o /home/you/asm/myapp/src/greet.asm
-+ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/main.d -MT /home/you/asm/myapp/build/obj/src/main.o -o /home/you/asm/myapp/build/obj/src/main.o /home/you/asm/myapp/src/main.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/greet.d -MT /home/you/asm/myapp/build/obj/src/greet.o -o /home/you/asm/myapp/build/obj/src/greet.o /home/you/asm/myapp/src/greet.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I ~/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/build/obj/src/main.d -MT /home/you/asm/myapp/build/obj/src/main.o -o /home/you/asm/myapp/build/obj/src/main.o /home/you/asm/myapp/src/main.asm
 + ld -o /home/you/asm/myapp/build/myapp /home/you/asm/myapp/build/obj/src/greet.o /home/you/asm/myapp/build/obj/src/main.o ~/nasmkit/build/libnasmkit.a
 built: /home/you/asm/myapp/build/myapp
 $ ./build/myapp
@@ -145,7 +146,7 @@ clean:
 
 ```text
 $ nkbuild --single src/greet.asm
-+ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I /home/you/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/src/build/greet.d -MT /home/you/asm/myapp/src/build/greet.o -o /home/you/asm/myapp/src/build/greet.o /home/you/asm/myapp/src/greet.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I /home/you/nasmkit/include/ -I /home/you/asm/myapp/include/ -I /home/you/asm/myapp/src/ -MD /home/you/asm/myapp/src/build/greet.d -MT /home/you/asm/myapp/src/build/greet.o -o /home/you/asm/myapp/src/build/greet.o /home/you/asm/myapp/src/greet.asm
 + ld -o /home/you/asm/myapp/src/build/greet /home/you/asm/myapp/src/build/greet.o /home/you/nasmkit/build/libnasmkit.a
 /usr/bin/x86_64-linux-gnu-ld.bfd: warning: cannot find entry symbol _start; defaulting to 0000000000401000
 built: /home/you/asm/myapp/src/build/greet

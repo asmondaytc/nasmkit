@@ -14,7 +14,7 @@ From Lite XL: Shift+F9 opens gdb through [[nkgdb]] in TUI mode (stopped at the b
 
 ## First: crash reports
 
-Before starting a debugger, let the program tell you where it crashed. Put [[crash_report]] at the start of the program (the `structured` and `project` templates and the applications already have it); a crash then prints the file, the line, its text and the procs that called it:
+Before starting a debugger, let the program tell you where it crashed. Put [[crash_report]] at the start of the program (the `structured`, `cli`, `worker`, `server` and `project` templates and every application except `ff` and `httpd` already have it); a crash then prints the file, the line, its text and the procs that called it:
 
 ```text
 
@@ -471,7 +471,7 @@ Its usual keys (check edb's Debug menu if one does not match your version):
 | F9 | run / continue |
 | F7 | step into (one instruction) |
 | F8 | step over (a `call` counts as one instruction) |
-| Ctrl+F9 | run until return |
+| Ctrl+F9 | run until return (Xfce uses Ctrl+F9 to switch workspaces: there, use edb's Debug menu instead) |
 | F2 | toggle a breakpoint on the selected instruction |
 | Ctrl+G | go to an address or symbol in the CPU view (type `_start` or a label) |
 

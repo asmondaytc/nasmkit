@@ -597,7 +597,7 @@ Make breakpoint pending on future shared library load? (y or [n])
 
 ### Lite XL does not jump to the error
 
-The plugin jumps to the first `FILE:LINE: error:` line. Warnings and linker errors have no such line: see [[Lite XL Workflow#Jumping to the error]]. Press Shift+F7 for the full build log.
+The plugin jumps to the first `FILE:LINE: error:` (or `fatal:`) line, and to a linker error of the form `FILE:LINE:(.text+0x6): undefined reference to ...` (ld finds the line in the debug information). Warnings are marked but not jumped to (F4 visits them), and a linker error without a source line (a missing library, `cannot find -lfoo`) has nothing to jump to: see [[Lite XL Workflow#Jumping to the error]]. Press Shift+F7 for the full build log.
 
 ## See also
 - [[Clobbered Registers]]

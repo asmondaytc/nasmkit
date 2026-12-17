@@ -7,10 +7,12 @@ Search files for a piece of text, or with `-E` for a regular expression, and pri
 
 ```text
 $ seek -g '*.asm' dir_walk_parallel apps
+apps/nkdu/src/scan.asm:3:;   dir_walk_parallel reads the directories on all cores, so on_entry runs
+apps/nkdu/src/scan.asm:250:    dir_walk_parallel qword [path], on_entry, 0, qword [opt_jobs]
 apps/dupes/src/scan.asm:3:;   dir_walk_parallel reads several folders at once, so on_entry runs on
-apps/dupes/src/scan.asm:122:        dir_walk_parallel qword [root], on_entry, 0, qword [opt_jobs]
+apps/dupes/src/scan.asm:124:        dir_walk_parallel qword [root], on_entry, 0, qword [opt_jobs]
 apps/seek/src/seek.asm:7:;   by several threads at once (dir_walk_parallel), and each file with
-apps/seek/src/seek.asm:577:        dir_walk_parallel qword [path], on_entry, 0, qword [opt_jobs]
+apps/seek/src/seek.asm:619:        dir_walk_parallel qword [path], on_entry, 0, qword [opt_jobs]
 ```
 On a terminal the paths are magenta, the line numbers green and every match bold red (set `NO_COLOR` to turn colors off).
 
@@ -112,4 +114,4 @@ apps/seek/
 ## See also
 - [[dir_walk_parallel]], [[mem_find]], [[thread.inc]], [[Recipe - Use All CPU Cores]]
 - [[opts.inc]]: the options; [[regex.inc]]: `-E`
-- [[Application - ff]] (find files by name) and [[Application - dupes]] (the other program that walks folders on all cores)
+- [[Application - ff]] (find files by name), [[Application - dupes]] and [[Application - nkdu]] (the other programs that walk folders on all cores)

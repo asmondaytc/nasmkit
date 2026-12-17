@@ -18,11 +18,15 @@ The build still goes on: a warning is not an error. Fix the line by keeping the 
 
 ```sh
 nklint FILE.asm...          # warnings on stderr; exit status 1 if there were any
+nklint --no-sizes FILE.asm  # without the size checks (struct fields and data)
 nklint --stdin FILE         # the same for text on standard input, named FILE
 nklint --explain MACRO      # what nklint believes MACRO changes and returns
-nklint --state FILE LINE [REG]  # what it knows about the registers just before LINE
+nklint --state [--stdin] FILE LINE [REG]  # what it knows about the registers just before LINE
+nklint --help               # the usage
 NK_NO_LINT=1 nkbuild ...    # build without it
 ```
+
+Exit status: 0 no warnings, 1 warnings (or, for `--explain`, not a nasmkit macro), 2 a usage error.
 
 ```text
 $ nklint --explain read_line
@@ -90,6 +94,13 @@ prog.asm:15: warning: a macro argument is read as 8 bytes, but Item.flag is 1 by
 prog.asm:16: warning: reads 8 bytes at x, which has 4: also reads the data after x [nklint]
 ```
 
+An array indexed by a register (`[counts + rcx*4]` where `counts: resd 16`) is compared with one item:
+
+```text
+prog.asm:7: warning: reads 8 bytes of counts, an array of 4-byte items: each access spans 2 items [nklint]
+prog.asm:8: warning: writes 1 of the 4 bytes of each counts item (the rest keep their old value) [nklint]
+```
+
 - **What a field or label holds** comes from `struc` ... `endstruc` (`resb`, `resw`, `resd`, `resq` ...) and from data lines (`db`/`dw`/`dd`/`dq`, `resX`, `times`) in the file and every file it `%include`s, the kit's own headers too (so `NkBuf.len`, `Vec.data` ... are checked).
 - **How many bytes an access touches** comes from a size word (`dword [x]`), the register on the other side (`mov eax, [x]`: 4), the instruction (`movsd`: 8, `movss`: 4, `push`/`pop`: 8), or, for an argument of a nasmkit macro, 8: macros always read their arguments as qwords.
 - **Reading part of a field on purpose** (a 4-byte int kept in an 8-byte slot): write the size, `mov eax, dword [status]`, and the warning goes; the size word says you meant it.
@@ -105,11 +116,15 @@ A macro or call that gives a result in rax is normally taken at its word: readin
 - **A proc of the program that leaves nothing in rax.** nklint first goes over every `proc` of the file and notes those that end, on every path, without putting a value in rax (a printer's byte count does not count). Reading rax after `invoke`, `call` or `ccall` of one of them reads whatever was left there:
 
   ```text
-  ui.asm:212: warning: rax is read here, but `invoke move` (move leaves nothing in rax) on line 211 changed it
+  ui.asm:212: warning: rax is read here, but `invoke move` (move leaves nothing in rax) on line 211 changed it (macros and calls keep only rbx, rbp, r12-r15) [nklint]
   ```
 
   A value the program computed in rax before the call is gone too. Keep it in rbx or r12-r15, or make the proc `return` it.
 - **`sprint rax, ...`** with the buffer in rax: afterwards rax is the length written, not the buffer.
+
+  ```text
+  prog.asm:12: warning: rax is read here, but `sprint` (it returns the length in rax, not the buffer) on line 11 changed it (macros and calls keep only rbx, rbp, r12-r15) [nklint]
+  ```
 
 Code in `%macro` bodies is not taken to follow the line above it, and labels in data sections (`[section .rodata]` ... `__SECT__` inside a proc) are not code.
 

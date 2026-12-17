@@ -47,7 +47,7 @@ steps 300000  score 11432  level 46  lives 3  bricks 6
 $ breakout --idle 1 100000
 steps 900  score 29  level 1  lives 0  bricks 63
 $ breakout --bogus
-usage: breakout | --test|--check|--idle SEED STEPS | --shot FILE SEED STEPS
+usage: breakout | --test|--check|--idle SEED STEPS | --shot FILE SEED STEPS | --title-shot FILE
 ```
 
 300000 steps are about 42 minutes of play; the autopilot never misses, so it reaches level 46.
