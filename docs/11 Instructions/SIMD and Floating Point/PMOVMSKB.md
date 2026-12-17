@@ -164,5 +164,5 @@ Checked: for `{1.0, 2.0}` `movmskpd` gives 0; after `cmpltps` of `{1,2,3,4}` aga
 - [[PCMPEQB]], [[PXOR]], [[MOVDQA]]
 - [[BSF]], [[TZCNT]], [[POPCNT]]
 - [[SSE Integer Instructions]]
-- [[strlen]]: nasmkit's own (byte-at-a-time) string length macro
+- [[strlen]]: nasmkit's own string length macro, which uses this same SSE2 method
 - [[Strings - Length vs NUL-terminated]]

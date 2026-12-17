@@ -146,7 +146,7 @@ mylabel: lbl                ; nasm -E:  mylabel: db 99
 ```nasm
 %macro __nk_load_sys 0-6.nolist
   %rep %0
-    push %1
+    __nk_push_arg %1          ; push %1 (a "string" becomes a pointer)
     %rotate 1
   %endrep
   %if %0 >= 6

@@ -206,7 +206,7 @@ $ ./build/mix | cat
 
 ## Which to choose
 
-- **`_start`** for command-line tools, servers, anything that needs only the kernel: small, fast to start, and every instruction is yours. The `plain` and `terminal` templates.
+- **`_start`** for command-line tools, servers, anything that needs only the kernel: small, fast to start, and every instruction is yours. The `plain`, `structured`, `terminal`, `cli`, `server`, `worker` and `project` templates (the ones with arguments record them with [[args_init]], so [[arg]] and [[opts_parse]] work).
 - **`main`** as soon as you need one C function. The `libc`, `ncurses`, `gtk` and `sdl2` templates.
 
 ## See also

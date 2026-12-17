@@ -3,7 +3,7 @@ tags: [concept, errors]
 ---
 # Error Handling
 
-System calls report failure by returning a negative number, `-errno`, in `rax`. [[io.inc]] has five tools built on that: [[jerr]] to branch, [[or_die]] and [[die]] to report and exit, [[eprint_errno]] to report and carry on, and [[fail]] to exit with your own message.
+System calls report failure by returning a negative number, `-errno`, in `rax`. [[io.inc]] has the tools built on that: [[jerr]] to branch, [[or_die]] and [[die]] to report and exit, [[eprint_errno]] to report and carry on, [[errno_str]] to get the text for a message of your own, and [[fail]] to exit with your own message.
 
 ## The -errno convention
 
@@ -35,6 +35,7 @@ That is exactly what [[jerr]] expands to. `test rax, rax` / `js .error` works fo
 | `or_die "message"` | if `rax` is an error: print `message: <reason> (errno N)` to stderr, exit with status 1 | yes, when `rax` is not an error |
 | `die "message"` | the same, unconditionally; `rax` must hold `-errno` | never |
 | `eprint_errno` | print the reason for the `-errno` in `rax` to stderr (no newline) | yes |
+| `errno_str ERR` | `rax` = the reason as a C string (`ERR` may be `-errno` or `errno`), for [[print]] `%s` | yes |
 | `fail "message"` | print `message` and a newline to stderr, exit with status 1 | never |
 | `quit STATUS` | exit with `STATUS`, running the same clean-up as the three above | never |
 
@@ -188,7 +189,7 @@ ok
 ## Limits
 
 - The message table in `libnasmkit.a` covers 62 errno values (all those defined in `syscalls.inc`) (see [[Errno Values]]): all the common ones. Any other code prints `Unknown error`; `or_die` and `die` still print the number, for example `Unknown error (errno 121)`.
-- `or_die`, `die`, `fail` and `quit` end the program through the library routine `nk_exit`. If the program put the terminal in raw mode with [[term_raw]], `nk_exit` restores the terminal (mode, colours, cursor, main screen) first, so an error in a full-screen program does not leave the shell unusable. [[sys_exit]] does not do that clean-up. See [[term_ansi.inc]].
+- `or_die`, `die`, `fail` and `quit` end the program through the library routine `nk_exit`. If the program put the terminal in raw mode with [[term_raw]] or started curses with [[curses_start]], the terminal is restored (mode, colours, cursor, main screen) first, so an error in a full-screen program does not leave the shell unusable; `die`, `or_die` and `fail` do it before printing, so their message stays visible on the normal screen. [[sys_exit]] does not do that clean-up. See [[term_ansi.inc]] and [[libnasmkit Routines#nk_leave_screen]].
 - None of them flushes the C library's buffers. In a program that uses `printf`, output still in the buffer is lost. Call `ccall fflush, 0` before them if that matters.
 - `eprint_errno` and the error output go straight to fd 2 (stderr) with `write`; they are not buffered.
 
@@ -235,7 +236,7 @@ errno = 2
 Library-specific errors (GTK's `GError`, `SDL_GetError()`) have their own mechanisms; see the layer notes.
 
 ## See also
-- [[jerr]], [[or_die]], [[die]], [[eprint_errno]], [[fail]]
+- [[jerr]], [[or_die]], [[die]], [[eprint_errno]], [[errno_str]], [[fail]]
 - [[Errno Values]]
 - [[Linux System Calls]]
 - [[Clobbered Registers]]

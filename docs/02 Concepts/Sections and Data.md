@@ -139,11 +139,11 @@ Hi
 99
 ```
 
-`size build/data` shows that `.bss` (`buffer`, `points`, and a small buffer from `libnasmkit.a`) is not in the file's data:
+`size build/data` shows that `.bss` (`buffer` and `points`, 4266 bytes, rounded up to 4268) is not in the file's data:
 
 ```text
    text	   data	    bss	    dec	    hex	filename
-   1829	     25	   4316	   6170	   181a	build/data
+   3652	     36	   4268	   7956	   1f14	build/data
 ```
 
 ## Sizes in instructions
@@ -174,7 +174,7 @@ endstruc                        ; Point_size = 17
 
 Use the offsets with a base address: `[rbx + Point.y]`, `[origin + Point.x]`, `[rbx + 2*Point_size + Point.y]` for element 2 of an array. `istruc ... at ... iend` lays out an initialised instance in `.data` or `.rodata`.
 
-`struc` does not pad for you. To match a C struct, insert padding fields where C would (C aligns each field to its own size) and use the C struct's total size. nasmkit's layers define C structures this way: `NkReader` in [[file.inc]], the event offsets in [[gtk.inc]] and [[sdl2.inc]].
+`struc` does not pad for you. To match a C struct, insert padding fields where C would (C aligns each field to its own size) and use the C struct's total size. nasmkit's layers define C structures this way: `struc Stat` (the kernel's `struct stat`) in [[syscalls.inc]], `NkReader` in [[file.inc]], the event offsets in [[gtk.inc]] and [[sdl2.inc]]. A struc's `NAME_size` also works as the size of a [[local]] (`local st:Stat_size`), and [[nklint]] checks that each access through a field reads or writes as many bytes as the field has.
 
 ## default rel
 

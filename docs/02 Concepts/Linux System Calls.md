@@ -112,11 +112,14 @@ That is the output when it runs from a script. An interactive shell puts each co
 
 | Area | Macros |
 |---|---|
-| file I/O | [[sys_read]], [[sys_write]], [[sys_open]], [[sys_openat]], [[sys_close]], [[sys_lseek]], [[sys_stat]], [[sys_fstat]], [[sys_ioctl]], [[sys_fcntl]], [[sys_poll]], [[sys_access]], [[sys_dup]], [[sys_dup2]], [[sys_pipe]], [[sys_pipe2]] |
-| file system | [[sys_getcwd]], [[sys_chdir]], [[sys_mkdir]], [[sys_rmdir]], [[sys_unlink]], [[sys_rename]] |
-| memory | [[sys_mmap]], [[sys_munmap]], [[sys_brk]], [[alloc_pages]] |
-| processes | [[sys_exit]], [[sys_getpid]], [[sys_fork]], [[sys_execve]], [[sys_wait4]], [[sys_wait]], [[sys_kill]], [[sys_getuid]], [[sys_geteuid]], [[sys_getgid]], [[sys_getegid]] |
-| time | [[sys_nanosleep]], [[sys_clock_gettime]], [[sys_gettimeofday]] |
+| file I/O | [[sys_read]], [[sys_write]], [[sys_open]], [[sys_openat]], [[sys_close]], [[sys_lseek]], [[sys_stat]], [[sys_fstat]], [[sys_ioctl]], [[sys_fcntl]], [[sys_poll]], [[sys_access]], [[sys_dup]], [[sys_dup2]], [[sys_pipe]], [[sys_pipe2]], [[sys_pread]], [[sys_pwrite]], [[sys_readv]], [[sys_writev]], [[sys_fsync]], [[sys_ftruncate]], [[stat_type]] |
+| file system | [[sys_getcwd]], [[sys_chdir]], [[sys_mkdir]], [[sys_rmdir]], [[sys_unlink]], [[sys_rename]], [[sys_link]], [[sys_symlink]], [[sys_readlink]], [[sys_chmod]], [[sys_umask]] |
+| relative to an open directory | [[sys_openat]], [[sys_fstatat]], [[sys_getdents64]], [[sys_mkdirat]], [[sys_unlinkat]], [[sys_faccessat]] |
+| waiting for several descriptors | [[sys_poll]], [[sys_select]], [[sys_epoll_create1]], [[sys_epoll_ctl]], [[sys_epoll_wait]] |
+| memory | [[sys_mmap]], [[sys_munmap]], [[sys_brk]], [[sys_mprotect]], [[sys_mremap]], [[sys_madvise]], [[sys_mincore]], [[alloc_pages]] |
+| processes | [[sys_exit]], [[sys_getpid]], [[sys_fork]], [[sys_execve]], [[sys_wait4]], [[sys_wait]], [[sys_kill]], [[sys_getuid]], [[sys_geteuid]], [[sys_getgid]], [[sys_getegid]], [[sys_getppid]], [[sys_setsid]], [[sys_waitid]], [[sys_sched_yield]], [[sys_exit_thread]] |
+| time | [[sys_nanosleep]], [[sys_clock_nanosleep]], [[sys_clock_gettime]], [[sys_gettimeofday]] |
+| random bytes | [[sys_getrandom]] |
 | sockets | [[sys_socket]], [[sys_connect]], [[sys_bind]], [[sys_listen]], [[sys_accept]], [[sys_sendto]], [[sys_recvfrom]], [[sys_send]], [[sys_recv]], [[sys_setsockopt]], [[sys_getsockopt]] |
 | literal strings | [[print_lit]], [[eprint_lit]] (a `write` of bytes defined in place) |
 

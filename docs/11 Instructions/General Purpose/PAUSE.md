@@ -74,7 +74,7 @@ The inner `.spin` loop only *reads* the lock ("test and test-and-set"): reading 
 
 ## Notes
 - **How long?** It varies a lot. Intel raised the `pause` latency from about 10 cycles to about 140 cycles with Skylake (Intel optimisation manual); AMD Zen cores are in the tens of cycles. Do not use `pause` to time anything; for real waiting use [[sys_nanosleep]] or a futex.
-- A pure spinlock in user space burns a whole core while it waits, and if the lock holder is descheduled, the waiter spins for a whole time slice. Production locks spin briefly and then sleep in the kernel (futex). The example is for learning.
+- A pure spinlock in user space burns a whole core while it waits, and if the lock holder is descheduled, the waiter spins for a whole time slice. Production locks spin briefly or not at all and then sleep in the kernel (futex); nasmkit's [[mutex_lock]] tries once with `lock cmpxchg` and otherwise sleeps in `futex`. The example is for learning.
 - `pause` is a NOP architecturally; a program is correct without it, only slower and hotter.
 
 ## See also

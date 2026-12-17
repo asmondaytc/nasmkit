@@ -128,7 +128,7 @@ The only difference from the C convention is the 4th argument: `r10` instead of 
 | `r8`, `r9`, `r10` | destroyed | preserved unless an argument | destroyed |
 | `r11` | destroyed | destroyed | destroyed |
 | `r12`–`r15` | **preserved** | preserved | **preserved** |
-| `xmm0`–`xmm15` | destroyed | preserved | destroyed by `ccall`/`ccallf`; others do not use them |
+| `xmm0`–`xmm15` | destroyed | preserved | destroyed by `ccall`/`ccallf`; most others do not use them, and the few that do ([[print]], the memory searches, `sha256`, [[regex.inc]] ...) name them in their note ([[Clobbered Registers]]) |
 | flags | destroyed | destroyed | destroyed |
 
 "Preserved" (callee-saved) means: if a function uses the register, it must save it first and restore it before returning. "Destroyed" (caller-saved, scratch) means: if *you* need the value after the call, save it yourself, or keep it in a preserved register.

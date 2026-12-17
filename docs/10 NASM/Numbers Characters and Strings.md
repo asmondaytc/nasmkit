@@ -60,6 +60,8 @@ NASM does not know whether you mean a signed or unsigned field, so it accepts an
 | dword | −2^32+1 … 2^32−1 | `mov eax, 0x100000000` → `dword exceeds bounds` |
 | sign-extended imm32 in a 64-bit instruction | −2^31 … 2^31−1 | `add rax, 0x80000000` → `signed dword exceeds bounds` |
 
+nkbuild passes `-w+error=number-overflow`, so in a nasmkit build each of these warnings is an error and the build stops.
+
 Observed with NASM 3.01: `db -129` silently stores `7F`, and `dw -32769` silently stores `FF 7F`. Both are outside the signed range but inside the "either way" range above, so be careful with negative constants in small fields.
 
 > [!warning] 64-bit instructions sign-extend 32-bit immediates

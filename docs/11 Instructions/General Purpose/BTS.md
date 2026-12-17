@@ -34,7 +34,7 @@ On this machine (Zen 3) OF, SF, AF and PF are left unchanged, but do not rely on
 
     ; test-and-set lock: atomically set bit 0, CF tells whether it was taken
 .retry:
-    lock bts qword [lock], 0
+    lock bts qword [spin], 0
     jc .retry                 ; was already 1: someone else holds it (add PAUSE in real code)
 ```
 Results checked in gdb.

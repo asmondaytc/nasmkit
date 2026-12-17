@@ -25,7 +25,7 @@ There are two loaders, used by every macro:
 | Loader | Targets, in argument order | Used by |
 |---|---|---|
 | `__nk_load_sys` | `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` | [[sys]] and every `sys_*` macro, [[print_lit]], [[eprint_lit]] |
-| `__nk_load_c` | `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` | [[ccall]], [[ccallf]], [[invoke]], and the [[io.inc]], [[file.inc]], [[term_ansi.inc]] macros that call `nk_*` routines |
+| `__nk_load_c` | `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` | [[ccall]], [[ccallf]], [[invoke]], and every library macro that calls an `nk_*` routine ([[io.inc]], [[str.inc]], [[dir.inc]], [[buf.inc]] ...) |
 
 [[ccallf]] passes doubles the same way: it pushes them, then pops them into `xmm0`–`xmm7` (see [[Doubles and SSE Registers]]).
 

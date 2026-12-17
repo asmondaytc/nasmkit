@@ -16,6 +16,9 @@ There are two ways to represent a string in memory, and nasmkit uses both:
 | [[sys_open]], [[sys_stat]], [[sys_mkdir]], [[sys_unlink]], [[read_file]], every other path argument | NUL-terminated |
 | [[ccall]] to a C function taking `const char *` | NUL-terminated |
 | [[next_line]], [[read_line]] results | pointer + length (`rax`, `rdx`) |
+| [[str_eq]], [[str_find]], [[str_copy]] and the other `str_*` macros, [[map_get]], [[path_join]], [[glob_match]] | NUL-terminated |
+| [[mem_find]], [[mem_chr]], [[mem_eq]] and the other `mem_*` macros, [[map_getn]] and the other `n` forms, [[buf_add]], [[regex_search]] | pointer + length |
+| [[print]], [[sprint]], [[buf_print]] | `%s` takes a NUL-terminated string, `%S` a pointer and a length (two arguments) |
 
 ## Defining strings
 

@@ -234,21 +234,37 @@ aliases:
   - nk_regex_groups
   - nk_regex_find_line
   - nk_regex_literal
+  - nk_leave_screen
+  - nk_utf8_decode
+  - nk_char_width
+  - nk_str_width
+  - nk_crash_report_install
+  - nk_test_main
+  - nk_test_check
+  - nk_test_check_mem
+  - nk_test_failures
+  - nk_test_flush
+  - nk_curses_start
+  - nk_curses_end
+  - nk_curses_cleanup
+  - nk_curses_key
+  - nk_mem_vec_mode
+  - nk_regex_use_dfa
+  - nk_sort_max_depth
 ---
 # libnasmkit Routines
 
-`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]], [[opts.inc]], [[buf.inc]], [[ini.inc]], [[regex.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The exceptions are `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]), and `lib/curses.asm` (behind [[ncurses.inc]]), which calls ncurses ([[#lib/curses.asm]]).
+`build/libnasmkit.a` is the small runtime library behind the macros of [[io.inc]], [[file.inc]], [[dir.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[net.inc]], [[thread.inc]], [[opts.inc]], [[buf.inc]], [[ini.inc]], [[regex.inc]], [[debug.inc]], [[test.inc]] and the other layers. Its routines are written in NASM in `lib/*.asm`, use **only system calls** (no libc), and follow the System V AMD64 calling convention, so they work in `_start` programs and `main` programs, and can be called directly from assembly or from C. The exceptions are `lib/game.asm` (behind [[game.inc]]), which calls SDL2 and so is only for programs linked with SDL ([[#lib/game.asm]]), and `lib/curses.asm` (behind [[ncurses.inc]]), which calls ncurses ([[#lib/curses.asm]]). Every global symbol of `lib/*.asm` is described below.
 
 ## Conventions
 Every routine except [[#nk_utoa]] follows the System V ABI:
-- **Arguments** in `rdi`, `rsi`, `rdx`, `rcx`, `r8` (in that order; most take three or fewer).
+- **Arguments** in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9` (in that order; most take three or fewer).
 - **Results** in `rax`; some also return a second value in `rdx` and a flag in `rcx`.
 - **Preserved:** rbx, rbp, r12–r15 (and rsp).
 - **May be clobbered:** rax, rcx, rdx, rsi, rdi, r8–r11, and for [[#nk_vfprint]] / [[#nk_vsprint]] / [[#nk_vbprint]] also xmm0–xmm7, for [[#nk_ini_load]] / [[#nk_ini_parse]] xmm0–xmm8, for the SHA-256 routines of [[#lib/hash.asm]] xmm0–xmm10, for the searches of [[#lib/memfind.asm]] xmm0–xmm7 (also the upper halves, `ymm`). (In practice most routines touch only a few of these, but the macros document the full set; rely on that.)
-- **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]).
+- **No stack-alignment requirement:** they make no libc calls and never use an aligned SSE load on the stack (the double formatting uses scalar SSE2 only; [[#nk_strlen]], [[#nk_str_chr]] and [[#nk_mem_eq]] save the `xmm` registers they use with unaligned stores in the red zone), so a plain `call` works at any `rsp`. Except the `nk_text_*` and `nk_sound_*` routines of `lib/game.asm`: they call SDL, so call them with a 16-byte aligned stack, which the [[game.inc]] macros do for you (they use [[ccall]]). The `nk_curses_*` routines call ncurses too, but align the stack themselves.
 - **Errors:** a negative value from -4095 to -1 in `rax` is `-errno`, as with system calls. See [[Error Handling]].
-- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `net` and `time` routines, and the `nk_ini_get*` / `nk_ini_at` lookups on a loaded handle, keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec`, `Map` or `NkBuf` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
-- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `file`, `dir`, `hash`, `regex`, `net` and `time` routines keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec` or `Map` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
+- **Threads:** the number printers, `nk_vfprint`/`nk_vsprint`, the `str`, `utf8`, `file`, `dir`, `hash`, `regex`, `net` and `time` routines, and the `nk_ini_get*` / `nk_ini_at` lookups on a loaded handle, keep their state on the stack or in memory the caller passes, and may run in several threads at once; the heap routines lock themselves once a second thread exists ([[#lib/mutex.asm]]); `nk_vec_sort` claims its kept scratch block atomically. Not for several threads at once: `nk_term_*` (static buffers and the process's terminal state), `lib/spawn.asm`, `lib/opts.asm`, `lib/curses.asm`, `lib/random.asm` (one generator), `nk_dump_regs`, and any one `Vec`, `Map` or `NkBuf` that a thread changes. See [[thread.inc#What is safe in the library]]. From a signal handler call only routines that keep everything on the stack (not the heap).
 
 ## Routines at a glance
 | Routine | Source | Macro | Purpose |
@@ -266,6 +282,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_die_errno` | `lib/io.asm` | [[die]], [[or_die]] | print message and exit 1 |
 | `nk_exit` | `lib/io.asm` | [[quit]], [[fail]] (and via `nk_die_errno`) | run the exit hook, then `exit_group` |
 | `nk_exit_hook` | `lib/io.asm` | none (data) | pointer to a clean-up function, or 0 |
+| `nk_leave_screen` | `lib/io.asm` | [[die]], [[fail]], [[or_die]] (and `nk_cpu_require`) | run the exit hook now, so a message lands on the normal screen |
 | `nk_term_goto` | `lib/term.asm` | [[term_goto]] | move the cursor |
 | `nk_term_sgr` | `lib/term.asm` | [[term_sgr]] | send `ESC[Nm` |
 | `nk_term_raw` | `lib/term.asm` | [[term_raw]] | keyboard raw mode |
@@ -304,6 +321,8 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_mem_copy`, `nk_mem_set`, `nk_mem_eq` | `lib/str.asm` | [[mem_copy]], [[mem_set]], [[mem_eq]] | copy (overlap-safe) / fill / compare bytes |
 | `nk_mem_find`, `nk_mem_find_nocase` | `lib/memfind.asm` | [[mem_find]], [[mem_find_nocase]] | find bytes in memory (`memmem`), ASCII case ignored or not |
 | `nk_mem_chr`, `nk_mem_rchr`, `nk_mem_count` | `lib/memfind.asm` | [[mem_chr]], [[mem_rchr]], [[mem_count]] | first / last copy of a byte, how many there are |
+| `nk_mem_vec_mode` | `lib/memfind.asm` | none (data) | SSE2 or AVX2 code for the searches (a test hook) |
+| `nk_utf8_decode`, `nk_char_width`, `nk_str_width` | `lib/utf8.asm` | [[utf8_decode]], [[char_width]], [[str_width]] | UTF-8 characters and their columns on a terminal |
 | `nk_mem_alloc` | `lib/heap.asm` | [[mem_alloc]] | allocate a block |
 | `nk_mem_alloc_zero` | `lib/heap.asm` | [[mem_alloc_zero]] | allocate a zeroed block |
 | `nk_mem_realloc` | `lib/heap.asm` | [[mem_realloc]] | resize a block |
@@ -311,6 +330,8 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_mem_size` | `lib/heap.asm` | [[mem_size]] | usable size of a block |
 | `nk_vec_init` … `nk_vec_free` | `lib/vec.asm` | [[vec_init]], [[vec_push]], [[vec_add]], [[vec_at]], [[vec_pop]], [[vec_remove]], [[vec_clear]], [[vec_free]] | growable arrays |
 | `nk_oom` | `lib/vec.asm` | none (internal) | "out of memory" exit shared by vec and map |
+| `nk_vec_sort`, `nk_vec_sort_unstable` | `lib/sort.asm` | [[vec_sort]], [[vec_sort_unstable]] | sort a vector with a comparison function |
+| `nk_sort_max_depth` | `lib/sort.asm` | none (data) | test hook of the unstable sort |
 | `nk_buf_init`, `nk_buf_free`, `nk_buf_clear` | `lib/buf.asm` | [[buf_init]], [[buf_free]], [[buf_clear]] | growable byte buffers: make, release, empty |
 | `nk_buf_add`, `nk_buf_str`, `nk_buf_byte`, `nk_buf_udec`, `nk_buf_sdec`, `nk_buf_hex` | `lib/buf.asm` | [[buf_add]], [[buf_str]], [[buf_byte]], [[buf_udec]], [[buf_sdec]], [[buf_hex]] | append bytes, strings, numbers |
 | `nk_buf_reserve`, `nk_buf_commit` | `lib/buf.asm` | [[buf_reserve]], [[buf_commit]] | room for direct writes; count them |
@@ -333,6 +354,9 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_run_capture`, `nk_run_capture_alloc` | `lib/spawn.asm` | [[run_capture]], [[run_capture_alloc]] | run with stdin data, capture stdout |
 | `nk_cmd_split`, `nk_spawn_env` | `lib/spawn.asm` | [[cmd_split]], [[spawn_env]] | shell-style word splitting; the children's environment |
 | `nk_dump_regs`, `nk_assert_fail` | `lib/debug.asm` | [[dump_regs]], [[assert]] | register dump, assertion failure |
+| `nk_crash_report_install` | `lib/crash.asm` | [[crash_report]] | a crash prints file, line, callers and registers |
+| `nk_test_main`, `nk_test_check`, `nk_test_check_mem` | `lib/test.asm` | the runner of [[test.inc]], [[expect_eq]] and the other checks, [[expect_mem]] | unit tests |
+| `nk_test_failures`, `nk_test_flush` | `lib/test.asm` | none (data) | failed checks in the running test; `fflush` in a C-library program |
 | `nk_rand_seed`, `nk_rand_seed_os` | `lib/random.asm` | [[rand_seed]] | seed with a number / from the OS |
 | `nk_rand`, `nk_rand_range`, `nk_rand_double` | `lib/random.asm` | [[rand]], [[rand_range]], [[rand_double]] | random numbers |
 | `nk_time_now`, `nk_time_mono`, `nk_sleep_ms` | `lib/time.asm` | [[time_now]], [[time_mono]], [[sleep_ms]] | clocks, sleeping |
@@ -346,6 +370,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_regex_search`, `nk_regex_search_from`, `nk_regex_exec`, `nk_regex_match` | `lib/regex.asm` | [[regex_search]], [[regex_search_from]], [[regex_exec]], [[regex_match]] | first match (and its groups), whole-string match |
 | `nk_regex_find_line` | `lib/regex.asm` | [[regex_find_line]] | the first matching line (required text + lazy DFA) |
 | `nk_regex_groups`, `nk_regex_literal` | `lib/regex.asm` | [[regex_groups]], [[regex_literal]] | number of groups; the text every match contains |
+| `nk_regex_use_dfa` | `lib/regex.asm` | none (data) | 1: line searches use the DFA (a test hook) |
 | `nk_thread_start`, `nk_thread_join` | `lib/thread.asm` | [[thread_start]], [[thread_join]] | start a thread; wait for it and get its result |
 | `nk_thread_id`, `nk_cpu_count` | `lib/thread.asm` | [[thread_id]], [[cpu_count]] | the calling thread's id; CPUs the process may use |
 | `nk_parallel_for` | `lib/thread.asm` | [[parallel_for]] | `func(i, ctx)` for `i` in 0 .. n-1 on several threads |
@@ -408,13 +433,16 @@ SSE2, 16 bytes per step: `pcmpeqb` against zero, `pmovmskb`, `bsf`. Every load i
 `long nk_is_tty(int fd)`. `rax` = 1 if `ioctl(fd, TCGETS)` succeeds (`fd` is a terminal), else 0, like `isatty(3)`; the terminal settings it reads go to a 72-byte area on its own stack and are dropped. Wrapped by [[is_tty]].
 
 ### nk_die_errno
-`void nk_die_errno(long errnum)`, never returns. Writes `<message> (errno N)` and a newline to stderr, then continues into [[#nk_exit]] with status 1. [[die]] and [[or_die]] first print your text and `": "`, then call it, giving `open: No such file or directory (errno 2)`. Because it never returns it does not preserve rbx. In a libc program, `printf` output still in libc's buffer is lost.
+`void nk_die_errno(long errnum)`, never returns. Writes `<message> (errno N)` and a newline to stderr, then continues into [[#nk_exit]] with status 1. [[die]] and [[or_die]] first call [[#nk_leave_screen]], print your text and `": "`, then call it, giving `open: No such file or directory (errno 2)`. Because it never returns it does not preserve rbx. In a libc program, `printf` output still in libc's buffer is lost.
 
 ### nk_exit
-`void nk_exit(int status)`, never returns. If `nk_exit_hook` is not 0, aligns the stack to 16 bytes and calls the function it points to (no arguments); then `exit_group(status)`. [[quit]] and [[fail]] call it, and [[nk_die_errno]] ends in it. Unlike libc's `exit`, it does not flush C stdio buffers or run `atexit` functions.
+`void nk_exit(int status)`, never returns. If `nk_exit_hook` is not 0, aligns the stack to 16 bytes and calls the function it points to (no arguments); then `exit_group(status)`. [[quit]] and [[fail]] call it, and [[#nk_die_errno]] ends in it. Unlike libc's `exit`, it does not flush C stdio buffers or run `atexit` functions.
 
 ### nk_exit_hook
-`void (*nk_exit_hook)(void)`, a qword in `.data`, initially 0. [[nk_term_raw]] stores [[#nk_term_cleanup]] in it. A program may store its own System V function there (for example to remove a temporary file on error exits): `lea rax, [my_cleanup]` / `mov [nk_exit_hook], rax`, after declaring `extern nk_exit_hook`. If the program also uses `term_raw`, call `nk_term_cleanup` from your own hook, because `term_raw` overwrites the pointer when it first runs.
+`void (*nk_exit_hook)(void)`, a qword in `.data`, initially 0. [[#nk_term_raw]] stores [[#nk_term_cleanup]] in it, [[#nk_curses_start]] stores [[#nk_curses_cleanup]] (and [[#nk_curses_end]] clears it again); [[crash_report]]'s handler and [[#nk_leave_screen]] call it too. A program may store its own System V function there (for example to remove a temporary file on error exits): `lea rax, [my_cleanup]` / `mov [nk_exit_hook], rax`, after declaring `extern nk_exit_hook`. If the program also uses `term_raw`, call `nk_term_cleanup` from your own hook, because `term_raw` overwrites the pointer when it first runs.
+
+### nk_leave_screen
+`void nk_leave_screen(void)`. If `nk_exit_hook` is not 0: clears it (so it does not run a second time at the exit), aligns the stack and calls the function it pointed to. [[die]], [[or_die]] and [[fail]] call it **before** printing their message, and `nk_cpu_require` before its own: a full-screen program (raw mode, the alternate screen, curses) gives the terminal back first, so the message lands on the normal screen and stays visible. Any stack alignment; clobbers the caller-saved registers.
 
 ## lib/term.asm
 These write to stdout (fd 1) or read from stdin (fd 0).
@@ -502,8 +530,9 @@ System calls only; handles come from `nk_mem_alloc` ([[#lib/heap.asm]]). See [[d
 - Pre-order, depth first; the start is `fstatat`ed with `AT_SYMLINK_NOFOLLOW` and reported at depth 0.
 - The 5th argument points to an `NkWalkEntry` (see [[dir_walk#The walk entry]]): one on the stack for the top, and one in each level's stack frame for the entries of the directory being read, so a directory's entry (with the `.data` its call stored) lives until its after call. `.name` points into the path buffer; `.dirfd` is the descriptor of the directory being read (for the top: `AT_FDCWD` and the path).
 - With `WALK_POST`, a directory that the callback did not skip gets one more call when its reading has ended (also after an error), with `.after` = 1, unless the walk was stopped.
-- Subdirectories are opened with `openat(parent_fd, name, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)`; links are never followed.
-- Uses about 8.5 KiB of stack (the path buffer and one handle pointer per level), one open descriptor per level being read, and one 32 KiB heap buffer per level, allocated the first time that level is reached and freed at the end.
+- Subdirectories are opened with `openat(parent_fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)`; links are never followed.
+- Errors go to `cb` as a `type` < 0: `-ENAMETOOLONG` for a path of `PATH_MAX` bytes or more, `-ELOOP` for a directory more than `NK_WALK_MAX_DEPTH` (512) levels down, else the `-errno` of the `fstatat`, `openat` or `getdents64` that failed.
+- Uses about 8.5 KiB of stack (the path buffer and one handle pointer per level) plus 128 bytes per level of depth (the level's frame with its `NkWalkEntry`), one open descriptor per level being read, and one 32 KiB heap buffer per level, allocated the first time that level is reached and freed at the end.
 - `cb` is called with `rsp` 16-byte aligned and must follow the C convention. Reentrant (no static data).
 
 ### nk_remove_tree
@@ -632,7 +661,7 @@ All routines take NUL-terminated strings unless a length is given, make no syste
 Searching memory with SIMD, behind the memory searches of [[str.inc]]. AVX2 (32 bytes per step) when the CPU has it, else SSE2 (16): the first call of any of them asks `nk_cpu_has(CPU_AVX2)` once and keeps the answer in a byte (`nk_mem_vec_mode`: 1 SSE2, 2 AVX2; the tests set 1 to run the SSE2 code on an AVX2 machine). No system calls, no stack use beyond saved registers; nothing is read outside the blocks given, at any alignment. Clobbers `xmm0`–`xmm7` (`ymm`), and executes `vzeroupper` before returning from AVX2 code. `tests/memfind_test.asm` checks 100,000 random cases on both code paths against byte loops, every buffer ending at a `PROT_NONE` page.
 
 ### nk_mem_find
-`char *nk_mem_find(const void *hay, size_t len, const void *needle, size_t nlen)` → address of the first copy of `needle` in `hay`, or 0 (`memmem`); `nlen` = 0 gives `hay`. The needle's first and last byte are compared at 32 positions at once (Wojciech Muła's method); only positions where both match are compared in full, 8 bytes at a time. `nlen` = 1 goes to `nk_mem_chr`. Wrapped by [[mem_find]].
+`char *nk_mem_find(const void *hay, size_t len, const void *needle, size_t nlen)` → address of the first copy of `needle` in `hay`, or 0 (`memmem`); `nlen` = 0 gives `hay`. The needle's first and last byte are compared at 32 positions at once (16 with SSE2; Wojciech Muła's method); only positions where both match are compared in full, 8 bytes at a time. `nlen` = 1 goes to `nk_mem_chr`. Wrapped by [[mem_find]].
 
 ### nk_mem_find_nocase
 `char *nk_mem_find_nocase(const void *hay, size_t len, const void *needle, size_t nlen)` → the same with ASCII `A`–`Z` equal to `a`–`z`: both cases of the first and last byte are compared, candidates are checked with the letters folded. Wrapped by [[mem_find_nocase]].
@@ -646,6 +675,18 @@ Searching memory with SIMD, behind the memory searches of [[str.inc]]. AVX2 (32 
 ### nk_mem_count
 `size_t nk_mem_count(const void *buf, size_t len, int byte)` → how many bytes equal `byte`. AVX2: byte-wide counters (`vpcmpeqb` / `vpsubb`, four blocks per step), summed with `vpsadbw` every 252 blocks before they can overflow; then `vpmovmskb` + `popcnt` and single bytes for the rest. Wrapped by [[mem_count]].
 
+## lib/utf8.asm
+UTF-8 characters and their width on a terminal, behind [[utf8_decode]], [[char_width]] and [[str_width]] of [[str.inc]], and used by the text routines of [[#lib/curses.asm]]. No system calls, no state. The width tables (`lib/utf8_widths.inc`, ranges searched by halving) are **generated** by `tools/mkwidths.py` from the Unicode data.
+
+### nk_utf8_decode
+`nk_utf8_decode(const char *p)` → `rax` = the code point at `p`, `rdx` = the bytes it took (1 to 4). An invalid or cut-off sequence, an overlong form or a surrogate gives U+FFFD and 1 byte, so a loop always moves on; a NUL byte gives 0 (and 1). Wrapped by [[utf8_decode]].
+
+### nk_char_width
+`long nk_char_width(long cp)` → the columns the character takes on a terminal: 0 (combining marks, zero-width and control characters), 2 (East Asian wide and fullwidth: CJK, Hangul, most emoji) or 1 (everything else, also values above U+10FFFF). Printable ASCII is answered without a table lookup. Wrapped by [[char_width]].
+
+### nk_str_width
+`long nk_str_width(const char *s)` → the columns of a NUL-terminated UTF-8 string: the sum of `nk_char_width` over `nk_utf8_decode`. Wrapped by [[str_width]].
+
 ## lib/heap.asm
 The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) in that note. Thread-safe: once [[#nk_thread_start]] has run (`nk_threads_active` = 1), `nk_mem_alloc`, `nk_mem_free`, `nk_mem_realloc` and `nk_mem_size` each take one mutex (`heap_lock`, with [[#nk_mutex_lock]]) around the work; before that there is no locking at all. `nk_mem_alloc_zero` goes through `nk_mem_alloc`.
 
@@ -656,7 +697,7 @@ The allocator behind [[heap.inc]]; design (size classes, chunks, headers, tags) 
 `void *nk_mem_alloc_zero(long size)`. [[nk_mem_alloc]] then [[nk_mem_set]] over `size` bytes. Wrapped by [[mem_alloc_zero]].
 
 ### nk_mem_realloc
-`void *nk_mem_realloc(void *p, long size)`. `p` = 0 allocates; `size` = 0 frees and returns 0; a block that still fits is returned unchanged; big → bigger uses `mremap`; otherwise allocate, copy the old capacity, free. Returns 0 if out of memory, leaving `p` valid. Wrapped by [[mem_realloc]].
+`void *nk_mem_realloc(void *p, long size)`. `p` = 0 allocates; `size` = 0 frees and returns 0; a block that still fits is returned unchanged; a big block from the plain-`mmap` fallback (no region left) grows with `mremap`; otherwise allocate, copy the old capacity, free (so a big block's old address is never reused). Returns 0 if out of memory, leaving `p` valid. Wrapped by [[mem_realloc]].
 
 ### nk_mem_free
 `void nk_mem_free(void *p)`. `p` = 0 does nothing. Checks the tag at `[p - 8]`: a double free or a pointer that is not a live block writes a message to stderr and raises `SIGABRT`. Small blocks are filled with 0xDD and held back (1 MiB in all) before they go on their class's free list, where the fill is checked; big blocks give their memory back and lose all access, their addresses never reused. With `NK_HEAP_DEBUG=1` every block is a page-guarded big-style block. Wrapped by [[mem_free]].
@@ -873,6 +914,24 @@ Not a C function: called by the [[dump_regs]] macro with the file name, line, al
 ### nk_assert_fail
 `void nk_assert_fail(const char *file, long line, const char *text)`. Prints `file:line: assertion failed: text` to stderr, then `kill(getpid(), SIGABRT)` (exit 134 if `SIGABRT` is ignored). Never returns. Called by [[assert]].
 
+## lib/crash.asm
+Crash reports for [[crash_report]] ([[debug.inc]]).
+
+### nk_crash_report_install
+`void nk_crash_report_install(void)`. Sets up a 64 KiB signal stack (`sigaltstack`, a static buffer) and installs one handler for `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL` and `SIGABRT` (`SA_SIGINFO | SA_ONSTACK | SA_RESTORER | SA_RESETHAND | SA_NODEFER`), so a stack overflow is reported too. Makes only those system calls and changes only rax, rcx, rdx, rsi, rdi, r10, r11. On a crash the handler calls [[#nk_exit_hook]] if set (a full-screen program gives the terminal back), prints the signal, the fault address, up to 16 code addresses (the crash site, then the callers found by following the `rbp` frame chain that [[proc]] and [[cfunc]] build) turned into file, line, procedure and source text by running `/usr/bin/addr2line -f -e PROGRAM` once (`PROGRAM` = the target of `/proc/self/exe`, read in the crashed process), and the registers; then it sends the same signal again with `kill(getpid(), sig)`: the action is back at the default, so the program ends as it would have without the handler (same exit status, core dump if enabled; `exit_group(128 + sig)` if the signal is ignored). Without `addr2line` the addresses are printed raw. Threads made by [[#nk_thread_start]] get their own signal stack, so their crashes are reported as well.
+
+## lib/test.asm
+The runner and the checks of [[test.inc]]. The tests are 32-byte records (function, name, file, line) that [[testcase]] puts in the section `nk_tests`; the linker marks its ends with `__start_nk_tests` / `__stop_nk_tests`.
+
+### nk_test_main
+Not a function to call: [[test.inc]]'s `_start` (or `main`) jumps to it after [[args_init]] and [[crash_report]]. Runs every test, or with arguments only those whose name contains one of them ([[#nk_str_find]]). Each test runs in its own child process (`fork`), with `alarm(NK_TEST_TIMEOUT)` (default 10 seconds), so a crash or an endless loop fails only that test; with `NK_TEST_NOFORK` set (not `0`) they run in the program's own process, for a debugger. Prints `PASS name` / `FAIL name` (green and red when stdout is a terminal; `(timed out ...)` or `(crashed ...)` after a failure of that kind) and `N tests: P passed, F failed`, then exits with 0 if all passed, else 1 (`no tests to run` and 1 if none was selected).
+
+### nk_test_check, nk_test_check_mem
+`void nk_test_check(long a, long b, long op, long line, const char *text, const char *file)`: `op` is the comparison (0 `==`, 1 `!=`, 2 `<`, 3 `<=`, 4 `>`, 5 `>=` signed, 6 true, 7 false, 8 strings equal, 9 `<`, 10 `<=` unsigned). `void nk_test_check_mem(const void *a, const void *b, long n, long line, const char *text, const char *file)`: `n` bytes equal. When the check holds they return at once; when it fails they add 1 to `nk_test_failures` and print `file:line: failed: text` and the values (both numbers in decimal and hex, the two strings, or the first differing byte), keeping the `xmm` registers (`fxsave`/`fxrstor`). The [[expect_eq]] … [[expect_mem]] macros save every other register and the flags around the call.
+
+### nk_test_failures, nk_test_flush
+Two qwords in `.bss`: the failed checks of the running test (set to 0 before it starts), and the address of `fflush`, which [[test.inc]]'s `main` entry stores in a C-library program so `printf` output comes out before the test's process ends (0 otherwise).
+
 ## lib/random.asm
 One generator (xoshiro256\*\*, 256-bit state) per program; not thread-safe, not for cryptography.
 
@@ -1006,7 +1065,7 @@ TCP networking for [[net.inc]], system calls only. Addresses are IPv4 dwords in 
 Threads for [[thread.inc]], with `clone` and `futex` system calls only: no libc, no thread-local storage, so a thread may run nasmkit code but not C library functions. `tests/checks/thread.sh` checks results, the atomic and mutex counts, 300 threads, the heap and `vec_sort` from 8 threads at once, `parallel_for` coverage, unmixed `print` lines, crash reports from a thread (also a stack overflow) and the ABI promises.
 
 ### nk_thread_start
-`NkThread *nk_thread_start(long (*func)(long), long arg, size_t stack_size)` → a handle, or -errno. One `mmap` (`MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK`) of `stack_size` (0 = 1 MiB) + 64 KiB + 4 KiB, rounded to pages: the lowest page `mprotect`ed to no access (the guard page), then the 64 KiB signal stack, the stack, and the 48-byte handle at the top (16-aligned; fields: func, arg, result, mapping base, length, thread id). Sets `nk_threads_active`, then `clone(CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID, stack = handle, parent_tid = child_tid = &handle.tid)`. The new thread calls `sigaltstack` for its signal stack, clears `rbp` (the end of the frame chain for crash reports), calls `func(arg)` with the stack 16-byte aligned, stores `rax` in the handle and ends with `exit` (not `exit_group`). If `clone` fails the mapping is unmapped and -errno returned. Wrapped by [[thread_start]].
+`NkThread *nk_thread_start(long (*func)(long), long arg, size_t stack_size)` → a handle, or -errno. One `mmap` (`MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK`) of `stack_size` (0 = 1 MiB) + 64 KiB + 8 KiB, rounded to pages: from the bottom a guard page (`mprotect`ed to no access), the 64 KiB signal stack, a second guard page, the stack, and the 48-byte handle at the top (16-aligned; fields: func, arg, result, mapping base, length, thread id). Sets `nk_threads_active`, then `clone(CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | CLONE_SYSVSEM | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID, stack = handle, parent_tid = child_tid = &handle.tid)`. The new thread calls `sigaltstack` for its signal stack, clears `rbp` (the end of the frame chain for crash reports), calls `func(arg)` with the stack 16-byte aligned, stores `rax` in the handle and ends with `exit` (not `exit_group`). If `clone` fails the mapping is unmapped and -errno returned. Wrapped by [[thread_start]].
 
 ### nk_thread_join
 `long nk_thread_join(NkThread *h)` → what `func` returned. While `h->tid` is not 0, `futex(&h->tid, FUTEX_WAIT, tid)` (the kernel clears it and wakes the futex when the thread ends, because of `CLONE_CHILD_CLEARTID`); then reads the result and `munmap`s the whole block. The handle is invalid afterwards. Wrapped by [[thread_join]].
@@ -1107,8 +1166,20 @@ The helpers of [[ncurses.inc]]. Like `lib/game.asm` these routines **call a C li
 
 The text routines count columns per character with `nk_utf8_decode` and `nk_char_width` (behind [[utf8_decode]] and [[char_width]]): CJK and most emoji 2, combining accents 0 (drawn only after a character drawn by the same call); a control character, a byte of broken UTF-8 or a sequence cut by the length show as `?` (1 column).
 
+### nk_curses_start
+`long nk_curses_start(void)` → `stdscr`. `setlocale(LC_ALL, "")` (so UTF-8 text shows as characters), `initscr`, `cbreak`, `noecho`, `keypad(stdscr, TRUE)`, and if the terminal `has_colors`, `start_color` and `use_default_colors` (color -1 = the terminal's own). Then stores [[#nk_curses_cleanup]] in [[#nk_exit_hook]], so [[die]], [[fail]], [[quit]] and a [[crash_report]] give the terminal back. Wrapped by [[curses_start]].
+
+### nk_curses_end
+`void nk_curses_end(void)`: clears `nk_exit_hook`, then continues into [[#nk_curses_cleanup]]. Wrapped by [[curses_end]].
+
+### nk_curses_cleanup
+`long nk_curses_cleanup(void)`: `endwin` unless `isendwin` says curses is already off; `rax` = 0. Safe to call any number of times, at any stack alignment (also from the crash handler); the exit hook that `nk_curses_start` installs.
+
 ### nk_curses_vprint
 `long nk_curses_vprint(long row, long col, const char *fmt, const long *args, long nargs)`. Formats with [[#nk_vsprint]] into a 1024-byte static buffer, then `move` + `addstr`; `row` < 0: at the cursor (no `move`). `rax` = 0, or `ERR` (-1) if `move` failed (nothing drawn) or the text ran past the bottom right corner. Wrapped by [[mvprint]] and [[curses_print]].
+
+### nk_curses_key
+`long nk_curses_key(void)` → `getch()` sign-extended to 64 bits: a character, a `KEY_*` code ([[ncurses Constants]]), or `ERR` (-1) when no key came (`nodelay`/`timeout` mode). Wrapped by [[curses_key]].
 
 ### nk_curses_addspan
 `long nk_curses_addspan(const char *p, long len, long skip, long cols)`. `len` bytes (-1: up to the NUL); the first `skip` columns are left out, then at most `cols` columns drawn. A wide character cut by the left or right edge leaves spaces for its visible part; the first character that does not fit ends the drawing. `rax` = columns drawn (≤ `cols`), `rdx` = `skip` left over (0 once the text reached the visible part). Wrapped by [[curses_addspan]].
@@ -1127,6 +1198,16 @@ The text routines count columns per character with `nk_utf8_decode` and `nk_char
 
 ### nk_curses_fill
 `long nk_curses_fill(void)`. `getmaxx − getcurx` spaces with `nk_curses_pad`; `rax` = how many. When a drawing routine of this file reaches the right edge, curses moves the cursor to the start of the next row (or leaves it in the bottom right corner); the routines remember that position, and `nk_curses_fill` writes nothing there. Wrapped by [[curses_fill]].
+
+## lib/sort.asm
+
+Sorting a [[vec.inc|Vec]]. Both take `rdi` = the vector, `rsi` = the comparison `cmp(a, b)`, which gets the **addresses** of two items and returns a negative number, 0 or a positive number in `rax`; it is called with the stack 16-byte aligned, in the C convention. Both keep rbx, rbp, r12–r15.
+
+### nk_vec_sort
+`void nk_vec_sort(Vec *v, cmp)`. **Stable.** Sorts an array of pointers to the items (insertion sort on runs of 16, then bottom-up merging that takes the left item on ties), then moves the items into that order in one pass by following the permutation's cycles. Scratch memory: 16 bytes per item plus one item, from the heap, kept for the next call (a call made from inside a comparison gets a private block, freed after). Wrapped by [[vec_sort]].
+
+### nk_vec_sort_unstable
+`void nk_vec_sort_unstable(Vec *v, cmp)`. In place, no memory. Introsort: median-of-three quicksort with Hoare partitioning, insertion sort for ranges of up to 16, heapsort below 2·log₂ n levels; the pending ranges are kept on a stack in its own frame (at most 64). Items are swapped 8 bytes at a time (8-byte items directly). The data symbol `nk_sort_max_depth` (default -1: automatic) is a test hook: 0 makes it a pure heapsort. Wrapped by [[vec_sort_unstable]].
 
 ## Calling the routines from assembly
 The macros are thin wrappers: [[print_udec]] is `__nk_load_c STDOUT, VALUE` then `call nk_fput_udec`. You can make the same calls yourself, which is useful when the arguments are already in the right registers.
@@ -1239,35 +1320,32 @@ $(LIB): $(LIBOBJ)
 | Program uses | Objects pulled in |
 |---|---|
 | only `syscalls.inc` macros | none |
-| any [[io.inc]] macro | `io.o` (about 1.3 KB of code) |
-| a [[file.inc]] macro | `file.o` |
-| a run-time [[term_ansi.inc]] macro, or [[term_hide_cursor]] / [[term_show_cursor]] / [[term_alt_screen]] / [[term_main_screen]] (they set a flag in `term.o`) | `term.o`, plus `io.o` (`term.o` uses `nk_utoa` and `nk_exit_hook`) |
-| any [[fmt.inc]] macro | `fmt.o` (about 2.4 KB of code, no other object) |
-| any [[str.inc]] macro | `str.o`, plus `io.o` (`str.o` uses `nk_strlen`) |
-| any [[simd.inc]] macro | `simd.o` (about 1 KB of code, names and table), plus `io.o` for [[cpu_require]]'s message |
-| any [[heap.inc]] macro | `heap.o` (about 740 bytes of code), plus `io.o` and `str.o` (`nk_fput_hex` for its error message, `nk_mem_set`/`nk_mem_copy`) |
-| any [[vec.inc]] macro | `vec.o` (about 340 bytes), plus `heap.o`, `io.o`, `str.o` |
-| any [[map.inc]] macro | `map.o` (about 880 bytes), plus `heap.o`, `vec.o` (for `nk_oom`), `io.o`, `str.o` |
-| any [[spawn.inc]] macro | `spawn.o` (about 3.5 KB), plus `args.o`, `file.o`, `heap.o`, `io.o`, `str.o` |
+| any [[io.inc]] macro | `io.o` (about 640 bytes of code, plus the errno message table) |
+| a [[file.inc]] macro | `file.o` (about 700 bytes, no other object) |
+| a run-time [[term_ansi.inc]] macro, or [[term_hide_cursor]] / [[term_show_cursor]] / [[term_alt_screen]] / [[term_main_screen]] (they set a flag in `term.o`) | `term.o` (about 1.2 KB), plus `io.o` (`term.o` uses `nk_utoa` and `nk_exit_hook`) |
+| any [[str.inc]] macro | `str.o` (about 1.1 KB), plus `io.o` (`str.o` uses `nk_strlen`); the memory searches add `memfind.o` and `simd.o`, the UTF-8 macros `utf8.o` (its width tables are about 3.9 KB) |
+| any [[simd.inc]] macro | `simd.o` (about 370 bytes of code, names and table), plus `io.o` for [[cpu_require]]'s message |
+| any [[heap.inc]] macro | `heap.o` (about 2.4 KB of code), plus `io.o`, `str.o` and `mutex.o` (`nk_fput_hex` for its error messages, `nk_mem_set`/`nk_mem_copy`, the lock) |
+| any [[fmt.inc]] macro | `fmt.o` (about 2.4 KB of code), plus `buf.o`, `heap.o`, `str.o`, `io.o` and `mutex.o`: `fmt.o` also holds [[buf_print]]'s `nk_vbprint`, which calls `nk_buf_reserve` |
+| any [[buf.inc]] macro | `buf.o` (about 650 bytes), plus `heap.o`, `io.o`, `str.o`, `mutex.o` (and `fmt.o` for [[buf_print]], `fmtsize.o` for [[buf_size]]) |
+| any [[vec.inc]] macro | `vec.o` (about 350 bytes), plus `heap.o`, `io.o`, `str.o`, `mutex.o`; [[vec_sort]] adds `sort.o` (about 2.2 KB) |
+| any [[map.inc]] macro | `map.o` (about 910 bytes), plus `vec.o` (for `nk_oom`) and what it needs |
+| any [[dir.inc]] macro | `dir.o` (about 2.5 KB), plus `heap.o`, `io.o`, `str.o`, `mutex.o`; [[dir_walk_parallel]] adds `pwalk.o`, `queue.o` and `thread.o` |
+| any [[spawn.inc]] macro | `spawn.o` (about 3.5 KB), plus `args.o`, `file.o`, `heap.o`, `io.o`, `str.o`, `mutex.o` |
 | any [[hash.inc]] macro | `hash.o` (about 4.3 KB: code, SHA-256 constants), plus `simd.o` and `args.o` (for choosing the SHA-256 routine) and `io.o` |
-| any [[thread.inc]] macro | `thread.o` and `mutex.o` (about 600 and 100 bytes of code); the atomic macros are inline and pull in nothing. Every program with `heap.o` also gets `mutex.o` (the heap's lock) |
-| any [[game.inc]] macro | `game.o` (about 2.4 KB of code) and `font5x7.o` (665 bytes of font data), plus `heap.o`, `io.o`, `str.o`; the program must link SDL2 |
+| any [[net.inc]] macro | `net.o` (about 3.4 KB), plus `args.o` and `file.o` (`$NK_HOSTS`, `/etc/hosts`, `/etc/resolv.conf`) |
+| any [[opts.inc]] macro | `opts.o` (about 9.9 KB), plus `args.o`, `io.o`, `str.o` |
+| any [[ini.inc]] macro | `ini.o` (about 1.6 KB), plus `file.o`, `map.o`, `vec.o`, `memfind.o`, `simd.o`, `heap.o`, `io.o`, `str.o`, `mutex.o` |
+| any [[regex.inc]] macro | `regex.o` (about 9.1 KB), plus `memfind.o`, `simd.o`, `heap.o`, `io.o`, `str.o`, `mutex.o` |
+| any [[thread.inc]] macro | `thread.o` and `mutex.o` (about 700 and 100 bytes of code); the atomic macros are inline and pull in nothing; the queue and condition macros add `queue.o`. Every program with `heap.o` also gets `mutex.o` (the heap's lock) |
+| [[crash_report]], [[dump_regs]], [[assert]] ([[debug.inc]]) | `crash.o` (about 2.2 KB) / `debug.o`, plus `fmt.o` and what it needs |
+| any [[game.inc]] macro | `game.o` (about 2.4 KB of code) and `font5x7.o` (665 bytes of font data), plus `heap.o`, `io.o`, `str.o`, `mutex.o`; the program must link SDL2 |
+| a helper of [[ncurses.inc]] | `curses.o` (about 2.4 KB), plus `utf8.o`, `fmt.o` and what it needs; the program links ncursesw |
 
 Including an `.inc` file costs nothing by itself: an `extern` that is never referenced does not reach the object file. You can check what was linked with `nm build/PROG | grep ' T nk_'`.
 
-
-## lib/sort.asm
-
-Sorting a [[vec.inc|Vec]]. Both take `rdi` = the vector, `rsi` = the comparison `cmp(a, b)`, which gets the **addresses** of two items and returns a negative number, 0 or a positive number in `rax`; it is called with the stack 16-byte aligned, in the C convention. Both keep rbx, rbp, r12–r15.
-
-### nk_vec_sort
-`void nk_vec_sort(Vec *v, cmp)`. **Stable.** Sorts an array of pointers to the items (insertion sort on runs of 16, then bottom-up merging that takes the left item on ties), then moves the items into that order in one pass by following the permutation's cycles. Scratch memory: 16 bytes per item plus one item, from the heap, kept for the next call (a call made from inside a comparison gets a private block, freed after). Wrapped by [[vec_sort]].
-
-### nk_vec_sort_unstable
-`void nk_vec_sort_unstable(Vec *v, cmp)`. In place, no memory. Introsort: median-of-three quicksort with Hoare partitioning, insertion sort for ranges of up to 16, heapsort below 2·log₂ n levels; the pending ranges are kept on a stack in its own frame (at most 64). Items are swapped 8 bytes at a time (8-byte items directly). The data symbol `nk_sort_max_depth` (default -1: automatic) is a test hook: 0 makes it a pure heapsort. Wrapped by [[vec_sort_unstable]].
-
 ## See also
-- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]], [[thread.inc]], [[buf.inc]], [[ini.inc]]
+- [[io.inc]], [[file.inc]], [[term_ansi.inc]], [[fmt.inc]], [[str.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[game.inc]], [[simd.inc]], [[spawn.inc]], [[dir.inc]], [[net.inc]], [[hash.inc]], [[thread.inc]], [[buf.inc]], [[ini.inc]], [[opts.inc]], [[regex.inc]], [[ncurses.inc]], [[debug.inc]], [[test.inc]]
 - [[Building with nkbuild#Linking rules]]
 - [[Registers and Calling Conventions]]
 - [[Clobbered Registers]]

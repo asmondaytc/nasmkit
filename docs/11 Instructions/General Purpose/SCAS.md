@@ -44,7 +44,7 @@ Find a character, with a limit:
 ## Notes
 - **Termination**: `repne scas` stops when `rcx` = 0 or a match is found (ZF = 1). Test ZF afterwards; see [[REP#Termination]].
 - After a match `rdi` points **one past** the match.
-- **Speed**: `repne scasb` is not fast-string optimised; it works more or less byte by byte, several cycles per byte on many cores. The library [[strlen]] macro uses a plain byte loop; libc's `strlen` uses SSE2/AVX2 and is far faster on long strings: SSE2 with [[PCMPEQB]]/[[PMOVMSKB]] checks 16 bytes per step.
+- **Speed**: `repne scasb` is not fast-string optimised; it works more or less byte by byte, several cycles per byte on many cores. Fast string-length code uses SSE2 instead: [[PCMPEQB]]/[[PMOVMSKB]] check 16 bytes per step. The library [[strlen]] macro does that (aligned 16-byte blocks), and libc's `strlen` uses SSE2/AVX2.
 - `scas` compares against the accumulator; to compare two memory buffers use [[CMPS]].
 
 ## See also
