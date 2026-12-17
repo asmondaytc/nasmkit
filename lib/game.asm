@@ -391,8 +391,19 @@ proc nk_sound_load, path
     mov r12d, eax                       ; converted bytes
     mem_alloc 16                        ; struct { samples, count }
     mov rbx, rax
-    mem_alloc r12
-    mov r13, rax
+    xor r13d, r13d
+    .if rbx != 0
+        mem_alloc r12
+        mov r13, rax
+    .endif
+    .if r13 == 0                        ; out of memory: free what there is
+        .if rbx != 0
+            mem_free rbx
+        .endif
+        invoke SDL_FreeAudioStream, qword [stream]
+        invoke SDL_FreeWAV, qword [wav]
+        return 0
+    .endif
     invoke SDL_AudioStreamGet, qword [stream], r13, r12
     invoke SDL_FreeAudioStream, qword [stream]
     invoke SDL_FreeWAV, qword [wav]

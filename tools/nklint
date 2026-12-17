@@ -160,7 +160,7 @@ def macro_table():
                 line = m.group(1).replace("`", "")
                 line = re.sub(r"r8[–-]r11", "r8, r9, r10, r11", line)
                 line = re.sub(r"xmm0[–-]xmm(\d+)", lambda k: ", ".join("xmm%d" % i for i in range(int(k.group(1)) + 1)), line)
-                if "`xmm` registers" in line or "vector registers" in line and "xmm" not in line:
+                if "xmm registers" in line or "vector registers" in line and "xmm" not in line:
                     line += ", " + ", ".join("xmm%d" % i for i in range(16))
                 clob = {r for r in regs_in(line, False) if r not in ("rsp", "rbp")}
             r = re.search(r"^## Result\n(.*?)(?=^## )", text, re.M | re.S)

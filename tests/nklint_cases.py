@@ -275,6 +275,12 @@ _start:
 _start:
     sys_exit 0
 """, []),
+    ("a note that says \"the `xmm` registers\" covers xmm0-xmm15", """
+_start:
+    movq xmm3, rax
+    sha256 rsi, rcx, rdi
+    movq rax, xmm3
+""", ["4 xmm3"]),
     ("code after jmp is not reached", """
 _start:
     print "x"
