@@ -308,7 +308,7 @@ Every routine except [[#nk_utoa]] follows the System V ABI:
 | `nk_glob_match` | `lib/dir.asm` | [[glob_match]] | shell wildcard patterns |
 | `nk_vfprint` | `lib/fmt.asm` | [[print]], [[eprint]], [[fprint]] | format and write to a file descriptor |
 | `nk_vsprint` | `lib/fmt.asm` | [[sprint]] | format into memory |
-| `nk_vbprint` | `lib/fmt.asm` | [[buf_print]] | format onto the end of a growable buffer |
+| `nk_vbprint` | `lib/fmtbuf.asm` | [[buf_print]] | format onto the end of a growable buffer |
 | `nk_str_eq` | `lib/str.asm` | [[str_eq]] | string equality |
 | `nk_str_cmp` | `lib/str.asm` | [[str_cmp]] | string ordering |
 | `nk_str_starts`, `nk_str_ends` | `lib/str.asm` | [[str_starts]], [[str_ends]] | prefix / suffix test |
@@ -1326,8 +1326,8 @@ $(LIB): $(LIBOBJ)
 | any [[str.inc]] macro | `str.o` (about 1.1 KB), plus `io.o` (`str.o` uses `nk_strlen`); the memory searches add `memfind.o` and `simd.o`, the UTF-8 macros `utf8.o` (its width tables are about 3.9 KB) |
 | any [[simd.inc]] macro | `simd.o` (about 370 bytes of code, names and table), plus `io.o` for [[cpu_require]]'s message |
 | any [[heap.inc]] macro | `heap.o` (about 2.4 KB of code), plus `io.o`, `str.o` and `mutex.o` (`nk_fput_hex` for its error messages, `nk_mem_set`/`nk_mem_copy`, the lock) |
-| any [[fmt.inc]] macro | `fmt.o` (about 2.4 KB of code), plus `buf.o`, `heap.o`, `str.o`, `io.o` and `mutex.o`: `fmt.o` also holds [[buf_print]]'s `nk_vbprint`, which calls `nk_buf_reserve` |
-| any [[buf.inc]] macro | `buf.o` (about 650 bytes), plus `heap.o`, `io.o`, `str.o`, `mutex.o` (and `fmt.o` for [[buf_print]], `fmtsize.o` for [[buf_size]]) |
+| any [[fmt.inc]] macro | `fmt.o` only (about 2.4 KB of code, no data): a program that only prints is about 2.4 KB. [[buf_print]]'s `nk_vbprint` is in `fmtbuf.o`, so the buffer and heap code come in only with [[buf.inc]] |
+| any [[buf.inc]] macro | `buf.o` (about 650 bytes), plus `heap.o`, `io.o`, `str.o`, `mutex.o` (and `fmtbuf.o` + `fmt.o` for [[buf_print]], `fmtsize.o` for [[buf_size]]) |
 | any [[vec.inc]] macro | `vec.o` (about 350 bytes), plus `heap.o`, `io.o`, `str.o`, `mutex.o`; [[vec_sort]] adds `sort.o` (about 2.2 KB) |
 | any [[map.inc]] macro | `map.o` (about 910 bytes), plus `vec.o` (for `nk_oom`) and what it needs |
 | any [[dir.inc]] macro | `dir.o` (about 2.5 KB), plus `heap.o`, `io.o`, `str.o`, `mutex.o`; [[dir_walk_parallel]] adds `pwalk.o`, `queue.o` and `thread.o` |

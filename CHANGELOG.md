@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Smaller programs that print**: `buf_print`'s routine moved to its own file (`lib/fmtbuf.asm`; the formatter calls back through the sink), so `print` alone no longer links the buffer, heap, string and mutex code: a program that prints is about 2.4 KB of code instead of 10.6 KB, and no longer reserves the heap's 513 KB of `.bss`.
 - **Documentation audit**: every macro note, layer note, library routine, constant table, concept note, tool, application, editor feature, lesson and recipe was compared with the code and corrected where it had fallen behind (about 270 files): exact Clobbers/Result lines (nklint reads them), the heap's internals, the full library routine list, the Lite XL settings and commands, recipes using the newer helpers (`Stat`, `fmt_size`, `errno_str`, `remove_tree`, `curses_addn`), real example output throughout.
 - Fixes found by it: nklint now reads "the `xmm` registers" in a Clobbers line (sha256, sound_tone ... were taken to keep xmm); `nklint` on a missing file is a message and exit status 2, not a traceback; `nk test PROJECT` run from another folder used that folder's source patterns; `nk_sound_load` did not check its allocations; snake's usage line lacked `--title-shot`.
 - **nkdu** uses the new kit helpers instead of its own (`struc Stat`, `local st:Stat_size`, `fmt_size`, `errno_str`, `is_tty`, `curses_addn`/`curses_addn_tail`/`curses_fill`): 1424 lines down to 1281. That also fixes a selected name that ended exactly at the right edge: the reverse-video bar ran on into the next row.

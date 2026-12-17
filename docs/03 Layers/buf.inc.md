@@ -21,7 +21,7 @@ A growable byte buffer, or string builder: append text, numbers and formatted pi
 
 ## What it includes and needs
 - Includes [[syscalls.inc]] and [[fmt.inc]] (so [[print]], [[or_die]], [[quit]] and the rest of [[io.inc]] come along).
-- Runtime: `lib/buf.asm` and, for [[buf_print]], [[nk_vbprint]] in `lib/fmt.asm`; memory from [[heap.inc]]. Linked automatically, no libc.
+- Runtime: `lib/buf.asm` and, for [[buf_print]], [[nk_vbprint]] in `lib/fmtbuf.asm` (with the formatter of `lib/fmt.asm`); memory from [[heap.inc]]. Linked automatically, no libc.
 
 ## The NkBuf struct
 

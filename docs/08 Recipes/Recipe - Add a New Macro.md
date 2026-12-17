@@ -128,7 +128,7 @@ The `Makefile` assembles every `lib/*.asm` into `build/libnasmkit.a`, so the new
 
 ```text
 $ make lib && ar t build/libnasmkit.a | tr '\n' ' '
-args.o buf.o crash.o curses.o debug.o dir.o file.o fmt.o fmtsize.o font5x7.o game.o hash.o heap.o ini.o io.o map.o memfind.o mutex.o mystr.o net.o opts.o pwalk.o queue.o random.o regex.o simd.o sort.o spawn.o str.o term.o test.o thread.o time.o utf8.o vec.o
+args.o buf.o crash.o curses.o debug.o dir.o file.o fmt.o fmtbuf.o fmtsize.o font5x7.o game.o hash.o heap.o ini.o io.o map.o memfind.o mutex.o mystr.o net.o opts.o pwalk.o queue.o random.o regex.o simd.o sort.o spawn.o str.o term.o test.o thread.o time.o utf8.o vec.o
 ```
 
 `nkbuild` always links the library; the linker pulls in only the object files a program uses.

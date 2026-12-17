@@ -77,7 +77,7 @@ padded    |   42|ff
 - The result is not NUL-terminated; [[buf_cstr]] adds the NUL when you need a C string.
 
 ## Under the hood
-The macro pushes the arguments and calls [[nk_vbprint]] in `lib/fmt.asm`, which runs the formatter of [[print]] and [[sprint]] with a third kind of output: the buffer itself. When it is full the formatter calls [[nk_buf_reserve]], picks up the new address and continues.
+The macro pushes the arguments and calls [[nk_vbprint]] in `lib/fmtbuf.asm`, which runs the formatter of `lib/fmt.asm` of [[print]] and [[sprint]] with a third kind of output: the buffer itself. When it is full the formatter calls [[nk_buf_reserve]], picks up the new address and continues.
 
 ## See also
 - [[print]] (the conversions), [[sprint]] (a fixed-size buffer), [[buf_write]], [[buf.inc]]
