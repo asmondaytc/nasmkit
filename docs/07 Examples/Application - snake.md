@@ -35,7 +35,7 @@ The game starts on a title screen. While playing, the score and the best score a
 
 ```text
 $ nkbuild apps/snake
-+ nasm -f elf64 -g -F dwarf -w+error=number-overflow -I ~/development/nasmkit/include/ -I .../apps/snake/include/ ... src/draw.asm
++ nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I ~/development/nasmkit/include/ -I .../apps/snake/include/ ... src/draw.asm
 + nasm -f elf64 -g -F dwarf ... src/game.asm
 + nasm -f elf64 -g -F dwarf ... src/main.asm
 + gcc -no-pie -g -o .../apps/snake/build/snake .../draw.o .../game.o .../main.o .../libnasmkit.a -lSDL2
@@ -247,7 +247,7 @@ At startup, `load_best` reads `$HOME/.snake_best` ([[env_get]], [[read_file]], [
 
 ## How it is tested
 
-Two command-line modes run without a window:
+Three command-line modes run without a window:
 
 ```text
 $ snake --test 7 3000

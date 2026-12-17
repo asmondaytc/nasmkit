@@ -103,10 +103,10 @@ ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bi
 
 | Command | What it does |
 |---|---|
-| `make install` | the kit (include files, library, tools, templates, docs, the course programs, the editor plugin) to `~/.local/share/nasmkit`; the commands linked into `~/.local/bin`: the tools [[nk]], `nkbuild`, `nknew`, `nktest`, `nkaddr`, [[nkgdb]], [[nklint]], `nkerrors`, and the programs [[Application - seek\|seek]], [[Application - ff\|ff]], [[Application - dupes\|dupes]] and `nkview` ([[Application - view]]; Debian's vim already has a `view`) |
+| `make install` | the kit (include files, library, tools, templates, docs, the course programs, the editor plugin) to `~/.local/share/nasmkit`; the commands linked into `~/.local/bin`: the tools [[nk]], `nkbuild`, `nknew`, `nktest`, `nkaddr`, [[nkgdb]], [[nklint]], `nkerrors`, [[nklist]], [[nkfmt]], and the programs [[Application - seek\|seek]], [[Application - ff\|ff]], [[Application - dupes\|dupes]], [[Application - nkdu\|nkdu]] and `nkview` ([[Application - view]]; Debian's vim already has a `view`) |
 | `make install PREFIX=/opt/nk` | the same under another prefix (`PREFIX/share/nasmkit`, `PREFIX/bin`); `/usr/local` needs `sudo` |
 | `make uninstall [PREFIX=...]` | removes both again |
-| `make deb` | a Debian package, `nasmkit_VERSION-1_amd64.deb`: the kit in `/usr/share/nasmkit`, the same commands and programs in `/usr/bin`. Install it with `sudo apt install ./nasmkit_0.4.0-1_amd64.deb` (apt also installs `nasm`, `binutils`, `gcc`, `make`, `python3`, `pkg-config` and `libncursesw6` (for nkview) if they are missing, and recommends `gdb`, `tmux` and `libncurses-dev`); remove it with `sudo apt remove nasmkit` |
+| `make deb` | a Debian package, `nasmkit_VERSION-1_amd64.deb`: the kit in `/usr/share/nasmkit`, the same commands and programs in `/usr/bin`. Install it with `sudo apt install ./nasmkit_0.4.0-1_amd64.deb` (apt also installs `nasm`, `binutils`, `gcc`, `make`, `python3`, `pkg-config` and `libncursesw6` (for nkview) if they are missing, recommends `gdb`, `tmux` and `libncurses-dev`, and suggests `edb-debugger`, `libgtk-3-dev` and `libsdl2-dev`); the programs in it are stripped. Remove it with `sudo apt remove nasmkit` |
 | `make install-editor` | links the Lite XL plugin from the checkout into `~/.config/lite-xl/plugins` and the theme into the `colors` directory next to it (`LITEXL_PLUGINS=...` for another directory) |
 | `make install-editor EDITOR_KIT=~/.local/share/nasmkit` | the same, linked to the installed kit, so the checkout can be deleted |
 | `make dist` | `nasmkit-VERSION.tar.gz` to copy to another machine: the last commit in a git checkout, the current files otherwise |
@@ -115,7 +115,7 @@ ln -s ~/development/nasmkit/tools/nkbuild ~/development/nasmkit/tools/nknew ~/bi
 $ make install
 ...
 installed nasmkit 0.4.0 in /home/you/.local/share/nasmkit
-commands in /home/you/.local/bin: nk nkbuild nknew nktest nkaddr nkgdb nklint nkerrors and the programs seek, ff, dupes, nkview (is /home/you/.local/bin on your PATH?)
+commands in /home/you/.local/bin: nk nkbuild nknew nktest nkaddr nkgdb nklint nkerrors nklist nkfmt and the programs dupes ff nkdu nkview seek (is /home/you/.local/bin on your PATH?)
 $ ls ~/.local/share/nasmkit
 bin  build  CHANGELOG.md  course  docs  editor  include  LICENSE  README.md  templates  tools  VERSION
 $ make uninstall
@@ -128,8 +128,8 @@ On another machine: `make dist`, copy the tarball, unpack it, `tools/nkcheck`, `
 
 ### Where the tools and the editor look
 
-- `nkbuild` and `nknew` find the kit relative to their own real location (they follow the symlink in `bin/`), so an installed `nkbuild` uses the installed headers and library.
-- The Lite XL plugin uses the first of `$NASMKIT_HOME`, `~/.local/share/nasmkit`, `/usr/local/share/nasmkit` and `~/development/nasmkit` that contains `include/syscalls.inc`, unless `config.plugins.nasmkit.root` is set ([[Lite XL Workflow#Configuration]]). Set `NASMKIT_HOME` to use a kit somewhere else.
+- The tools (`nk`, `nkbuild`, `nknew` ...) find the kit relative to their own real location (they follow the symlink in `bin/`), so an installed `nkbuild` uses the installed headers and library.
+- The Lite XL plugin uses the first of `$NASMKIT_HOME`, `~/.local/share/nasmkit`, `/usr/local/share/nasmkit`, `/usr/share/nasmkit` (the Debian package) and `~/development/nasmkit` that contains `include/syscalls.inc`, unless `config.plugins.nasmkit.root` is set ([[Lite XL Workflow#Configuration]]). Set `NASMKIT_HOME` to use a kit somewhere else.
 
 ## Lite XL
 

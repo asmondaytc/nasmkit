@@ -124,7 +124,7 @@ mytable:  dq  1,   2,   3          ; my own columns
 
 ## It never changes the program
 
-`make test` formats every `.asm` and `.inc` file of the kit (about 290 files: the library, apps, examples, course, tests, templates) into a scratch copy, assembles each program before and after (`nasm -f elf64`), and compares the objects: all of them are identical to the byte. It also checks that formatting a formatted file changes nothing. The kit's own sources are not formatted with it: they predate it and use comment columns of their own.
+`make test` formats every `.asm` and `.inc` file of the kit (about 310 files: the library, apps, examples, course, tests, templates) into a scratch copy, assembles each program before and after (`nasm -f elf64`), and compares the objects: all of them are identical to the byte. It also checks that formatting a formatted file changes nothing. The kit's own sources are not formatted with it: they predate it and use comment columns of their own.
 
 ## See also
 - [[Lite XL - Formatting and Snippets]] (Ctrl+Alt+A)

@@ -3,7 +3,7 @@ tags: [getting-started, tests]
 ---
 # Running the Tests
 
-`make test` builds everything and checks every layer of nasmkit against known results. Run it after installing, after a system upgrade, and after any change to `include/`, `lib/`, `tools/` or `templates/`. It takes about a minute (most of it the full-screen programs, which are driven at typing speed). `make audit` runs only the random-input checks and the docs programs (about 8 seconds).
+`make test` builds everything and checks every layer of nasmkit against known results. Run it after installing, after a system upgrade, and after any change to `include/`, `lib/`, `tools/` or `templates/`. It takes about 6 minutes on a 6-core machine (much of it the full-screen programs, which are driven at typing speed, the Lite XL plugin tests and the random-input checks). `make audit` runs only the random-input checks and the docs programs (about 25 seconds).
 
 ```sh
 cd ~/development/nasmkit
@@ -22,7 +22,7 @@ The output is one line per check, grouped, then a summary. The exit status is 0 
 == documentation
   PASS  docs: every macro has a note, links resolve
 
-144 passed, 0 failed, 0 skipped
+857 passed, 0 failed, 0 skipped
 ```
 
 A failing check prints `FAIL`, then the details (a diff, the program's output, or an exit code) indented underneath.
@@ -47,7 +47,7 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **debug, random, time** | dump_regs preserves registers/flags; assert | `tests/debug_test`: [[dump_regs]] between a `cmp` and a `jb` must leave every register and the flags unchanged; two [[assert]]s pass, the third must print `assertion failed: rbx > 7` and exit with 134 |
 | | rand matches xoshiro256** reference | with [[rand_seed]] `12345`, the first two [[rand]] values must be `be6a36374160d49b` and `214aaa0637a688c6` (computed by a Python reference) |
 | | rand_range is uniform (600000 dice) | 600 000 [[rand_range]] `6` rolls: every face within 2000 of 100 000 |
-| | time_format/time_split match Python on 208 dates | 200 random times from 1970 to 9999 plus fixed edge cases (leap days, 2100) formatted with [[time_format]] and split with [[time_split]], compared with Python's `datetime` |
+| | time_format/time_split match Python on 313 dates (years 1 to 9999) | 200 random times from 1970 to 9999, 100 before 1970 (back to the year 1) and 13 fixed edge cases (leap days, 2100, 1900, the first second of the year 1, a second before 1970) formatted with [[time_format]] and split with [[time_split]], compared with Python's `datetime` |
 | | crash report: segv | `tests/crash_test segv`: a null pointer three procs deep; the report must name `SIGSEGV ... at address 0x0`, `crash_test.asm:11 in find_item` with its source line, the callers `lookup`, `run`, `_start`; exit status 139 ([[crash_report]]) |
 | | crash report: fpe | `crash_test fpe`: division by zero in `divide`, called from `run`; status 136 |
 | | crash report: stack | `crash_test stack`: endless recursion; the report runs on its own stack, collapses the repeats (`the same call`) and says `more callers not shown`; status 139 |
@@ -118,6 +118,7 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | | plugin: diagnostics, build on save | in the same run: a build with an error and warnings marks the right lines with the right severity and message, F4 / Shift+F4 visit them, marks follow inserted and deleted lines, a linker error is marked, build on save is debounced, runs in the background and does not jump ([[Lite XL Workflow]]) |
 | | plugin: theme, macro-highlighting | in the same run: the energy-green theme is applied (fresh profile) and nasmkit macros (`proc`, `print`, `.if`) are highlighted as `keyword2` ([[Lite XL Workflow#The energy-green theme]]) |
 | | plugin: a theme set in init.lua is kept | a second profile whose `init.lua` loads `colors.summer` must keep it |
+| | plugin fixes: panels, F12, F7 on an .inc, breakpoints, build hook | every other `tests/lite-xl/NAME_test.lua` runs in a headless Lite XL of its own, one `PASS` line per check (`plugin NAME: CHECK`); the groups below describe them. `tests/lite-xl/fixes_test.lua`: panels stay read-only for every kind of edit and Enter in a panel opens its line; F12 finds data labels without a colon and the local label of the caret's scope; F7 on a project's `.inc` file builds the project (a lone `.inc` is refused); F8 breakpoints move with inserted and deleted lines, go with a deleted line and are saved; the build-finished hook gets the target and the output |
 | **ncurses** | ncurses demo; ncurses.inc helpers; crash report and fail readable | `examples/curses_demo` and `tests/curses_test` driven through tmux: the screen after each key, [[mvprint]] with UTF-8 and formats, and that a crash or [[fail]] leaves a readable message on the normal screen |
 | **view** | pages, search, end, numbers, resize; wide characters; edge cases | [[Application - view]] driven through tmux, screen checked after each step (with color codes for the highlighting); an empty file, a CRLF file, CJK text, emoji, combining accents, broken bytes, a character cut by the edge; a missing file's message |
 | **more syscalls** | syscalls2 | `tests/syscalls2_test` output equals `tests/syscalls2_test.expected` (epoll, waitid, pread/pwrite, readv/writev, mprotect, mincore, getrandom ...) |
@@ -162,7 +163,8 @@ A failing check prints `FAIL`, then the details (a diff, the program's output, o
 | **ncurses cutting** | curses_addn/_dots/_tail and curses_addspan against a model; pad and fill | `tests/curses_test` through tmux at 80 and 40 columns, compared with `tests/curses/model.py` (CJK, an emoji, a combining accent and broken bytes cut at 0..10 columns, every scroll offset, the `…`, colors, fill after text at the right edge and in the bottom right corner); the model must reject a wrong screen |
 | **small helpers** | Stat, stat_type, struc-sized locals, errno_str, is_tty, fmt_size, thread.inc in main | struc Stat against C's offsetof/sizeof; stat_type on every file type; struc-sized locals (forward references) laid out like numeric ones; errno_str; is_tty with and without a terminal; fmt_size/buf_size against Python on 10,000 sizes; thread.inc in a libc main program (`tests/checks/small.sh`) |
 | **tree walks** | the walk entry, WALK_POST, remove_tree | `tests/checks/walktree.sh`: the walk entry (parent data, name + dirfd, data in error and after calls) and `WALK_POST` against a Python model on 40 random trees, `dir_walk` and `dir_walk_parallel` on 1/4/all threads; `remove_tree` against an rm model (000/555 directories, links out of the tree untouched); limits; refusal of `/` and `REMOVE_XDEV` in a user namespace (skipped without one) |
-| **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections |
+| **threads (thread.inc)** | threads, parallel_for, the heap and print from threads, crashes in threads, the work queue | `tests/checks/thread.sh`: 8 and 300 threads started and joined with their results; atomic, mutex and compare-and-swap counts exact; the heap (also with `NK_HEAP_DEBUG=1`) and [[vec_sort]] from 8 threads at once; [[parallel_for]] runs every index exactly once (0 to 100000 items, 1 to more threads than items); [[print]] from 8 threads mixes no lines; a stack overflow and a crash in a thread are reported at their line; callee-saved registers kept; [[queue_push]]/[[queue_pop]] with one producer and 6 waiting consumers (300000 items each taken once), and items that push items end when all work is done |
+| **documentation** | docs | `tools/doccheck`: every public macro has a note in this vault, every `[[link]]` resolves, every macro note has the required sections, the [[Macro Index]] is current |
 
 The two GTK checks need a display (`DISPLAY` or `WAYLAND_DISPLAY`) and gdb. Without them they print `SKIP ... (no display)`. They do not open a visible window for long: the program is stopped at `gtk_main` before the main loop draws anything, then killed.
 
@@ -217,7 +219,7 @@ Lines of a keys file: `keys:` (tmux key names: `Down`, `Enter`, `q`, `C-c`), `te
 
 Most tests are a small program whose output is compared with a file.
 
-The course works the same way with no edit to `run.sh` at all: a new `course/LESSON/NAME.asm` with a `NAME.expected` (and, if needed, `NAME.stdin` / `NAME.args`) is picked up by the **course programs** group.
+The course works the same way with no edit to `run.sh` at all: a new `course/LESSON/NAME.asm` with a `NAME.expected` (and, if needed, `NAME.stdin` / `NAME.args`), or for a full-screen program a `NAME.keys` and the expected `NAME.screen` (see [[#Full-screen programs]]), is picked up by the **course programs** group (see `course/README.md`).
 
 1. Write `tests/NAME_test.asm`. Print results with [[print_udec]], [[print_hex]], [[print_lit]] and friends, one result per line. The build step builds every `tests/*_test.asm` automatically, so a test that does not assemble already fails `make + nkbuild`.
 2. Run it and check the output by hand. When it is right, save it:
@@ -225,7 +227,7 @@ The course works the same way with no edit to `run.sh` at all: a new `course/LES
    tools/nkbuild tests/NAME_test.asm
    tests/build/NAME_test > tests/NAME_test.expected
    ```
-3. Add a check to `tests/run.sh`, in the group it belongs to, with the helpers `ok`, `bad` and `check`:
+3. Add a check to `tests/run.sh`, in the group it belongs to, or, for a group of its own, write a new file `tests/checks/GROUP.sh` (every file there is sourced by `run.sh` after the main groups; start it with `echo "== group name"`; see `tests/checks/README.md`). Use the helpers `ok`, `bad`, `skp` (skipped, with a reason) and `check`:
    ```sh
    out=$(tests/build/NAME_test 2>&1)
    [[ "$out" == "$(cat tests/NAME_test.expected)" ]] && ok "NAME" || bad "NAME" "$out"

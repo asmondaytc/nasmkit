@@ -5,7 +5,9 @@ tags: [reference, meta]
 
 How this vault is organised, and the rules every note follows. Read this before adding or changing notes.
 
-`tools/doccheck` (run by `make test`) enforces two of these rules: every public macro in `include/*.inc` has a note, and every `[[wikilink]]` resolves to a note or an alias.
+`tools/doccheck` (run by `make test`) enforces four of these rules: every public macro in `include/*.inc` has a note; every `[[wikilink]]` (also `[[note#heading]]`) resolves to a note, an alias or a heading; every macro note has the sections Syntax, Example and See also; and the [[Macro Index]] is what `tools/docindex` generates (`tools/docindex --check`). It prints the problems and exits 1 when there are any (`-v` also prints the summary when there are). After adding or changing a macro note, run `tools/docindex` to regenerate the index.
+
+`make test` also builds every complete program in the notes (`tests/audit/doc_programs.py`, see [[#Code in notes]]).
 
 ## Layout
 
@@ -17,11 +19,12 @@ How this vault is organised, and the rules every note follows. Read this before 
 | `04 Macros/<layer>` | **one note per macro** | the macro name exactly: `print_udec` |
 | `05 Constants` | tables of every `%define` constant, grouped | Title Case |
 | `06 Library` | the `nk_*` runtime routines in `libnasmkit.a` | `libnasmkit Routines` (each `nk_*` name is an alias) |
-| `07 Examples` | a walkthrough of each program in `examples/` | `Example - <name>` |
+| `07 Examples` | a walkthrough of each program in `examples/` and `apps/` | `Example - <name>`, `Application - <name>` |
 | `08 Recipes` | task-oriented how-tos | `Recipe - <task>` |
 | `09 Reference` | indexes, troubleshooting, this note | Title Case |
 | `10 NASM` | the NASM language: syntax, directives, preprocessor, command line | Title Case |
 | `11 Instructions` | x86-64 instruction reference: overviews at the top, `General Purpose/` and `SIMD and Floating Point/` subfolders | instruction notes: the mnemonic in UPPER CASE (`SHL`); related mnemonics are `aliases:` (`SAL`); family notes in Title Case |
+| `12 Course` | the lessons of the course (their programs are in `course/`) | `Lesson NN - Title` |
 
 Note names are unique across the vault, so a plain `[[name]]` always works.
 
@@ -90,7 +93,7 @@ Instruction notes have these sections: a summary, then **Forms** and **Extension
 ## Code in notes
 
 - Every code block is `nasm` (or `sh`, `lua`, `make`).
-- Every code block that shows a **complete program** has been built with `tools/nkbuild` and run. Fragments use only real macro names and correct argument orders.
+- Every code block that shows a **complete program** has been built with `tools/nkbuild` and run. `make test` builds them all again (`tests/audit/doc_programs.py`: a `nasm` block that defines `_start:`, `main:`, `proc main` or `cfunc main`); a block followed by a `text` block showing `error:` must fail to build. A program that cannot be built on its own (it needs a data file) has the comment `<!-- doccheck: skip REASON -->` on the line before its block; one that shows an assembly error, `<!-- doccheck: fails -->`. Fragments use only real macro names and correct argument orders.
 - Show the expected output after a program, in a `text` block.
 
 ## Style

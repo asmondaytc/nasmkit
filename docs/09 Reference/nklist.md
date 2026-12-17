@@ -22,7 +22,7 @@ $ nklist examples/hello.asm
 
 ```sh
 nklist FILE.asm             # each line that makes bytes: line, section, offset, bytes or size, the line
-nklist -e LINE FILE.asm     # what line LINE becomes, every instruction with its bytes
+nklist -e LINE FILE.asm     # what line LINE becomes, every instruction with its bytes (also --expand LINE)
 nklist --tsv FILE.asm       # the same as tab-separated records (for the editor and scripts)
 nklist --text BUF FILE.asm  # assemble the text in BUF as if it were FILE (an unsaved editor buffer)
 nklist -o OBJ FILE.asm      # keep the object file
@@ -32,7 +32,7 @@ nklist -o OBJ FILE.asm      # keep the object file
 $ nklist -e 21 tests/nklist/small.asm
 line 21: .if rax > 5   (macro, 6 bytes in .text)
   .text    00000018  48 83 F8 05              cmp rax, 5
-  .text    0000001C  7E 03                    jle ..@29.next0
+  .text    0000001C  7E 03                    jle ..@32.next0
 ```
 
 The exit status is 1 when the file does not assemble (NASM's messages are printed, naming the file), 2 for a usage error.

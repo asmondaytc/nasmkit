@@ -3,7 +3,7 @@ tags: [example, application]
 ---
 # Application - nkdu
 
-Where has the disk space gone? `nkdu` reads a directory tree on all cores, keeps it in memory, and shows it on a full screen, biggest first, like `ncdu`: walk into the big directories, find what fills them, delete it on the spot. With `-o` it writes a tab-separated report instead, for scripts. About 1400 lines over four source files and a header, and it uses many layers at once: [[dir_walk_parallel]] and its walk entry (the parent's node and an open directory for every entry) and [[thread_start]] for the scan with a progress line, a [[map.inc|map]] for the hard links, [[vec_sort]] for the order, [[opts.inc]] for the options, [[ncurses.inc]] for the screen and [[remove_tree]] to delete a tree.
+Where has the disk space gone? `nkdu` reads a directory tree on all cores, keeps it in memory, and shows it on a full screen, biggest first, like `ncdu`: walk into the big directories, find what fills them, delete it on the spot. With `-o` it writes a tab-separated report instead, for scripts. About 1300 lines over four source files and a header, and it uses many layers at once: [[dir_walk_parallel]] and its walk entry (the parent's node and an open directory for every entry) and [[thread_start]] for the scan with a progress line, a [[map.inc|map]] for the hard links, [[vec_sort]] for the order, [[opts.inc]] for the options, [[ncurses.inc]] for the screen and [[remove_tree]] to delete a tree.
 
 ```text
  .

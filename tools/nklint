@@ -28,10 +28,17 @@ macro, `call` or `syscall` destroyed on some path:
 What each macro changes comes from its note in docs/04 Macros (the
 "Clobbers" line; registers named in "Result" hold its results); macros
 without a note follow the kit's rule (rax, rcx, rdx, rsi, rdi, r8-r11; the
-result in rax). After a label that code jumps to, nklint knows nothing and
-warns about nothing until the registers are set again, so a warning is
-almost always a real bug. To silence one line on purpose, end it with the
-comment  ; nklint: ok
+result in rax). A label reached only by jumps in the same file gets what
+those jumps bring; after a label that can be reached from elsewhere (a call
+target, global, an address in data) nklint knows nothing and warns about
+nothing until the registers are set again, so a warning is almost always a
+real bug. Also reported: reading rax after `invoke`/`call` of a proc of the
+file that leaves nothing in rax, and after `sprint rax, ...`; a field of one
+struct used through a pointer to another (rbx points to an Item, but
+File.state is a field of File); and, unless --no-sizes, a memory access
+whose size does not fit the struct field or data label it addresses
+(tools/nklint_sizes.py). To silence one line on purpose, end it with the
+comment  ; nklint: ok        (docs: docs/09 Reference/nklint.md, nk doc nklint)
 """
 import os
 import re

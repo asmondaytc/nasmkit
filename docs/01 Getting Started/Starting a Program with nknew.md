@@ -59,7 +59,7 @@ The description in `--list` is the first line of the template file, after `; {{N
 
 ## The templates
 
-All seven single-file templates and the project template are built by `make test` ([[Running the Tests]]), so they always assemble and link.
+All ten single-file templates and the project template are built by `make test` ([[Running the Tests]]), so they always assemble and link.
 
 ### plain
 

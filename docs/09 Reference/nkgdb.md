@@ -23,9 +23,10 @@ nkgdb [OPTIONS] PROGRAM|FILE.asm|PROJECT-DIR [PROGRAM ARGUMENTS...]
 | `-a` | after every stop print the instructions of the current line and the registers (`nk-auto on`) |
 | `-ex CMD`, `-x FILE` | gdb commands, run after the start-up and after `run`; repeatable, kept in order |
 | `--batch` | run the commands and exit (for scripts and tests) |
-| `-h` | the usage text |
+| `-h`, `--help` | the usage text |
+| `--` | the end of the options: the next word is the program, even if it starts with `-` |
 
-Your `~/.gdbinit` is still read, after nkgdb's settings, so yours win. To have the commands in a plain gdb session too, add to `~/.gdbinit`:
+Your `~/.gdbinit` is still read, after nkgdb's settings, so yours win (`NKGDB_NO_GDBINIT=1` skips it; the tests do, so that they do not depend on your settings). To have the commands in a plain gdb session too, add to `~/.gdbinit`:
 
 ```text
 source /path/to/nasmkit/tools/nkgdb.py

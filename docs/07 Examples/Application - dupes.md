@@ -191,7 +191,7 @@ Reading every byte of every file would be slow, so it rules files out step by st
 1. **Size.** Files of different sizes cannot be equal. After sorting all files by size ([[vec_sort]]), a file alone in its run of equal sizes is unique: most files are ruled out here without being opened.
 2. **The first 4 KiB.** For files that share a size, the first 4096 bytes are hashed with [[xxh64_file]]. Different hashes: different files.
 3. **The whole file.** Files that still match are hashed completely.
-4. **Byte by byte.** Files with equal size and equal hashes are compared in 64 KiB blocks with [[mem_eq]]. A hash collision (two different files with the same 64-bit hash) is unlikely, but it can never cause a wrong report, and the delete mode will rely on that.
+4. **Byte by byte.** Files with equal size and equal hashes are compared in 64 KiB blocks with [[mem_eq]]. A hash collision (two different files with the same 64-bit hash) is unlikely, but it can never cause a wrong report, and `-D`/`-L` rely on that.
 
 Each step sorts the whole list by the key so far (state, size, first hash, full hash) and walks runs of equal keys; a file alone in its run is marked unique. It is the same idea as `fdupes` and `jdupes`.
 
@@ -221,7 +221,7 @@ apps/dupes/
                        (-D/-i/-L, -p/-q), the report, sizes like "4.2 MiB"
                        (fmt_size)
 ```
-The result of `match_files` is kept apart from the report: a list of groups, each pointing at its files (sorted by group, then path). The delete mode and the chooser will work on that list.
+The result of `match_files` is kept apart from the report: a list of groups, each pointing at its files (sorted by group, then path). The delete mode (`act.asm`) and the chooser (`ui.asm`) work on that list.
 
 ## How it is tested
 - `tests/dupes/model.py` builds random trees full of traps: files of equal size that differ only in their last byte, files whose first 4 KiB are equal, empty files, hard links, symbolic links, hidden files, an unreadable file, names with spaces, `*` and UTF-8, and random options. Python computes the groups from the files' bytes and their order; `dupes -p` must print exactly the same. `make test` runs 30 such trees; a finder that prints nothing is rejected on every tree that has duplicates.

@@ -12,7 +12,7 @@ From a checkout (needs NASM, binutils, gcc, make, python3, pkg-config;
 `tools/nkcheck` lists what is missing and the Debian package for it):
 
 ```sh
-make install                 # kit -> ~/.local/share/nasmkit, nkbuild/nknew/nkaddr/nkgdb -> ~/.local/bin
+make install                 # kit -> ~/.local/share/nasmkit, the tools (nk, nkbuild ...) and seek/ff/dupes/nkdu/nkview -> ~/.local/bin
 make install PREFIX=/opt/nk  # elsewhere
 make deb                     # a Debian package (sudo apt install ./nasmkit_*.deb)
 make install-editor          # link the Lite XL plugin into ~/.config/lite-xl/plugins
@@ -20,8 +20,9 @@ make uninstall               # remove it again
 make dist                    # nasmkit-VERSION.tar.gz to copy to another machine
 ```
 
-The tools and the Lite XL plugin find the kit by themselves (`$NASMKIT_HOME`,
-`~/.local/share/nasmkit`, `/usr/local/share/nasmkit`, or this checkout).
+The tools find the kit relative to their own location; the Lite XL plugin
+looks in `$NASMKIT_HOME`, `~/.local/share/nasmkit`, `/usr/local/share/nasmkit`,
+`/usr/share/nasmkit` (the Debian package) and `~/development/nasmkit`.
 
 ## Documentation
 
@@ -29,10 +30,15 @@ The full manual is an Obsidian vault in [`docs/`](docs/Home.md): open the
 `docs` folder as a vault in Obsidian (or read the Markdown anywhere). It has a
 note for every macro, the concepts behind them, constant tables, example
 walkthroughs, how-to recipes and troubleshooting. Start at `docs/Home.md`.
+New to x86-64 assembly? The course (`docs/12 Course/Course Overview.md`)
+goes from the first system call to games, ncurses and SIMD in fifteen
+lessons, with exercises whose solutions are tested programs in `course/`.
+`nk doc NAME` shows any note in the terminal.
 
-`make test` runs `tools/doccheck`: it fails if a macro has no note or a link
-is broken. After editing macro notes, run `tools/docindex` to refresh the
-Macro Index.
+`make test` runs `tools/doccheck`: it fails if a macro has no note, a link
+is broken or the Macro Index is out of date; it also builds every complete
+program shown in the notes. After editing macro notes, run `tools/docindex`
+to refresh the Macro Index.
 
 ## Toolchain
 
@@ -71,7 +77,7 @@ include/            %include these from your programs
                     walks with per-directory data and after calls (WALK_POST)
   net.inc           TCP without libc: resolve (hosts + DNS), tcp_connect/listen/accept, timeouts
   hash.inc          xxh64 (fast, ~16 GB/s) and sha256 (SHA-NI or plain): memory, streams, files
-  thread.inc        threads, futex mutex, atomics, parallel_for (no libc)
+  thread.inc        threads, futex mutex, atomics, parallel_for, work queues (no libc)
   regex.inc         regular expressions (grep -E / Python re syntax, groups), linear time; regex_find_line for grep
   spawn.inc         run other programs: run, run_cmd, run_capture, pipe_run, spawn/wait_pid, timeouts
   time.inc          clocks, sleep_ms, dates (time_format, time_split)
@@ -82,6 +88,7 @@ include/            %include these from your programs
   ncurses.inc       ncurses externs and helpers: curses_start, mvprint, curses_key ...
   gtk.inc           GTK 3 + Cairo externs, GDK event offsets, g_signal_connect
   sdl2.inc          SDL2 externs, constants, event offsets, SDL_Rect
+  game.inc          small 2D games on SDL2: window + frame loop, text drawing, sound effects
 lib/                runtime routines behind io.inc / term_ansi.inc -> build/libnasmkit.a
 examples/           hello, cat, wc, echo_server, ansi_demo, curses_demo, gtk_hello,
                     paint, sdl_demo, par, http_get, sha256sum
@@ -96,17 +103,23 @@ apps/nkdu/          where the disk space went, like ncdu: all cores, browse and 
 apps/ff/            "find files": ff [DIR...] [-name GLOB] [-type T] [-size N] [-maxdepth N]
 apps/seek/          search files for text on all cores, like grep -rnF (seek -h)
 templates/          starting points for new programs (see nknew)
+course/             the programs of the 15-lesson course (docs/12 Course), each tested by make test
+packaging/          the Debian package's control file (make deb)
 bench/              assembly vs C++ vs Python on the same program: make bench;
                     seek vs GNU grep and ripgrep: make bench-seek
-tests/              make test: everything, ~1 minute (make audit: only the random-input checks and the docs programs)
+tests/              make test: everything, about 6 minutes (make audit: only the random-input checks and the docs programs)
 tools/nk            one command: nk new / build / run / watch / test / debug / lint / doc NAME
-tools/nkbuild       build one .asm file
+tools/nkbuild       build one .asm file or a project (--static: runs on other machines)
+tools/nkcheck       is everything installed? (names the Debian package of what is missing)
 tools/nknew         new program from a template
 tools/nkaddr        source line -> code address (breakpoints in edb)
 tools/nktest        build and run test files (nk test)
 tools/nklist        the machine code of every source line (offset, bytes, macro sizes); -e LINE: its expansion
 tools/nkfmt         line up NASM source in columns (labels, .if levels, data, comments) without changing what it assembles
-tools/nklint        warns where a register is read after a macro changed it (nkbuild runs it)
+tools/nklint        warns where a register is read after a macro changed it, a struct field is
+                    accessed with the wrong size or through a pointer to another struct (nkbuild runs it)
+tools/nkerrors      clearer NASM messages about nasmkit macros (nkbuild runs it)
+tools/nksizecheck   warns about memory operands without a size (nkbuild runs it)
 tools/nkgdb         gdb set up for nasmkit: Intel syntax, -b breakpoints, nk-* commands
                     (nk-regs, nk-macro, nk-next, nk-why, nk-heap, nk-vec, nk-map ...)
 tools/doccheck      check the docs vault against the code
@@ -122,21 +135,25 @@ make                          # library + every example
 tools/nkbuild prog.asm        # build any program -> ./build/prog next to it
 make run-hello                # build and run examples/hello.asm
 make test                     # build everything and check every layer
-make audit                    # just the random-input checks and the docs programs (8 s)
-tools/nknew --list            # templates: plain structured terminal libc ncurses gtk sdl2 project
+make audit                    # just the random-input checks and the docs programs (25 s)
+tools/nknew --list            # templates: plain structured cli worker server terminal libc ncurses gtk sdl2 project
 tools/nknew gtk ~/asm/paint   # creates ~/asm/paint.asm from the gtk template
 ```
 
 `nkbuild` reads the source to decide how to link:
 
 * `global _start` → `ld` (no libc). `global main` → `gcc -no-pie` (libc + C startup).
-* `%include "ncurses.inc"` / `"gtk.inc"` / `"sdl2.inc"` → adds that library's
+* `%include "ncurses.inc"` / `"gtk.inc"` / `"sdl2.inc"` (or `"game.inc"`) → adds that library's
   `pkg-config --libs` flags (and implies gcc).
 * A comment line `; nk-libs: -lm` adds extra linker flags.
 * Always assembles with `-g -F dwarf`, so debuggers show source lines.
 * Skips the build when nothing changed: the binary is compared against the
   source, every file it actually `%include`s (tracked with `nasm -MD`),
   `libnasmkit.a` and `nkbuild` itself. `nkbuild -f` forces a rebuild.
+* Before assembling, warns about unsized memory operands (nksizecheck) and
+  registers read after a macro changed them (nklint; `NK_NO_LINT=1` turns it off).
+* `nkbuild --static` links libc and ncurses programs statically, so they run
+  on other Linux machines as they are.
 
 ## Writing programs
 

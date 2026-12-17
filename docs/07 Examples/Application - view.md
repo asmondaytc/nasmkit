@@ -37,6 +37,7 @@ A file that cannot be read is reported the usual way (`view: /nonexistent: No su
 nkbuild apps/view
 apps/view/build/view README.md
 ```
+`make install` (and the Debian package) installs it as the command `nkview`: Debian's vim already has a `view`.
 `make test` drives it in a private tmux session (pages, search, highlighting, the end of the file, line numbers, a window resize, an empty file and a Windows (CRLF) file) and checks the screen each time. See [[Running the Tests]].
 
 ## How it is organised

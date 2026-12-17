@@ -6,11 +6,12 @@ aliases: [Index, Start Here]
 
 x86-64 Linux assembly with NASM, minus the busywork. nasmkit gives you:
 
-- **macros** for Linux system calls, printing, files, terminal control, and calls into C libraries (ncurses, GTK 3, Cairo, SDL2)
-- a **runtime library** (`libnasmkit.a`) behind those macros
-- **one-command builds** (`nkbuild`) that pick the linker and libraries by reading your source
+- **macros** for Linux system calls, printing, files, strings, memory and collections, directories, threads, sockets, terminal control, and calls into C libraries (ncurses, GTK 3, Cairo, SDL2)
+- a **runtime library** (`libnasmkit.a`) behind those macros, with no libc needed
+- **one-command builds** (`nkbuild`, or [[nk]] `run`) that pick the linker and libraries by reading your source
 - **templates** for new programs (`nknew`)
-- an **editor workflow** in Lite XL: build, run, debug in edb or gdb
+- **checks** at every build ([[nklint]]: registers changed by macros, wrong field sizes) and **unit tests** ([[test.inc]], `nk test`)
+- an **editor workflow** in Lite XL: build, run, test, debug in the editor, edb or gdb ([[nkgdb]])
 
 You write plain assembly. The macros remove boilerplate; they never hide what the machine does, and every one is documented down to the instructions it produces.
 
@@ -45,7 +46,7 @@ New to x86-64 assembly, or rusty? The [[Course Overview|course]] goes from the f
 > first
 > rbx is still 3
 > ```
-> Even `rax` straight after `print_lit` holds the number of bytes written, not your value. Every example and both applications follow this rule; [[Clobbered Registers]] has the full table, and [[Troubleshooting#Wrong value after a macro (rax clobbered)]] the symptoms.
+> Even `rax` straight after `print_lit` holds the number of bytes written, not your value. Every example and application follows this rule; [[Clobbered Registers]] has the full table, and [[Troubleshooting#Wrong value after a macro (rax clobbered)]] the symptoms.
 
 ## Concepts worth reading once
 
@@ -79,10 +80,10 @@ Each include file is a layer. Include only what a program needs.
 | [[ini.inc]] | configuration files: `[section]`, `key = value`, comments; values as text, numbers, yes/no, with defaults | nothing |
 | [[file.inc]] | whole files in one call, lines from buffers and streams | nothing |
 | [[term_ansi.inc]] | colors, cursor, full-screen terminal programs, raw keys, arrow keys, line input | nothing |
-| [[dir.inc]] | directories, whole-tree walks, paths, shell patterns (`glob_match`) | nothing |
+| [[dir.inc]] | directories, whole-tree walks (also on all cores, with data per directory), paths, shell patterns (`glob_match`), `remove_tree` (`rm -r`) | nothing |
 | [[net.inc]] | TCP clients and servers: names (hosts file, DNS), `tcp_connect`, `tcp_listen`/`tcp_accept`, sending and receiving with timeouts | nothing |
 | [[hash.inc]] | fingerprints: `xxh64` (fast, for finding equal data) and `sha256` (tamper-proof, SHA-NI when present), of memory, streams and files | nothing |
-| [[thread.inc]] | threads without libc: `thread_start`/`thread_join`, a mutex, atomic operations, `parallel_for` over all cores | nothing |
+| [[thread.inc]] | threads without libc: `thread_start`/`thread_join`, a mutex, atomic operations, `parallel_for` over all cores, work queues | nothing |
 | [[regex.inc]] | regular expressions: search, groups, whole-string checks, grep-style line search; no backtracking, so linear time on any pattern | nothing |
 | [[spawn.inc]] | run other programs: wait, capture output, feed input, pipes, background jobs with time limits | nothing |
 | [[args.inc]] | command-line arguments and environment variables (`arg`, `env_get`) | nothing |
@@ -134,7 +135,7 @@ The everyday ones: [[MOV]], [[LEA]], [[ADD]], [[SUB]], [[CMP]], [[Jcc]], [[CALL]
 | [[Example - sha256sum]] | a coreutils `sha256sum` clone: `sha256_file`, stdin, escaped names, errors |
 | [[Example - par]] | a parallel job runner: `spawn_io`, `wait_any` with a timeout, `kill_pid`, `memfd_create` |
 
-Two complete applications, each a multi-file project, show how the pieces fit in a real program:
+Ten complete applications, each a project of its own in `apps/`, show how the pieces fit in a real program:
 
 | Application | Shows |
 |---|---|
@@ -143,9 +144,9 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 | [[Application - snake]] | an SDL2 game: fixed-step loop, turn queue, doubles, random food, test modes that check rules and picture (3 files) |
 | [[Application - breakout]] | an SDL2 game with double-precision ball physics, a pixel font for the score, and a mode that checks the physics after every step (3 files) |
 | [[Application - httpd]] | a static-file web server: fork per connection, keep-alive, directory listings, path traversal refused twice (`..` check and `openat2`), a configuration file (-c) (2 files) |
-| [[Application - dupes]] | find files with identical contents: size, then hashes, then a byte comparison; hard links counted once (3 files) |
-| [[Application - nkdu]] | a disk usage browser like ncdu: [[dir_walk_parallel]], [[remove_tree]] with a progress thread, the tree in a map, hard links once, ncurses, delete like `rm -r` (4 files) |
-| [[Application - seek]] | search files for text on all cores, like `grep -rnF`: [[dir_walk_parallel]], [[mem_find]] (SIMD), output kept together per file (1 file) |
+| [[Application - dupes]] | find files with identical contents on all cores: size, then hashes, then a byte comparison; hard links counted once; delete or hard-link the copies, by a rule or chosen on a full screen (5 files) |
+| [[Application - nkdu]] | a disk usage browser like ncdu: the tree read on all cores with [[dir_walk_parallel]] and a progress thread, hard links counted once (a map), an ncurses browser, delete like `rm -r` with [[remove_tree]] (4 files) |
+| [[Application - seek]] | search files for text (or a regular expression, `-E`) on all cores, like `grep -rnF`: [[dir_walk_parallel]], [[mem_find]] (SIMD), output kept together per file (1 file) |
 | [[Application - ff]] | find files by name, type, size and depth: a small `find` built on `dir_walk` (1 file) |
 | [[Application - view]] | a file viewer with search and highlighted matches: the ncurses.inc model program (3 files) |
 
@@ -156,6 +157,7 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 - [[Recipe - Structured Programs with proc]]
 - [[Recipe - Read a File Line by Line]]
 - [[Recipe - Process Command-Line Arguments]]
+- [[Recipe - Command-Line Options]]: `-v`, `--jobs=4`, `-h` from a table ([[opts.inc]])
 - [[Recipe - Interactive Terminal Program]]
 - [[Recipe - GTK Application]] / [[Recipe - Drawing with Cairo]]
 - [[Recipe - SDL2 Game Loop]]
@@ -183,10 +185,10 @@ Two complete applications, each a multi-file project, show how the pieces fit in
 
 How fast is it? [[Benchmark - Assembly, C++ and Python]] compares the same program written in assembly, C++ and Python: size, start-up, speed and memory.
 
-Day to day, [[nk]] does it all from one command: `nk new`, `nk run`, `nk watch` (build and run on every save), `nk test`, `nk doc NAME` (these notes in the terminal); [[nklint]] warns at every build where a register is read after a macro changed it.
+Day to day, [[nk]] does it all from one command: `nk new`, `nk run`, `nk watch` (build and run on every save), `nk test`, `nk doc NAME` (these notes in the terminal); [[nklint]] warns at every build where a register is read after a macro changed it, a struct field is accessed with the wrong size, or a pointer to one struct is used with another's field. [[nklist]] shows the machine code of every source line and what a macro line expands to; [[nkfmt]] lines up a source file in columns.
 
 To look inside a running program: [[nkgdb]] is gdb with nasmkit commands (registers with changes marked, what a macro line expands to, heap blocks, Vec and Map contents, and an explanation of a crash), and `NK_HEAP_DEBUG=1` makes memory bugs crash at the faulty line ([[heap.inc#Debug mode: NK_HEAP_DEBUG=1]]).
 
 ## About these docs
 
-This vault lives in `docs/` next to the code. `make test` runs `tools/doccheck`, which fails if a macro has no note or a link is broken. To add or change a note, see [[Writing the Docs]] and [[Running the Tests]].
+This vault lives in `docs/` next to the code. `make test` runs `tools/doccheck`, which fails if a macro has no note, a link is broken or the [[Macro Index]] is out of date, and builds every complete program shown in a note. To add or change a note, see [[Writing the Docs]] and [[Running the Tests]].
