@@ -62,6 +62,7 @@ The Linux x86-64 system call numbers defined in [[syscalls.inc]]. The kernel rea
 | `SYS_rename` | 82 | [[sys_rename]] | `rename(2)` |
 | `SYS_mkdir` | 83 | [[sys_mkdir]] | `mkdir(2)` |
 | `SYS_rmdir` | 84 | [[sys_rmdir]] | `rmdir(2)` |
+| `SYS_link` | 86 | [[sys_link]] | `link(2)` |
 | `SYS_unlink` | 87 | [[sys_unlink]] | `unlink(2)` |
 | `SYS_symlink` | 88 | [[sys_symlink]] | `symlink(2)` |
 | `SYS_readlink` | 89 | [[sys_readlink]] | `readlink(2)` |

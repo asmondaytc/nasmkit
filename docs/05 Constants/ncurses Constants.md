@@ -7,7 +7,7 @@ source: include/ncurses.inc
 Colors, attributes and key codes defined in [[ncurses.inc]].
 
 ## Colors
-For `init_pair PAIR, FG, BG`.
+For [[curses_color]] `N, FG, BG` (which calls `init_pair`).
 
 | Name | Value |
 |---|---|
@@ -19,8 +19,9 @@ For `init_pair PAIR, FG, BG`.
 | `COLOR_MAGENTA` | 5 |
 | `COLOR_CYAN` | 6 |
 | `COLOR_WHITE` | 7 |
+| `COLOR_DEFAULT` | -1 |
 
-After `ccall use_default_colors`, -1 means "the terminal's default color".
+`COLOR_DEFAULT` (-1) means "the terminal's own color"; it works after `use_default_colors`, which [[curses_start]] calls when the terminal has colors.
 
 ## Attributes
 For `attron`, `attroff`, `attrset`, and ORed into a character for `addch`. Combine with `|`.
@@ -52,7 +53,7 @@ For `attron`, `attroff`, `attrset`, and ORed into a character for `addch`. Combi
 Compare with `eax`: `cmp eax, ERR`. (`OK` = 0 is not defined; test with `test eax, eax`.)
 
 ## Key codes
-What `getch` returns for special keys **after `ccall keypad, qword [stdscr], TRUE`**. Without `keypad`, these keys arrive as escape sequences. Values are written in octal, as in `curses.h` (NASM: `0402o`).
+What `getch` (and [[curses_key]]) returns for special keys **after `keypad`**: [[curses_start]] turns it on, or `ccall keypad, qword [stdscr], TRUE` by hand. Without `keypad`, these keys arrive as escape sequences. Values are written in octal, as in `curses.h` (NASM: `0402o`).
 
 | Name | Value (octal) | Decimal | Key |
 |---|---|---|---|

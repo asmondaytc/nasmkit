@@ -5,7 +5,7 @@ tags: [concept, macros, registers]
 
 A register is **clobbered** by a macro when its value after the macro is not what it was before. Every nasmkit macro clobbers some registers. This note lists them per macro family, so you know where to keep values that must survive.
 
-The short version: **`rbx`, `rbp`, `r12`, `r13`, `r14`, `r15` and `rsp` survive every nasmkit macro.** Anything else may not. The flags never survive.
+The short version: **`rbx`, `rbp`, `r12`, `r13`, `r14`, `r15` and `rsp` survive every nasmkit macro.** Anything else may not. The flags survive only the few macros that emit no instructions (block ends like `.endif`, data like [[cstr]]) and the [[test.inc]] checks.
 
 ## Per family
 
@@ -20,6 +20,10 @@ The short version: **`rbx`, `rbp`, `r12`, `r13`, `r14`, `r15` and `rsp` survive 
 | CPU features | [[cpu_has]], [[cpu_require]], [[cpu_name]] | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` | `rbx`, `rbp`, `r12`–`r15`, `rsp`, `xmm` and `ymm` registers |
 | file routines | [[read_file]], [[free_file]], [[write_file]], [[next_line]], [[reader_init]], [[read_line]] | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` | `rbx`, `rbp`, `r12`–`r15`, `rsp`, `xmm` registers |
 | terminal routines | [[term_goto]], [[term_sgr]], [[term_raw]], [[term_restore]], `term_cleanup`, [[read_key]] | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` | `rbx`, `rbp`, `r12`–`r15`, `rsp` |
+| other library layers | the macros of [[dir.inc]], [[heap.inc]], [[vec.inc]], [[map.inc]], [[buf.inc]], [[opts.inc]], [[spawn.inc]], [[net.inc]], [[thread.inc]], [[time.inc]], [[random.inc]], [[args.inc]], [[hash.inc]] (xxh64), [[utf8_decode]], [[char_width]], [[str_width]], [[fmt_size]], [[errno_str]], [[is_tty]] | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` | `rbx`, `rbp`, `r12`–`r15`, `rsp`, `xmm` registers |
+| library calls that use vector registers | [[mem_chr]], [[mem_rchr]] (also `xmm0`, `xmm1`); [[mem_find]], [[mem_find_nocase]], [[mem_count]], [[buf_print]] (also `xmm0`–`xmm7`); [[ini_load]], [[ini_parse]] (also `xmm0`–`xmm8`); [[rand_double]] (also `xmm0`, `xmm1`); the `sha256` macros and every [[regex.inc]] macro (also the `xmm` registers) | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11` and those vector registers (`ymm` too on AVX2 CPUs) | `rbx`, `rbp`, `r12`–`r15`, `rsp` |
+| C libraries | the [[ncurses.inc]] helpers, the [[game.inc]] macros | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11`, the `xmm` registers | `rbx`, `rbp`, `r12`–`r15`, `rsp` |
+| keep everything | [[dump_regs]], [[expect_eq]] and the other [[test.inc]] checks | nothing, flags included | all |
 | error checks | [[jerr]], [[or_die]] (when it does not exit) | flags only | all registers |
 | no return | [[die]], [[fail]], `quit`, [[sys_exit]] | — (the program ends) | — |
 | C calls | [[ccall]], [[ccall_raw]], [[g_signal_connect]] | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r8`–`r11`, **all `xmm` registers** | `rbx`, `rbp`, `r12`–`r15`, `rsp` |
@@ -33,7 +37,7 @@ The short version: **`rbx`, `rbp`, `r12`, `r13`, `r14`, `r15` and `rsp` survive 
 
 "Result registers" are part of the clobber list: `rax` for every call that returns something, plus `rdx` for [[read_file]] (size), [[parse_udec]] (end pointer), [[next_line]] and [[read_line]] (length), and `rcx` for `next_line` and `read_line` (had a newline). Their notes say exactly what each register holds afterwards.
 
-Library routines follow the C convention (System V), so the io, file and terminal families clobber the whole caller-saved set, even when a particular routine happens to leave some register alone today. Code that relies on such accidents breaks when the library changes. Assume the full list.
+Library routines follow the C convention (System V), so every family that calls them clobbers the whole caller-saved set, even when a particular routine happens to leave some register alone today. Code that relies on such accidents breaks when the library changes. Assume the full list.
 
 ## The pitfalls
 
@@ -77,7 +81,7 @@ The full program and its output are in [[Troubleshooting#Garbage after print_lit
 
 ## Checking at build time
 
-[[nklint]] (run by nkbuild on every build) points at the lines that read a register after a macro changed it, including inside `.if` branches and loops. Its knowledge comes from the "Clobbers" lines of the macro notes, the same table as above.
+[[nklint]] (run by nkbuild on every build) points at the lines that read a register after a macro changed it, including inside `.if` branches and loops. Its knowledge comes from the "Clobbers" line of each macro's note (the table above is a summary of them); a macro without a note, and a plain `call` or `syscall`, count as clobbering `rax`, `rcx`, `rdx`, `rsi`, `rdi` and `r8`–`r11`. `python3 -I tools/nklint --explain NAME` shows what it believes about one macro.
 
 ## Checking with gdb
 

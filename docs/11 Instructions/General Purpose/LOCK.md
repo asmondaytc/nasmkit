@@ -85,7 +85,7 @@ The first number changes from run to run (1934285 on the next run); the second i
 - **Barrier.** On x86 a locked instruction orders all memory accesses around it, like [[MFENCE]]. That is why `lock add qword [rsp], 0` or `xchg` is sometimes used as a cheaper full fence.
 - **Split locks.** A locked access that crosses a cache-line boundary (64 bytes) works but is extremely slow and locks the whole bus; recent Linux kernels can warn about it or kill the process (`split_lock_detect`). Align atomic variables to their size.
 - Plain aligned loads and stores of up to 8 bytes are already atomic on x86-64 (they cannot tear); `lock` is needed only for read-modify-write.
-- Atomicity between **threads** works the same way; nasmkit has no thread macros, so the example uses `fork` and a `MAP_SHARED` mapping. See [[sys_mmap]], [[sys_fork]].
+- Atomicity between **threads** works the same way. The example uses `fork` and a `MAP_SHARED` mapping to show the bare instructions ([[sys_mmap]], [[sys_fork]]); in a threaded program [[thread.inc]] gives you [[atomic_add]] (`lock xadd`) and [[atomic_cas]] (`lock cmpxchg`).
 
 ## See also
 - [[XADD]], [[CMPXCHG]], [[CMPXCHG16B]], [[XCHG]]

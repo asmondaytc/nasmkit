@@ -1,6 +1,6 @@
 ---
 tags: [constants]
-source: include/syscalls.inc, include/file.inc, include/dir.inc
+source: include/syscalls.inc, include/file.inc, include/dir.inc, include/fmt.inc, include/hash.inc
 ---
 # File and IO Constants
 
@@ -166,6 +166,15 @@ For [[sys_getrandom]].
 | Name | Value | Meaning |
 |---|---|---|
 | `NK_READER_BUFSZ` | 65536 | buffer size of an `NkReader` ([[file.inc]]); longer lines come back from [[read_line]] in pieces of this size |
+
+## Result buffers
+How much room to give a routine that writes its result into your memory:
+
+| Name | Value | Meaning |
+|---|---|---|
+| `FMT_SIZE_MAX` | 16 | [[fmt_size]]: a buffer of this many bytes always holds the text (it writes at most 10 characters and a NUL: `1023.9 KiB`) |
+| `SHA256_LEN` | 32 | [[sha256]], [[sha256_final]], [[sha256_fd]], [[sha256_file]]: bytes of a digest ([[hash.inc]]) |
+| `SHA256_HEX_LEN` | 64 | its length as hex text; [[hex_encode]] writes that plus a NUL (65 bytes) |
 
 ## Directory entry types
 Defined in [[dir.inc]]. The type of an entry, as [[dir_next]], [[dir_walk]] and [[file_type]] give it. It is the `d_type` byte of a [[sys_getdents64]] record, and also `(st_mode >> 12) & 15` of a `struct stat`.

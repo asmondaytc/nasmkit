@@ -12,14 +12,16 @@ Usage: nasm [-@ response_file] [options...] [--] filename
 ## The command nkbuild runs
 
 ```sh
-nasm -f elf64 -g -F dwarf -w+error=number-overflow -I "$ROOT/include/" -I "$srcdir/" -MD "$dep" -MT "$obj" -o "$obj" "$src"
+nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I "$ROOT/include/" -I "$srcdir/" -MD "$dep" -MT "$obj" -o "$obj" "$src"
 ```
 
 | Part | Meaning |
 |---|---|
 | `-f elf64` | 64-bit ELF object file for Linux |
 | `-g -F dwarf` | DWARF debug info, so gdb shows source lines (edb shows the symbols, not the source) ([[Debugging with edb and gdb]]) |
-| `-I "$ROOT/include/"` | find `io.inc` and the other layers |
+| `-w+error=number-overflow` | a constant too big for its field is an error, not a warning |
+| `-w+error=pp-macro-params-multi` | calling a kit macro with the wrong number of arguments is an error ([[Multi-line Macros]]) |
+| `-I "$ROOT/include/"` | find `io.inc` and the other layers (a project's `include =` directories are added after it) |
 | `-I "$srcdir/"` | find files next to the source, whatever the current directory ([[Include Files and Search Paths#Where NASM looks]]) |
 | `-MD "$dep" -MT "$obj"` | assemble **and** write a make-style dependency file naming `$obj` as the target |
 | `-o "$obj"` | output file |

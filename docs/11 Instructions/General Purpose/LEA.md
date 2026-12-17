@@ -38,7 +38,7 @@ Not affected.
 - **Address vs contents:** `mov rax, [rbx+8]` reads memory at `rbx+8`; `lea rax, [rbx+8]` gives the number `rbx+8`. In C: `p = &a[i];` is `lea`, `x = a[i];` is `mov`.
 - **Arithmetic idioms:** multiply by 2, 3, 4, 5, 8, 9 (`[r + r*k]` with k = 1, 2, 4, 8), add two registers and a constant into a third register, all without changing the flags. Compilers use this heavily. Three-component `lea` (base + index + displacement) can be slower (about 1 cycle more latency on many Intel cores); see [[Instruction Performance Basics]].
 - **32-bit `lea`:** `lea eax, [rcx + rdx]` computes the full sum and keeps the low 32 bits (upper half cleared). With rax = 0xffffffff and rcx = 2, `lea eax, [rax + rcx]` gives 1 (wraps). `lib/term.asm` uses `lea edi, [rbx + 128]` to compute an exit status.
-- **Taking the address of a label:** in nasmkit programs `lea rsi, [label]` is RIP-relative (`default rel`). `mov rsi, label` also works because nasmkit links non-PIE. The library uses `lea` throughout (`lea rsi, [io_buf]` in `lib/io.asm`).
+- **Taking the address of a label:** in nasmkit programs `lea rsi, [label]` is RIP-relative (`default rel`). `mov rsi, label` also works because nasmkit links non-PIE. The library uses `lea` throughout (`lea rsi, [errno_open]` in `lib/io.asm`).
 - `lea rax, 5` (no brackets) is accepted by NASM with a warning and treated as the absolute address 5. Always use brackets.
 - `rsp` cannot be an index register; `[rsp + rax*2]` is fine, `[rax + rsp*2]` is not. See [[Effective Addresses]] and [[Addressing Modes]].
 

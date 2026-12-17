@@ -96,7 +96,7 @@ So inside a `cfunc` the stack is **not** aligned for a plain `call`. That is fin
 
 ## Calls that do not need alignment
 
-- The `nk_*` routines in `libnasmkit.a` (behind [[print_udec]], [[read_file]], [[term_goto]] and the rest) only make system calls and do not use aligned SSE stores, so the io, file and terminal macros call them with a plain `call`.
+- The `nk_*` routines in `libnasmkit.a` (behind [[print_udec]], [[read_file]], [[term_goto]] and the rest) only make system calls and do not use aligned SSE stores, so the library macros call them with a plain `call`. The two parts that call C libraries are handled too: the [[ncurses.inc]] helpers align the stack themselves, and the [[game.inc]] macros go through [[ccall]]. See [[libnasmkit Routines#Conventions]].
 - System calls (`syscall`) do not care about `rsp` at all.
 - Your own assembly functions do not care, unless they call C.
 

@@ -115,14 +115,15 @@ With `-Lm`:
      5 00000006 01C0                <1>  add %1, %1
 ```
 
-With `-Lf`, the `sys_write` line unfolds into the nested macros nasmkit uses (`sys`, `__nk_load_sys`, …):
+With `-Lf`, the `sys_write` line unfolds into the nested macros nasmkit uses (`sys`, `__nk_load_sys`, `__nk_push_arg`, …). The first column is the line number in `syscalls.inc`:
 
 ```text
     22                                          sys_write STDOUT, msg, 3
-   381                              <1>  sys SYS_write, %1, %2, %3
-   369                              <2>  %if %0 > 1
-   370                              <2>  __nk_load_sys %2:-1
-   314                              <3>  %rep %0
+   522                              <1>  sys SYS_write, %1, %2, %3
+   510                              <2>  %if %0 > 1
+   511                              <2>  __nk_load_sys %2:-1
+   457                              <3>  %rep %0
+   458                              <3>  __nk_push_arg %1
    ...
 ```
 

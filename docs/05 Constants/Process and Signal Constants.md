@@ -1,6 +1,6 @@
 ---
 tags: [constants]
-source: include/syscalls.inc
+source: include/syscalls.inc, include/spawn.inc
 ---
 # Process and Signal Constants
 
@@ -98,6 +98,25 @@ _start:
 wait4 with WNOHANG while the child runs: 0
 child killed by signal 15
 ```
+
+## More from spawn.inc
+[[spawn.inc]] defines these too (each only if it is not defined already), for its own routines and for programs that start processes by hand:
+
+| Name | Value | Meaning |
+|---|---|---|
+| `SIGUSR1` | 10 | free for the program's own use |
+| `SIGSEGV`, `SIGABRT` | 11, 6 | invalid memory access; abort ([[assert]], a double free). [[crash_report]] reports both |
+| `SIGPIPE` | 13 | a write to a pipe or socket nobody reads |
+| `SIGALRM` | 14 | the `alarm` timer ran out (the [[test.inc]] time limit) |
+| `SIGSTOP` | 19 | stop the process; cannot be caught |
+| `SIG_DFL`, `SIG_IGN` | 0, 1 | the default action; ignore the signal (handler values for `rt_sigaction`) |
+| `SIG_SETMASK` | 2 | `rt_sigprocmask`: replace the blocked set |
+| `CLONE_VM`, `CLONE_VFORK` | 0x100, 0x4000 | `clone` flags: share the memory; the parent sleeps until the child calls `execve` or exits ([[spawn.inc#How a program is started]]) |
+| `F_GETFD`, `F_SETFD`, `FD_CLOEXEC` | 1, 2, 1 | [[sys_fcntl]]: read / set the descriptor flags; the close-on-exec flag |
+| `F_DUPFD_CLOEXEC` | 1030 | [[sys_fcntl]]: duplicate a descriptor, close-on-exec |
+| `POLLERR`, `POLLHUP` | 0x8, 0x10 | [[sys_poll]] results: error, hang-up |
+| `ESTALE` | 116 | errno "stale file handle" (not in the message table: [[errno_str]] says `Unknown error`) |
+| `SYS_clone`, `SYS_rt_sigaction`, `SYS_rt_sigprocmask`, `SYS_pidfd_open` | 56, 13, 14, 434 | system call numbers, for `sys NUMBER, args...` ([[sys]]) |
 
 ## See also
 - [[sys_fork]], [[sys_execve]], [[sys_wait4]], [[sys_waitid]], [[sys_kill]]

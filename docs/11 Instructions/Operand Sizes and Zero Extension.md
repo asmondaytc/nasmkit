@@ -98,6 +98,8 @@ The trap: a 32-bit constant with the top bit set becomes **negative**.
 | `mov qword [x], 0xffffffff` | same warning | stores `0xffffffffffffffff` |
 | `mov rax, 0x80000000` | no warning | `mov eax, 0x80000000`: correct (zero-extends) |
 
+nkbuild assembles with `-w+error=number-overflow`, so in a nasmkit build these three lines stop with an error instead of a warning ([[NASM Command Line#The command nkbuild runs]]).
+
 Correct versions: `mov eax, eax` to clear the upper half; load large constants into a register with `mov` first.
 
 ## Extending explicitly

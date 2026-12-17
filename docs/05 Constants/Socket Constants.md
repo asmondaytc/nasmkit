@@ -1,10 +1,10 @@
 ---
 tags: [constants]
-source: include/syscalls.inc
+source: include/syscalls.inc, include/net.inc
 ---
 # Socket Constants
 
-Address families, socket types, socket options, IPv4 addresses and the `htons()` byte-order helper, for [[sys_socket]], [[sys_bind]], [[sys_connect]] and [[sys_setsockopt]] (all defined in [[syscalls.inc]]).
+Address families, socket types, socket options, IPv4 addresses and the `htons()` byte-order helper, for [[sys_socket]], [[sys_bind]], [[sys_connect]] and [[sys_setsockopt]] (defined in [[syscalls.inc]]; the last table's in [[net.inc]]).
 
 ## Families and types
 | Name | Value | Meaning |

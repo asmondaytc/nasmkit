@@ -34,7 +34,7 @@ Not affected.
 ```
 
 ## Notes
-- **`xchg` with memory is always locked**, so it is a full memory barrier and much slower than a register `mov` (typically around 20 cycles on current cores, varies by CPU). It is the classic way to build a spinlock: `mov eax, 1` / `xchg eax, [lock]` / `test eax, eax` / `jnz retry`. See [[CMPXCHG]], [[XADD]], [[PAUSE]].
+- **`xchg` with memory is always locked**, so it is a full memory barrier and much slower than a register `mov` (typically around 20 cycles on current cores, varies by CPU). It is the classic way to build a spinlock: `mov eax, 1` / `xchg eax, [spin]` / `test eax, eax` / `jnz retry`. See [[CMPXCHG]], [[XADD]], [[PAUSE]].
 - To swap two registers in non-atomic code, three `mov`s through a spare register are often as fast; `xchg reg, reg` is 2-3 micro-ops on many CPUs. Avoid it in hot loops.
 - **`xchg eax, eax` is not a no-op in 64-bit mode**: it clears the upper half of `rax`. NASM encodes it as `87 c0` (verified: rax = -1 becomes 0xffffffff). The one-byte `90` is [[NOP]], which NASM emits for `nop` and for `xchg rax, rax` (as `48 90`).
 - In C there is no single operator; `atomic_exchange()` from `<stdatomic.h>` compiles to `xchg`.

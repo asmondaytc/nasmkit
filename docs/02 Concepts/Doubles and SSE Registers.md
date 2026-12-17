@@ -10,7 +10,7 @@ Floating-point arithmetic on x86-64 uses the **SSE registers** `xmm0`–`xmm15`,
 - `xmm0`–`xmm15`: 16 registers, 128 bits each. A `double` occupies the low 64 bits.
 - C passes the first eight floating-point arguments in `xmm0`–`xmm7` and returns a `double` in `xmm0`.
 - **All `xmm` registers are caller-saved**: a C function may change any of them. Store doubles you need across a `ccall` in memory.
-- System calls and the `nk_*` routines behind the io/file/terminal macros do not touch `xmm` registers. [[ccall]] and [[ccallf]] call C, so treat every `xmm` register as destroyed by them.
+- System calls and most library macros leave the `xmm` registers alone: the io, file and terminal macros do not change them ([[strlen]], [[str_chr]] and [[mem_eq]] use a few but restore them). Some library macros do change them, and each one's note says which ([[Clobbered Registers]]): [[print]], [[sprint]] and [[buf_print]] count on `xmm0`–`xmm7` (used to format doubles), [[mem_find]], [[mem_find_nocase]] and [[mem_count]] `xmm0`–`xmm7`, [[mem_chr]] and [[mem_rchr]] `xmm0`, `xmm1` (the `ymm` registers on AVX2 CPUs), [[ini_load]] and [[ini_parse]] up to `xmm8`, [[rand_double]] `xmm0`, `xmm1`, and the `sha256` and [[regex.inc]] macros the `xmm` registers. [[ccall]] and [[ccallf]] call C, so treat every `xmm` register as destroyed by them.
 
 ## The instructions
 
@@ -100,7 +100,15 @@ _start:
 2500
 ```
 
-nasmkit has no macro that prints a double. Convert to an integer as above (scaling first if you want decimals: multiply by 100, truncate, print with a dot), or use `printf` in a `main` program.
+To print a double, pass its 64-bit pattern to [[print]] with `%f` or `%e`: a `qword [mem]` holding it, or a general register after `movq rax, xmm0`. Width and precision work as in C:
+
+```nasm
+    movq rax, xmm0              ; 2.5
+    print "%f %.2f %e\n", rax, qword [b], rax
+```
+```text
+2.500000 4.00 2.500000e+00
+```
 
 ## Passing doubles to C: ccallf
 

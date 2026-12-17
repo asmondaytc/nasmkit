@@ -110,7 +110,7 @@ The default for each class is shown by `nasm -h -w`.
 
 ## Recommended settings
 
-- nkbuild uses NASM's defaults. They catch the important problems.
+- nkbuild uses NASM's defaults, plus `-w+error=number-overflow` and `-w+error=pp-macro-params-multi`: a value too big for its field and a macro called with the wrong number of arguments stop the build ([[NASM Command Line#The command nkbuild runs]]).
 - When preparing code for PIE or a shared library, assemble once with `-w+reloc-abs-dword -w+reloc-abs-qword` to list every absolute address.
 - `-w+all` is noisy (every `reloc-rel-dword` on ordinary RIP-relative code) but worth a look once.
 - In CI, `-Werror` keeps warnings from piling up.

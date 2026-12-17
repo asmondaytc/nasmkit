@@ -40,7 +40,7 @@ Tested with NASM 3.01, the search order is:
 That is why [[Building with nkbuild]] passes two `-I` options:
 
 ```sh
-nasm -f elf64 -g -F dwarf -w+error=number-overflow -I "$ROOT/include/" -I "$srcdir/" -MD "$dep" -MT "$obj" -o "$obj" "$src"
+nasm -f elf64 -g -F dwarf -w+error=number-overflow -w+error=pp-macro-params-multi -I "$ROOT/include/" -I "$srcdir/" -MD "$dep" -MT "$obj" -o "$obj" "$src"
 ```
 
 so a program finds both the nasmkit layers and files next to itself, wherever you run it from. In NASM 3.01 the trailing `/` on `-I` is optional (`-Iinc` and `-Iinc/` both worked); older NASM versions required it, so nasmkit keeps it.
@@ -142,14 +142,40 @@ alignmode p6
 
 | File | Includes | See |
 |---|---|---|
-| `syscalls.inc` | nothing; sets `default rel` | [[syscalls.inc]] |
-| `io.inc` | `syscalls.inc` | [[io.inc]] |
-| `file.inc` | `syscalls.inc` | [[file.inc]] |
-| `term_ansi.inc` | `syscalls.inc`, `io.inc` | [[term_ansi.inc]] |
+| `args.inc` | `syscalls.inc` | [[args.inc]] |
+| `buf.inc` | `syscalls.inc`, `fmt.inc` | [[buf.inc]] |
 | `ccall.inc` | `syscalls.inc` | [[ccall.inc]] |
-| `ncurses.inc`, `gtk.inc`, `sdl2.inc` | `ccall.inc` and C library declarations | [[ncurses.inc]], [[gtk.inc]], [[sdl2.inc]] |
+| `debug.inc` | `proc.inc` | [[debug.inc]] |
+| `dir.inc` | `syscalls.inc`, `io.inc`, `str.inc`, `proc.inc` | [[dir.inc]] |
+| `file.inc` | `syscalls.inc`, `io.inc`, `proc.inc` | [[file.inc]] |
+| `fmt.inc` | `syscalls.inc`, `io.inc`, `proc.inc` | [[fmt.inc]] |
+| `game.inc` | `sdl2.inc` | [[game.inc]] |
+| `gtk.inc` | `ccall.inc` | [[gtk.inc]] |
+| `hash.inc` | `syscalls.inc`, `io.inc`, `proc.inc` | [[hash.inc]] |
+| `heap.inc` | `syscalls.inc`, `str.inc` | [[heap.inc]] |
+| `ini.inc` | `syscalls.inc` | [[ini.inc]] |
+| `io.inc` | `syscalls.inc`, `proc.inc` | [[io.inc]] |
+| `map.inc` | `syscalls.inc` | [[map.inc]] |
+| `ncurses.inc` | `ccall.inc`, `fmt.inc` | [[ncurses.inc]] |
+| `net.inc` | `syscalls.inc`, `io.inc`, `proc.inc` | [[net.inc]] |
+| `opts.inc` | `syscalls.inc`, `fmt.inc` | [[opts.inc]] |
+| `proc.inc` | `ccall.inc`, `io.inc` | [[proc.inc]] |
+| `random.inc` | `syscalls.inc` | [[random.inc]] |
+| `regex.inc` | `syscalls.inc`, `str.inc` | [[regex.inc]] |
+| `sdl2.inc` | `ccall.inc` | [[sdl2.inc]] |
+| `simd.inc` | `syscalls.inc` | [[simd.inc]] |
+| `spawn.inc` | `syscalls.inc`, `io.inc` | [[spawn.inc]] |
+| `str.inc` | `syscalls.inc`, `io.inc`, `proc.inc` | [[str.inc]] |
+| `syscalls.inc` | nothing; sets `default rel` | [[syscalls.inc]] |
+| `term_ansi.inc` | `syscalls.inc`, `io.inc` | [[term_ansi.inc]] |
+| `test.inc` | `fmt.inc`, `proc.inc`, `args.inc`, `debug.inc` | [[test.inc]] |
+| `thread.inc` | `syscalls.inc`, `io.inc` | [[thread.inc]] |
+| `time.inc` | `syscalls.inc` | [[time.inc]] |
+| `vec.inc` | `syscalls.inc` | [[vec.inc]] |
 
-Including `ncurses.inc`, `gtk.inc` or `sdl2.inc` also tells nkbuild which libraries to link ([[Building with nkbuild#Linking rules]]).
+Each layer includes what it uses, so including one layer is enough; the guards make repeats harmless.
+
+Including `ncurses.inc`, `gtk.inc`, `sdl2.inc` or `game.inc` also tells nkbuild which libraries to link ([[Building with nkbuild#Linking rules]]).
 
 ## See also
 - [[NASM Command Line]]
