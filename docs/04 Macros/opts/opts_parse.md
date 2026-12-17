@@ -77,7 +77,7 @@ usage: lines [options] FILE...   (lines -h: help)
 - Call it once, after [[args_init]], before the program does anything else.
 - **Forms:** short options together (`-qw6` = `-q -w 6`), values attached or as the next argument (`-w6`, `-w 6`, `--width=6`, `--width 6`), long names shortened while unambiguous (`--wid`), `--` ends the options, `-` alone is an operand (often standard input).
 - **Commands** ([[opts_command]]): options before the command are read with `NAME`, the first operand is the command, the arguments after it are read with the command's table (its own operands, `-h`, messages; the hint says `PROGRAM COMMAND -h`).
-- **Messages**, as GNU tools word them: `unknown option -k`, `unknown option --foo`, `option --ver is ambiguous: --verbose --version`, `option -w needs a value`, `option --quiet takes no value`, `option -w: 'x' is not a number`, `option -j: '0' is out of range (1 to 64)`, `missing operand`, `extra operand 'c'`, `missing command`, `unknown command 'x'`, each followed by `usage: ... (PROGRAM -h: help)`.
+- **Messages**, as GNU tools word them: `unknown option -k`, `unknown option --foo`, `option --ver is ambiguous: --verbose --version`, `option -w needs a value`, `option --quiet takes no value`, `option -w: 'x' is not a number`, `option -j: '0' is out of range (1 to 64)`, `missing operand`, `extra operand 'c'`, `'c' must come before the options` (with `OPTS_OPERANDS_FIRST`), `missing command`, `unknown command 'x'`, each followed by `usage: ... (PROGRAM -h: help)`.
 - Not thread-safe (one table, one parse), and nothing to free: the operand array is one `mmap`ed block for the whole run.
 
 ## Under the hood

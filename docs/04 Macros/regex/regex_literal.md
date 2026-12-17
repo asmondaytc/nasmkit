@@ -21,7 +21,7 @@ regex_literal H
 - `rax` = 0, `rdx` = 0 if there is no such text (an alternative at the top, only classes ...).
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers, flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags (no `xmm` register)
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

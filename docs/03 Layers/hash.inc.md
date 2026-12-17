@@ -162,7 +162,7 @@ xxh64 is limited by its two 64-bit multiplies per 8 bytes; the four lanes keep f
 - **Equal hash is not equal data.** Compare the bytes before deleting or merging anything.
 - **[[sha256_final]] uses the context up;** [[xxh64_final]] does not. Init again before the next message.
 - **Seeds:** [[xxh64_file]] and [[xxh64_fd]] use seed 0, like `xxhsum`. Hashes made with different seeds cannot be compared.
-- The macros clobber the `xmm` registers (the SHA routines use `xmm0`-`xmm10`); keep doubles in memory across them.
+- The SHA-256 macros ([[sha256]], [[sha256_init]], [[sha256_update]], [[sha256_final]], [[sha256_file]], [[sha256_fd]]) clobber the `xmm` registers (they use `xmm0`-`xmm10`); keep doubles in memory across them. The xxh64 macros, [[hex_encode]] and [[sha256_impl]] keep them.
 - `NK_NO_SHANI` is only seen by programs that ran [[args_init]] / [[args_init_main]].
 
 ## See also

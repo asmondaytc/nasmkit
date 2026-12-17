@@ -19,7 +19,7 @@ cond_wait C, M
 
 ## Result
 - The thread slept until `C` was signalled (or woke for no reason: see the notes), and holds `M` again.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

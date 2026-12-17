@@ -17,7 +17,7 @@ cpu_has FEATURE
 | `FEATURE` | which extension: a `CPU_` constant of [[simd.inc]] (`CPU_AVX2`, `CPU_SSE42`, `CPU_POPCNT`, …) | constant, register, `qword [mem]` |
 
 ## Result
-- `rax` = 1 if the feature can be used, 0 if not (also for a number that is not a feature).
+- `rax` = 1 if the feature can be used, 0 if not. A number past the stored words (`(FEATURE >> 5) & 7` = 7, such as 999) gives 0; other numbers are not checked against the list and test whatever `cpuid` bit they name, so use the `CPU_` constants.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

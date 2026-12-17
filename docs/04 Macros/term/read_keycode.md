@@ -28,8 +28,8 @@ None. Reads stdin; use it after [[term_raw]].
 The `TK_*` constants are defined in [[term_ansi.inc]]; they are all above 255, so they never collide with a byte.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11
-- **Preserves:** rbx, rbp, r12–r15
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags
+- **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example
 ```nasm

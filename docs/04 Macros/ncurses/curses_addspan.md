@@ -24,7 +24,7 @@ curses_addspan PTR, LEN, SKIP, COLS
 - `rdx` = what is left of `SKIP`: more than 0 when the whole text lay left of the visible part. Pass it as `SKIP` of the next piece, and `COLS − rax` as its `COLS`.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags (it calls C functions)
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers (xmm0–xmm15), flags (it calls C functions)
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

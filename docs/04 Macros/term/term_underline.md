@@ -47,7 +47,7 @@ See ^[[4mthis^[[0m.
 ## Notes
 - SGR code 4. To end underline only, send SGR 24: `term_sgr 24`.
 - This is a literal: a constant string in `.rodata` and a direct [[sys_write]], like [[print_lit]]. It works in `_start` and `main` programs and needs no library code. Like every `print_lit`, it clobbers `rdx`.
-- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal.
+- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal: [[is_tty]] `STDOUT` tells.
 
 ## Under the hood
 ```nasm

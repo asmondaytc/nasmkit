@@ -22,7 +22,7 @@ ini_load PATH
 - `-EINVAL` when a line is not valid, with `rdx` = its line number (from 1).
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, xmm0–xmm8 (the searches it uses), flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, xmm0, xmm1 (the searches it uses), flags
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

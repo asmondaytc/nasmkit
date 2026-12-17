@@ -46,6 +46,8 @@
 ;                         none), rdx = its length, rcx = 1 if the pattern
 ;                         is exactly that text (with REGEX_ICASE: in any
 ;                         case)
+;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11; the searches also
+;  xmm0-xmm7 (mem_find, mem_chr inside; regex_match only xmm0, xmm1).
 ;  The searches return rax = -ENOMEM if a very big pattern finds no memory
 ;  for its work area. A compiled regex is read-only: any number of threads
 ;  can search with the same handle at the same time (each call has its own

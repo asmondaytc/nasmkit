@@ -20,7 +20,7 @@ regex_free H
 - None. The handle must not be used again.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers, flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags (no `xmm` register)
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

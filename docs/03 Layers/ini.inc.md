@@ -115,9 +115,10 @@ The file is read whole, copied once, and parsed line by line. Names and values a
 - `rdx` (the line number after an error, the "from the file" flag) is overwritten by the next macro: save it at once.
 - After [[ini_load]] a handle is only read, so several threads may look up values at the same time.
 - Out of memory stops the program with a message.
-- Macros clobber rax, rcx, rdx, rsi, rdi, r8–r11; [[ini_load]] and [[ini_parse]] also xmm0–xmm8 (they search with [[mem_chr]]).
+- Macros clobber rax, rcx, rdx, rsi, rdi, r8–r11; [[ini_load]] and [[ini_parse]] also xmm0 and xmm1 (they search with [[mem_chr]]).
 
 ## See also
 - [[Recipe - Read a Config File]]
-- [[file.inc]], [[map.inc]], [[args.inc]] (command-line options that override the file)
+- [[file.inc]], [[map.inc]], [[opts.inc]] (command-line options that override the file)
+- [[Application - httpd]]: its `-c FILE` settings file, read with [[ini_load]], [[ini_at]] and [[ini_get_bool]]
 - [[libnasmkit Routines#lib/ini.asm]]

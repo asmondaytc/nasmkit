@@ -21,7 +21,8 @@ def_argv NAME, "program" [, "arg" ...]
 - No code: data only. `NAME` points to `dq s0, s1, ..., 0` (8-byte aligned).
 
 ## Registers
-- None (it emits data, no instructions).
+- **Clobbers:** nothing: it only puts data into the program (the array and its strings in `.rodata`, no instructions) and comes back to the section you were in
+- **Preserves:** every register
 
 ## Example
 ```nasm

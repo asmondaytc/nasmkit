@@ -102,8 +102,8 @@ In a terminal this prints a bold green `OK`, a bright red `error` and an underli
 
 ## Notes
 - **Restore the terminal on the normal exit path** with [[term_restore]], [[term_show_cursor]] and [[term_main_screen]], or [[term_cleanup]] for all of them. Error exits ([[die]], [[or_die]], [[fail]], [[quit]]) and Ctrl-C / `SIGTERM` / `SIGHUP` / `SIGQUIT` do it automatically once [[term_raw]] has run; see [[term_raw#Automatic clean-up]]. A plain [[sys_exit]] or a crash does not: if the shell is left without echo, type `reset` and Enter.
-- Escape sequences are written even when output goes to a file or pipe. To keep files clean, check whether stdout is a terminal first (`sys_ioctl STDOUT, 0x5401, buf` fails with `-ENOTTY` for a non-terminal).
-- [[read_key]] returns one byte. Arrow keys and function keys arrive as several bytes: `ESC`, `[`, then a letter (`A` up, `B` down, `C` right, `D` left).
+- Escape sequences are written even when output goes to a file or pipe. To keep files clean, check whether stdout is a terminal first with [[is_tty]] `STDOUT` ([[io.inc]]).
+- [[read_key]] returns one byte. Arrow keys and function keys arrive as several bytes: `ESC`, `[`, then a letter (`A` up, `B` down, `C` right, `D` left). [[read_keycode]] decodes them into one `TK_*` code per key.
 
 ## See also
 - [[Recipe - Interactive Terminal Program]]

@@ -48,7 +48,7 @@ Piped through `cat -v`, which shows `ESC` as `^[` and a carriage return as `^M`:
 - Attributes combine: `term_bold` then `term_fg RED` gives bold red text.
 - To end bold only, keeping colors, send SGR 22: `term_sgr 22`.
 - This is a literal: a constant string in `.rodata` and a direct [[sys_write]], like [[print_lit]]. It works in `_start` and `main` programs and needs no library code. Like every `print_lit`, it clobbers `rdx`.
-- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal.
+- Output to a pipe or file contains the raw escape bytes. The macros do not check whether stdout is a terminal: [[is_tty]] `STDOUT` tells.
 
 ## Under the hood
 ```nasm

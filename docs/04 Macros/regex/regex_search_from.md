@@ -23,7 +23,7 @@ regex_search_from H, BUF, LEN, FROM
 - As [[regex_search]]: `rax` = 1, `rdx` = start, `rcx` = end (offsets from `BUF`, not from `FROM`), or `rax` = 0. `FROM` > `LEN` gives 0.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers, flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, xmm0–xmm7 (`ymm0`–`ymm7` on AVX2: the searches [[mem_find]] and [[mem_chr]]), flags
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

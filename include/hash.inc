@@ -2,8 +2,9 @@
 ;  hash.inc - xxHash64 and SHA-256 of memory, files and streams     (nasmkit)
 ; =============================================================================
 ;  Runtime in libnasmkit.a, system calls only (no libc). Macros clobber rax,
-;  rcx, rdx, rsi, rdi, r8-r11 and the xmm registers (like other library
-;  calls). Errors come back as -errno in rax (test with jerr).
+;  rcx, rdx, rsi, rdi, r8-r11 (like other library calls); the sha256 ones
+;  (not sha256_impl) also the xmm registers, xmm0-xmm10. The xxh64 ones and
+;  hex_encode keep them. Errors come back as -errno in rax (test with jerr).
 ;  Includes io.inc and proc.inc.
 ;
 ;  xxHash64 - very fast, NOT secure: finding candidates, hash tables

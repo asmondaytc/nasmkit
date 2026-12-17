@@ -18,7 +18,7 @@ cond_signal C
 
 ## Result
 - If threads wait on `C`, one of them wakes up (which one is not defined). If none waits, nothing happens.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

@@ -18,7 +18,7 @@ queue_close Q
 
 ## Result
 - The queue is closed. If no item is pending at that moment (nothing was pushed, or all is already done), it is finished at once and every thread waiting in [[queue_pop]] wakes and gets 0.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

@@ -19,7 +19,7 @@ queue_init Q
 ## Result
 - The queue is empty and open: [[queue_pop]] waits for items until [[queue_close]] has been called and every item is done.
 - No memory is allocated yet; the first [[queue_push]] does that.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

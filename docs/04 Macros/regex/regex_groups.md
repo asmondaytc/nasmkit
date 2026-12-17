@@ -20,7 +20,7 @@ regex_groups H
 - `rax` = the number of capturing groups (`(?: )` groups are not counted); [[regex_exec]] needs `2 * (rax + 1)` qwords.
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers, flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags (no `xmm` register)
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

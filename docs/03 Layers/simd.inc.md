@@ -157,7 +157,7 @@ A feature number is `word * 32 + bit`: the library stores seven 32-bit words fro
 - **Check once, outside loops.** `cpu_has` is cheap after the first call, but a call per element still costs. Decide at start-up and keep the answer in a register or variable, or store a routine's address and `call [ptr]`.
 - **AVX2 implies nothing else officially.** Real AVX2 CPUs also have POPCNT, BMI1/2, FMA; checking each feature you use costs nothing and protects against odd virtual machines.
 - **[[VZEROUPPER]]** after `ymm` code, before legacy SSE code or a call into other code.
-- The library's own [[strlen]], [[str_chr]] and [[mem_eq]] use SSE2 only and need no check.
+- The library's own [[strlen]], [[str_chr]] and [[mem_eq]] use SSE2 only and need no check; [[mem_find]], [[mem_chr]] and the other memory searches of [[str.inc]] ask [[cpu_has]] themselves and use AVX2 when it is there.
 
 ## See also
 - [[CPU Feature Detection]], [[CPUID]], [[XGETBV]]

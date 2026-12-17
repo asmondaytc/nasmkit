@@ -19,7 +19,7 @@ mutex_unlock M
 ## Result
 - `M` is free (0). If a thread was waiting for it, one waiting thread is woken and takes it.
 - Everything this thread wrote before `mutex_unlock` is seen by the next thread that takes `M`.
-- No value in `rax`.
+- No value is returned in a register.
 
 ## Registers
 - **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags

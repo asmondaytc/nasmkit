@@ -18,7 +18,7 @@ atomic_store ADDR, N
 | `N` | the value to write | immediate, register, `qword [mem]` |
 
 ## Result
-- `[ADDR]` = `N`. No value in `rax`.
+- `[ADDR]` = `N`. No value is returned in a register.
 - The store and all earlier stores of this thread are visible to the other threads before any later load or store of this thread is done.
 
 ## Registers

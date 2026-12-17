@@ -117,8 +117,8 @@ section .rodata
 dot: db ".", 0
 ```
 ```text
-20 files, 1 directories, 0 links, 110218 bytes
-biggest: include/syscalls.inc (23814 bytes)
+30 files, 1 directories, 0 links, 188962 bytes
+biggest: include/proc.inc (27872 bytes)
 ```
 
 Run on the kit's `include` directory (`dirsum include`). For a path that does not exist the callback gets `-ENOENT` and the program says so:

@@ -20,7 +20,7 @@ curses_pad N
 - `rax` = the spaces written (`N`, or 0).
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, flags (it calls C functions)
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers (xmm0–xmm15), flags (it calls C functions)
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example

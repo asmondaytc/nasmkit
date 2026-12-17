@@ -58,7 +58,8 @@
 ;  - No line continuations, no values without =, no NUL bytes.
 ;  Strings returned are valid until ini_free. Reading from several threads
 ;  is fine. Out of memory stops the program.
-;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11 (and xmm0-xmm8).
+;  Macros clobber rax, rcx, rdx, rsi, rdi, r8-r11 (ini_load and ini_parse
+;  also xmm0 and xmm1: they search with mem_chr).
 ; =============================================================================
 
 %ifndef NASMKIT_INI_INC

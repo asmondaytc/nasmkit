@@ -24,7 +24,7 @@ regex_find_line H, BUF, LEN
 - To go on: search again from `BUF + rcx + 1`, with `LEN` reduced by the same amount (stop when nothing is left).
 
 ## Registers
-- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, the `xmm` registers, flags
+- **Clobbers:** rax, rcx, rdx, rsi, rdi, r8–r11, xmm0–xmm7 (`ymm0`–`ymm7` on AVX2: the searches [[mem_find]] and [[mem_chr]]), flags
 - **Preserves:** rbx, rbp, r12–r15, rsp
 
 ## Example
