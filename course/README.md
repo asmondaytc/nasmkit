@@ -8,8 +8,12 @@ For `NAME.asm`, optional files next to it:
 - `NAME.expected`  the exact output it must print (`make test` compares)
 - `NAME.stdin`     input fed to it
 - `NAME.args`      command-line arguments, one line
+- `NAME.keys` and `NAME.screen`  for a full-screen program (lesson 13): the
+  keys sent to it in a tmux terminal and the screen that must result
+  (`tests/tmux_screen.sh`)
 
-A program without `.expected` (windows, interactive ones) only has to build.
+A program with neither `.expected` nor `.screen` (windows, interactive ones)
+only has to build.
 Build and run one by hand: `nkbuild course/03-arithmetic/ex_arith.asm && ./course/03-arithmetic/build/ex_arith` (or `nk run course/03-arithmetic/ex_arith.asm`, which does both).
 
 The folders follow the lessons: `01-first-program/` to `14-simd/`, and

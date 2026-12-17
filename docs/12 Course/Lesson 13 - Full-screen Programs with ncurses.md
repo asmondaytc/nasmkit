@@ -5,7 +5,7 @@ tags: [course, lesson]
 
 **Goal:** write programs that own the whole terminal: text placed anywhere, colors, menus and lists driven by the arrow keys, and a screen that comes back cleanly however the program ends. This is the way to write tools such as editors, file viewers and dashboards.
 
-**You need:** [[Lesson 10 - The Terminal]] (keys and escape codes; ncurses does those for you) and [[Lesson 11 - Calling C and Floating Point]] (`main`, `cfunc`, [[ccall]]).
+**You need:** [[Lesson 10 - The Terminal]] (keys and escape codes; ncurses does those for you) and [[Lesson 11 - Calling C and Floating Point]] (`main`, [[ccall]]).
 
 The programs are in `course/13-ncurses/`. Each comes with a `.keys` file and a `.screen` file: `make test` runs the program in a private tmux terminal (80×24), sends the keys, and compares the screen. You can do the same: `tests/tmux_screen.sh course/13-ncurses/menu.keys course/13-ncurses/build/menu`.
 
@@ -13,7 +13,7 @@ The programs are in `course/13-ncurses/`. Each comes with a `.keys` file and a `
 
 In lesson 10 you drew with escape codes yourself. That works, but a real full-screen program needs more: which escape codes does *this* terminal understand, what is its size and what happens when it changes, which byte sequence is the Up arrow, how to redraw only what changed so the screen does not flicker. **ncurses** answers all of that. It keeps a copy of the screen in memory; you draw into the copy, and `refresh` sends the terminal only the differences.
 
-ncurses is a C library, so an ncurses program has `main` (not `_start`) and calls its functions with [[ccall]]. nkbuild sees `%include "ncurses.inc"` and links it ([[Building with nkbuild#Linking rules]]). [[ncurses.inc]] adds six nasmkit helpers for what every program needs; this lesson uses them.
+ncurses is a C library, so an ncurses program has `main` (not `_start`) and calls its functions with [[ccall]]. nkbuild sees `%include "ncurses.inc"` and links it ([[Building with nkbuild#Linking rules]]). [[ncurses.inc]] adds nasmkit helpers for what every program needs: this lesson uses the six basic ones (start, end, print at a position, colors, keys, the size); the others draw text cut to a number of columns.
 
 ## 1. Hello, full screen
 
@@ -57,6 +57,7 @@ you pressed key 120
 
 Step by step:
 
+- [[cfunc]] `main` ... [[cret]] is the C-callable form of a function: like `proc main` in lesson 11, but it saves `rbx` and `r12`–`r15` itself, so the body may use them freely. Return the exit status in `eax` before `cret`.
 - [[curses_start]] switches the terminal to curses mode: the program gets its own screen (the old contents come back at the end), typed keys are not shown, and each key arrives at once, without Enter.
 - [[mvprint]] `ROW, COL, FORMAT, ...` writes text at a position. Rows count from 0 at the top, columns from 0 at the left. The format is the one [[print]] uses (`%d`, `%s`, `%x`, widths...).
 - **Nothing appears until `refresh`.** All drawing goes into ncurses' copy of the screen.
@@ -533,6 +534,7 @@ Two numbers describe the view: the selected item (`r12`) and the first item show
 ## Going further
 
 - **A complete program:** [[Application - view]] is a file viewer built exactly like this: a key loop, a redraw, a status line, a search prompt, and highlighted matches, in three files.
+- **Text that must fit:** [[curses_addn]] `TEXT, COLS` draws at most COLS columns of a text (UTF-8 aware: wide characters count 2), [[curses_addn_dots]] ends a cut text in `…`, [[curses_addn_tail]] keeps the end of a path, and [[curses_fill]] pads with spaces to the right edge, for a selection bar the width of the screen.
 - **More ncurses:** [[ncurses.inc]] lists every declared function: windows (`newwin`, `wborder`), timeouts for animation (`ccall timeout, 50` makes [[curses_key]] return `ERR` after 50 ms), the mouse.
 - **Without a library:** [[Application - todo]] does the same kind of work with escape codes only ([[term_ansi.inc]]), as in lesson 10.
 - **Giving it away:** `nkbuild --static` links ncurses into the program, so it runs on other Linux machines as it is ([[Building with nkbuild#Static linking: programs to give away]]).

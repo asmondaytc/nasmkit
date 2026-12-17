@@ -182,7 +182,7 @@ list:
 linked_list.asm:26: warning: writes 4 of the 8 bytes of Node.value (the other 4 keep their old value) [nklint]
 ```
 
-A store larger than the field (8 bytes into a `resb 1`) is worse: it overwrites the next field, and nklint names that field. Lesson 15 shows both kinds of warning finding real bugs. In `free_all`, the next address is read **before** the node is freed: reading a block after freeing it is a classic bug (and nasmkit stops the program if you free the same block twice).
+A store larger than the field (8 bytes into a `resb 1`) is worse: it overwrites the next field, and nklint names that field; lesson 15 shows that warning finding a real bug. nklint also follows which struct a register points to (here `rax` after `mem_alloc Node_size`): a field of another struct used through it is reported too ([[nklint#Pointer types: the right struct]]). In `free_all`, the next address is read **before** the node is freed: reading a block after freeing it is a classic bug (and nasmkit stops the program if you free the same block twice).
 
 ## 3. vec: an array that grows
 

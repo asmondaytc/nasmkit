@@ -203,16 +203,19 @@ Here the child reports a failed `execve` with [[die]], which exits with status 1
 
 ## Variations
 
-- **Capture the output:** create a pipe with [[sys_pipe]] `fds` (two `int`s: read end, write end). In the child, [[sys_dup2]] the write end onto `STDOUT` and close both ends, then `execve`. In the parent, close the write end and [[sys_read]] from the read end until 0, then wait.
-- **Feed input:** the same with the pipe the other way round, onto `STDIN`.
-- **Redirect to a file:** in the child, [[sys_open]] the file and [[sys_dup2]] it onto `STDOUT` before `execve`.
-- **Run in the background:** do not wait at once; reap later with `sys_wait4 -1, wstatus, WNOHANG, 0` ([[Recipe - TCP Server]] reaps like this).
-- **Stop a child:** [[sys_kill]] `pid, SIGTERM`, then wait for it.
-- **Time it:** read `CLOCK_MONOTONIC` before `fork` and after `wait4` ([[Recipe - Measure Time and Sleep]]), or pass a `struct rusage` buffer (144 bytes; user CPU time `timeval` at offset 0, system time at 16) to `wait4`.
-- **Search `PATH` yourself:** split the `PATH` value at `:` and try `execve` on `dir/name` for each directory until one does not fail with `-ENOENT`. In a `main` program, libc's `execvp` does it for you.
+Each of these is one macro in [[spawn.inc]] ([[Recipe - Run Other Programs]]); here is how they work underneath.
+
+- **Capture the output** ([[run_capture]]): create a pipe with [[sys_pipe]] `fds` (two `int`s: read end, write end). In the child, [[sys_dup2]] the write end onto `STDOUT` and close both ends, then `execve`. In the parent, close the write end and [[sys_read]] from the read end until 0, then wait.
+- **Feed input** (`run_capture`'s `INPUT, INLEN`): the same with the pipe the other way round, onto `STDIN`. Write the input and read the output in one [[sys_poll]] loop, or a program with a lot of output dead-locks.
+- **Redirect to a file** ([[spawn_io]]): in the child, [[sys_open]] the file and [[sys_dup2]] it onto `STDOUT` before `execve`.
+- **Run in the background** ([[spawn]], [[wait_pid]], [[wait_any]]): do not wait at once; reap later with `sys_wait4 -1, wstatus, WNOHANG, 0` ([[Recipe - TCP Server]] reaps like this).
+- **Stop a child** ([[kill_pid]], [[run_timeout]]): [[sys_kill]] `pid, SIGTERM`, then wait for it.
+- **Time it:** read [[time_mono]] before `fork` and after `wait4` ([[Recipe - Measure Time and Sleep]]), or pass a `struct rusage` buffer (144 bytes; user CPU time `timeval` at offset 0, system time at 16) to `wait4`.
+- **Search `PATH` yourself** (every [[spawn.inc]] macro does it): split the `PATH` value at `:` and try `execve` on `dir/name` for each directory until one does not fail with `-ENOENT`. In a `main` program, libc's `execvp` does it for you.
 
 ## See also
 - [[sys_fork]], [[sys_execve]], [[sys_wait4]], [[sys_wait]]
+- [[Recipe - Run Other Programs]] and [[spawn.inc]]: the same in one macro each
 - [[Example - echo_server]]
 - [[Process and Signal Constants]]
 - [[Error Handling]]

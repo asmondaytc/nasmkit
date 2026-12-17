@@ -79,7 +79,7 @@ In a terminal you see the colours. Sent into a file (as the test harness does) t
   ^[[37mtext ^[[47m     ^[[0m
 ```
 
-`ESC[7m` swaps text and background colour: a block of spaces in reverse shows as a coloured swatch. [[Terminal Colors]] lists the numbers. A real program should not colour its output when it goes to a file or a pipe; [[Recipe - Interactive Terminal Program]] shows how to tell.
+`ESC[7m` swaps text and background colour: a block of spaces in reverse shows as a coloured swatch. [[Terminal Colors]] lists the numbers. A real program should not colour its output when it goes to a file or a pipe; [[is_tty]] `STDOUT` tells (rax = 1 for a terminal), and [[Recipe - Interactive Terminal Program]] shows more.
 
 ## 2. Keys one at a time
 

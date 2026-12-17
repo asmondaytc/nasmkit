@@ -112,6 +112,7 @@ With 200000 lines (`seq 1 200000 | ./build/jsonlines`) the 2.1 MB of output go o
 
 ## Variations
 - **Everything at once:** drop the size check; one [[buf_write]] at the end. Good for a report that must not be half-written.
+- **Numbers and sizes:** [[buf_udec]], [[buf_sdec]], [[buf_hex]] append numbers without a format string; [[buf_size]] appends a byte count for people (`4.5 KiB`), the text of [[fmt_size]].
 - **A C string** for a system call: build a path with [[buf_str]] and [[buf_udec]], then `buf_cstr` returns a NUL-terminated pointer ([[buf_cstr]]).
 - **Reading** input of unknown size works the same way in reverse: [[buf_reserve]] room, `read` into it, [[buf_commit]] what arrived ([[buf_reserve#Example|example]]).
 - **One buffer per line or reply:** [[buf_clear]] it before each use; after the first few rounds it never touches the heap again.

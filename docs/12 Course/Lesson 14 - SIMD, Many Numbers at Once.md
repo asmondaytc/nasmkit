@@ -834,7 +834,7 @@ The way out: **aligned loads never cross a page boundary.** Memory is mapped in 
 
 nasmkit's [[strlen]] and [[str_chr]] work exactly like this (`lib/io.asm`, `lib/str.asm`); [[PMOVMSKB]] shows a complete SSE2 `strlen` tested against glibc on strings that end at the last byte before a forbidden page.
 
-When the length is known, as for [[mem_eq]] or a `memchr`, there is no need to read past the end at all: use unaligned loads while 16 or more bytes are left, and the tail for the rest. That is exercise 4.
+When the length is known, as for [[mem_eq]] or a `memchr`, there is no need to read past the end at all: use unaligned loads while 16 or more bytes are left, and the tail for the rest. That is exercise 4. The kit's [[mem_chr]], [[mem_rchr]], [[mem_count]] and [[mem_find]] (a byte sequence, also ignoring case with [[mem_find_nocase]]) are built this way, with an AVX2 and an SSE2 version chosen at the first call as in section 5.
 
 ## Exercises
 
@@ -938,7 +938,7 @@ _start:
 letter e: 27 times
 ```
 
-The vector part counts the bits of each 16-bit mask with the clear-the-lowest-bit loop from section 2. `popcnt r9d, r9d` ([[POPCNT]]) does that in one instruction; every CPU with AVX has it, but it is not part of the x86-64 baseline, so a program that uses it should check `cpu_has CPU_POPCNT`. Section 6's `psubb` counters are faster still for long buffers.
+The vector part counts the bits of each 16-bit mask with the clear-the-lowest-bit loop from section 2. `popcnt r9d, r9d` ([[POPCNT]]) does that in one instruction; every CPU with AVX has it, but it is not part of the x86-64 baseline, so a program that uses it should check `cpu_has CPU_POPCNT`. Section 6's `psubb` counters are faster still for long buffers; the kit's [[mem_count]] uses them.
 
 ### 2. The largest int32
 
@@ -1302,6 +1302,7 @@ The vector loop runs only while 16 bytes are left (`buf + 16 <= end`), so it nev
 - **The instructions:** [[SSE and SSE2 Overview]], [[SSE Integer Instructions]], [[Packed Floating-Point Arithmetic]], [[AVX and AVX2]], [[AVX-512 Overview]]; the notes for [[PCMPEQB]], [[PMOVMSKB]], [[PADDD]], [[PSHUFD]], [[PSHUFB]], [[PSADBW]], [[PMAXSD]], [[VPBROADCASTB]], [[VZEROUPPER]].
 - **Detecting features:** [[CPU Feature Detection]], [[simd.inc]].
 - **Speed:** [[Instruction Performance Basics]]. Measure with the real data size: a loop over 64 KiB runs from the cache, one over 1 GiB waits for memory, and there SSE2 and AVX2 often end up equally fast.
-- **The library:** [[strlen]], [[str_chr]] and [[mem_eq]] use the techniques of this lesson; their tests (`tests/checks/simd.sh`) compare them with Python on thousands of random cases and on strings that end right before an unmapped page.
+- **The library:** [[strlen]], [[str_chr]] and [[mem_eq]] use the techniques of this lesson; their tests (`tests/checks/simd.sh`) compare them with Python on thousands of random cases and on strings that end right before an unmapped page. [[mem_chr]], [[mem_count]] and [[mem_find]] (`lib/memfind.asm`) add AVX2 with run-time dispatch; `tests/checks/memfind.sh` checks them against byte loops on buffers that end at a page that may not be read.
+- **More than one core:** SIMD works on many bytes in one core; [[thread.inc]] spreads work over all of them ([[parallel_for]], [[thread_start]]).
 
 Next: [[Lesson 15 - The Everyday Loop]]

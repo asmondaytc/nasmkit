@@ -47,7 +47,7 @@ done
 
 ## 2. Watching it in gdb
 
-Build with `nkbuild` (debug information is always included) and step through the loop with gdb ([[Debugging with edb and gdb]]); `nk debug count_raw.asm` builds and starts gdb in one command. In Lite XL: put the cursor on line 10, press F8 (breakpoint), then Shift+F9. Here is the same thing as a recorded session (`tty /dev/null` hides the program's own output):
+Build with `nkbuild` (debug information is always included) and step through the loop with gdb ([[Debugging with edb and gdb]]); `nk debug count_raw.asm` builds and starts gdb in one command. In Lite XL: put the cursor on line 10, press F8 (breakpoint), then Shift+F9 for gdb in a terminal, or Ctrl+Shift+F9 to step through it in the editor itself, with the registers in a panel ([[Lesson 15 - The Everyday Loop]]). Here is the same thing as a recorded session (`tty /dev/null` hides the program's own output):
 
 ```sh
 gdb -q -ex 'tty /dev/null' -ex 'break count_raw.asm:10' -ex run ./build/count_raw

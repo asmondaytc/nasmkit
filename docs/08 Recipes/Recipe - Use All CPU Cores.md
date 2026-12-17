@@ -104,10 +104,9 @@ _start:
     mov ecx, 10
     div rcx
     print "speed-up: %d.%d times\n", rax, rdx
-    .if r13 < r12
-        print "faster: yes\n"
-    .else
-        print "faster: no (one CPU only?)\n"
+    cpu_count
+    .if rax == 1
+        print "(one CPU only: nothing to share)\n"
     .endif
     sys_exit 0
 ```
@@ -115,9 +114,8 @@ _start:
  1 thread(s): 348513 primes below 5000000 in 551 ms
 12 thread(s): 348513 primes below 5000000 in 89 ms
 speed-up: 6.1 times
-faster: yes
 ```
-The count is the same both times; the times, and so the speed-up, vary a little from run to run (5.9 to 6.1 times here). With one CPU (`taskset -c 0 ./primes`) both runs use 1 thread and it says `faster: no`.
+The count is the same both times; the times, and so the speed-up, vary a little from run to run (5.9 to 6.1 times here). With one CPU (`taskset -c 0 ./primes`: [[cpu_count]] counts only the CPUs the program may use) both runs use 1 thread, the speed-up is about 1.0, and the last line says `(one CPU only: nothing to share)`.
 
 ### How the speed grows with the threads
 The same program with `THREADS` = 1, 2, 3, ...:
@@ -318,7 +316,7 @@ endproc
 ```
 (with `files_lock: resd 1` in `.bss`). The files then come in a different order each run, which does not matter for the XORed fingerprint; sort them if the order matters.
 
-Things to watch, from [[dir_walk_parallel]]'s notes: a shared static buffer in the callback (a `struct stat` in `.bss`) must become a [[local]]; a callback that prints long paths must lock around the [[print]] (a `print` is written in 512-byte pieces, which another thread's line can come between); and `WALK_STOP` stops the other threads soon, not at once. [[Application - dupes|dupes]] made this change: a run over 40,000 small files went from about 100 to 66 ms on 12 threads, with the same output.
+Things to watch, from [[dir_walk_parallel]]'s notes: a shared static buffer in the callback (a `struct stat` in `.bss`) must become a [[local]] (`local st:Stat_size`); a callback that prints long paths must lock around the [[print]] (a `print` is written in 512-byte pieces, which another thread's line can come between); and `WALK_STOP` stops the other threads soon, not at once. [[Application - dupes|dupes]] made this change: a run over 40,000 small files went from about 100 to 66 ms on 12 threads, with the same output.
 
 ## Things to keep in mind
 - **Measure.** Not everything gets faster: work that waits for one disk, or that is mostly one shared data structure, may not. [[time_mono]] around the `parallel_for`, with `THREADS` = 1 and 0, as above, tells you.

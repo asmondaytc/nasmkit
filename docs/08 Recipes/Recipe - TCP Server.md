@@ -5,6 +5,8 @@ tags: [recipe, layer/syscalls, sockets]
 
 **Goal:** a TCP server that accepts many clients at once, one child process per client, logs who connected, and cleans up finished children. No libc.
 
+This recipe shows the system calls underneath (`struct sockaddr_in` by hand, `bind`, `listen`, `accept`). For everyday use, [[net.inc]] does the set-up in one macro each, looks up names, and adds timeouts and line reading: see [[Recipe - TCP Client and Server]].
+
 ## The program
 
 Each client gets everything it sends back in upper case.

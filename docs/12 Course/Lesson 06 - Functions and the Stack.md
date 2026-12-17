@@ -127,7 +127,7 @@ _start:
 
 Inside a proc, `x` stands for the address `rbp - 8`, where the first argument was saved, so `[x]` is the argument. The function is still an ordinary C-convention function: C could call it.
 
-[[nklint]] (run by every build) knows this convention too: after a `call` or an `invoke`, `rax`, `rcx`, `rdx`, `rsi`, `rdi` and `r8`-`r11` may hold anything but the result, so reading one of them warns, as after a macro (lesson 3). That is why `sum_of_squares` keeps the first square in `rbx` (saved with `uses`), not in `rcx`. `rax` holds the result and may be read.
+[[nklint]] (run by every build) knows this convention too: after a `call` or an `invoke`, `rax`, `rcx`, `rdx`, `rsi`, `rdi` and `r8`-`r11` may hold anything but the result, so reading one of them warns, as after a macro (lesson 3). That is why `sum_of_squares` keeps the first square in `rbx` (saved with `uses`), not in `rcx`. `rax` holds the result and may be read, unless the proc puts nothing there: for a proc of your own file that ends without setting `rax`, nklint warns about that too.
 
 ## 4. Recursion
 
@@ -216,7 +216,7 @@ Segmentation fault
 
 (`nk run crash.asm` builds and runs it in one command.) After the report the shell prints `Segmentation fault` and the exit status is 139 (128 + signal 11): the report does not hide the crash, it explains it.
 
-Address `0x10` is 0 + 2×8: the code read element 2 of a list at address 0. The chain of callers works because every proc keeps a frame (`rbp` points to the previous one). The new-program templates call `crash_report` for you.
+Address `0x10` is 0 + 2×8: the code read element 2 of a list at address 0. The chain of callers works because every proc keeps a frame (`rbp` points to the previous one). The new-program templates `cli`, `structured`, `server` and `worker` (and a new project) call `crash_report` for you ([[Starting a Program with nknew]]).
 
 ## Exercises
 

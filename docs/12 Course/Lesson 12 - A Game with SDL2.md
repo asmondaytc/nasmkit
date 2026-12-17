@@ -917,11 +917,11 @@ A colour number of 4 marks a gold block, and the palette gets a fifth colour, so
 
 ## Going further
 
-You have now used every layer of nasmkit. Where to go from here:
+You have now built a complete program from the kit's pieces. Where to go from here (the next lessons go on with full-screen terminal programs, SIMD and the everyday way of working):
 
 - **Read the applications:** [[Application - snake]] (a terminal game) and [[Application - breakout]] (SDL2, with a title screen, levels, text and sound): complete programs built from the same pieces, each a few hundred lines.
 - **The reference:** [[game.inc]], [[sdl2.inc]] and [[Recipe - SDL2 Game Loop]]; [[libnasmkit Routines]] for everything the library offers; the instruction notes, starting at [[x86-64 Instruction Set]], when you want to know exactly what an instruction does.
-- **Bigger programs:** [[Multi-file Projects]] splits a game over several files, with a Makefile.
+- **Bigger programs:** [[Multi-file Projects]] splits a program over several files, built as one project (an `nkproject` file).
 - **Ideas for this game:** a high score saved to a file ([[write_file]]), blocks that drift sideways, a two-player mode on one keyboard.
 
-Back to the start: [[Course Overview]]
+Next: [[Lesson 13 - Full-screen Programs with ncurses]]

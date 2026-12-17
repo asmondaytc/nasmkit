@@ -205,6 +205,7 @@ connect: Connection refused (errno 111)
 - **One client at a time:** drop the fork and call `serve_one`'s loop directly (returning instead of exiting). Fine for tools only you use.
 - **A binary protocol:** [[sock_send_all]] with a length prefix, [[sock_recv]] in a loop until that many bytes are in.
 - **Many thousands of clients:** non-blocking sockets and [[sys_epoll_wait]], one process, no fork.
+- **Threads instead of processes:** the main thread accepts and puts each socket into a work queue ([[queue_push]]); a few worker threads take them ([[queue_pop]]) and serve them. `nknew server NAME` starts a program built this way ([[Starting a Program with nknew#server]]); [[Recipe - Use All CPU Cores]] explains the queue.
 
 ## See also
 - [[net.inc]], [[Example - http_get]], [[Application - httpd]]

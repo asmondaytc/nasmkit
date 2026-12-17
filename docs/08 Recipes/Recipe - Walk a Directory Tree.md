@@ -81,6 +81,7 @@ To look at an entry more closely (its size, its time), stat it by name through t
 %include "file.inc"
 %include "fmt.inc"
 %include "args.inc"
+%include "str.inc"
 
 struc Job                               ; the walk's context
   .pattern: resq 1
@@ -93,20 +94,6 @@ job: resb Job_size
 
 section .text
 global _start
-
-; lines(data, size) -> rax = number of newlines
-proc lines, data, size
-    mov rsi, [data]
-    mov rcx, [size]
-    xor eax, eax
-    .while rcx
-        .if byte [rsi] == 10
-            inc rax
-        .endif
-        inc rsi
-        dec rcx
-    .endw
-endproc
 
 proc visit, path, type, depth, ctx
     uses rbx, r12, r13
@@ -140,7 +127,7 @@ proc visit, path, type, depth, ctx
         return WALK_CONTINUE            ; unreadable file: skip it
     .endif
     mov r12, rax
-    invoke lines, r12, rdx
+    mem_count r12, rdx, 10              ; the lines: newline bytes (SIMD)
     mov r13, rax
     free_file r12
     add [rbx + Job.lines], r13
@@ -174,39 +161,36 @@ section .rodata
 default_pattern: db "*.asm", 0
 ```
 ```text
-   428 apps/breakout/src/main.asm
-   501 apps/breakout/src/game.asm
-   106 apps/breakout/src/draw.asm
-    69 apps/view/src/text.asm
-   167 apps/view/src/main.asm
-   276 apps/view/src/screen.asm
-   267 apps/notes/src/main.asm
-    66 apps/notes/src/doc.asm
-   346 apps/ff/src/ff.asm
-   405 apps/snake/src/main.asm
+$ countlines apps/snake
+   406 apps/snake/src/main.asm
    245 apps/snake/src/game.asm
    148 apps/snake/src/draw.asm
-   248 apps/todo/src/ui.asm
-   111 apps/todo/src/main.asm
-   143 apps/todo/src/list.asm
-  3526 lines in 15 files
+   799 lines in 3 files
 ```
 
 What the callback does, step by step:
 1. **Errors first.** `type < 0` means a directory could not be read (`-EACCES`, ...); `path` names it. Report it and return `WALK_CONTINUE` to carry on (or `WALK_STOP` to give up). [[dir_walk]] also counts the errors and returns the count in `rdx`: `countlines` uses it for its exit status, like `find`.
 2. **Directories: enter or skip.** Returning `WALK_SKIP` for a directory keeps the walk out of it. Skipping by depth works the same way: `.if qword [depth] == 2` → `WALK_SKIP` stops two levels down.
 3. **Files: pick by name.** [[path_base]] gives the name inside the path, [[glob_match]] tests it. [[path_ext]] with [[str_eq]] works too for one extension.
-4. **Do the work** with the path: [[read_file]], [[file_size]], `sys_open` ... The path is valid until the callback returns.
+4. **Do the work** with the path: [[read_file]], [[file_size]], `sys_open` ... The path is valid until the callback returns. Here [[mem_count]] counts the newline bytes of the whole file at once.
 
-The same program with another pattern: `countlines apps '*.inc'` gives
+The same program with another pattern, over all the kit's programs:
 
 ```text
+$ countlines apps '*.inc'
+    26 apps/httpd/include/httpd.inc
     44 apps/breakout/include/breakout.inc
+    41 apps/nkdu/include/nkdu.inc
     23 apps/view/include/view.inc
     18 apps/notes/include/notes.inc
     36 apps/snake/include/snake.inc
     31 apps/todo/include/todo.inc
-   152 lines in 5 files
+    70 apps/dupes/include/dupes.inc
+   289 lines in 8 files
+$ countlines /nonexist; echo "exit=$?"
+countlines: cannot read /nonexist
+     0 lines in 0 files
+exit=1
 ```
 
 ## Method 3: totals and deleting, after each directory
@@ -215,7 +199,7 @@ Some work can only be done *after* a directory's contents: adding up the size of
 ```nasm
 proc sizes, path, type, depth, ctx, ent ; (the full program: dutree in dir_walk)
     uses rbx, r12
-    local st:144
+    local st:Stat_size                  ; a struct stat (syscalls.inc)
     mov rbx, [ent]                      ; NkWalkEntry*
     .if qword [rbx + NkWalkEntry.after] != 0
         mov r12, [rbx + NkWalkEntry.data]   ; this directory's counter
@@ -230,7 +214,7 @@ proc sizes, path, type, depth, ctx, ent ; (the full program: dutree in dir_walk)
     lea r12, [st]                       ; relative to the open directory
     sys_fstatat qword [rbx + NkWalkEntry.dirfd], qword [rbx + NkWalkEntry.name], r12, AT_SYMLINK_NOFOLLOW
     ; a directory: mem_alloc a counter, store it in [rbx + NkWalkEntry.data]
-    ; anything else: add its st_size to the counter in .parent
+    ; anything else: add [st + Stat.st_size] to the counter in .parent
     ...
 ```
 `dir_walk PATH, sizes, 0, WALK_POST` runs it; [[dir_walk_parallel]] takes the same flag (`pdutree` there is this program on all CPUs, with [[atomic_add]]).
@@ -244,15 +228,17 @@ Deleting is the same pattern: files in their call, a directory in its after call
 ```
 
 ## Things to know
-- **Order.** Entries come in the file system's order (the same as `find` and `ls -U`). To sort, collect the paths in a [[vec.inc|vec]] (copies, not the borrowed pointers) and sort after the walk.
+- **Order.** Entries come in the file system's order (the same as `find` and `ls -U`). To sort, collect the paths in a [[vec.inc|vec]] (copies, not the borrowed pointers) and sort it after the walk with [[vec_sort]] and a comparison that calls [[str_cmp]].
 - **Symbolic links** are reported as `DT_LNK` and never followed, so link loops are harmless. To follow one on purpose, check it with [[is_dir]] and start another `dir_walk` on it (and guard against loops yourself).
 - **Stopping early.** Return `WALK_STOP`: [[dir_walk]] closes everything and returns 1. Searching for the first file named `Makefile` is a callback that returns `WALK_STOP` when it sees it.
+- **Sizes for people.** [[fmt_size]] (or [[buf_size]]) writes a byte count as `4.5 KiB`, `1.0 MiB` ...; [[Application - nkdu]] is a whole disk-usage browser built on this walk.
 - **Very deep or very long.** Paths of `PATH_MAX` (4096) bytes or more and trees more than 512 levels deep are reported (`-ENAMETOOLONG`, `-ELOOP`) and left out; everything else is walked.
 - **Changing the tree while walking.** Deleting the file the callback was just given is safe. To delete a whole tree, use [[remove_tree]] (or `WALK_POST`, Method 3): a directory can only be removed after its contents.
 - **Patterns on whole paths.** [[glob_match]]'s `*` also matches `/`, so `src/*.asm` tested on a whole path matches `src/lib/x.asm` too. Usually you want the name only, as above.
 
 ## See also
 - [[dir.inc]], [[dir_walk]], [[dir_walk_parallel]], [[remove_tree]], [[dir_next]], [[glob_match]]
-- [[Application - ff]]: a `find` built this way
+- [[Application - ff]]: a `find` built this way; [[Application - nkdu]]: disk usage, with `WALK_POST` on all CPUs
+- [[Recipe - Use All CPU Cores]]: the walk on all CPUs ([[dir_walk_parallel]])
 - [[Recipe - Read a File Line by Line]]: for the files you found
 - [[Recipe - Process Command-Line Arguments]]

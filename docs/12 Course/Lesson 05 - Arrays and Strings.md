@@ -179,6 +179,8 @@ token [blue]
 - [[next_token]] walks a string token by token without changing it; it returns a pointer and a length, which `%S` prints. Empty tokens (`,,`) are skipped.
 - A double-quoted literal given to a macro becomes a pointer to that text ([[How Macro Arguments Are Passed]]).
 
+For bytes whose length you know (a buffer read from a file, a line from [[read_line]]), the `mem_` routines search without needing a 0 byte: [[mem_find]] finds a byte sequence, [[mem_chr]] a single byte, [[mem_count]] counts one (the newlines of a text). They work 16 or 32 bytes at a time; [[Lesson 14 - SIMD, Many Numbers at Once]] shows how.
+
 ## Exercises
 
 1. Count the vowels in "The quick brown fox jumps over the lazy dog".
