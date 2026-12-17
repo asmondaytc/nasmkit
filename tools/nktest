@@ -58,7 +58,8 @@ project() {
     local globs; globs="$(getkey sources)"
     if [[ -z "$globs" ]]; then [[ -d "$p/src" ]] && globs="src/**/*.asm" || globs="*.asm"; fi
     local srcs=() tests=() g f
-    for g in $globs; do for f in "$p"/$g; do
+    local pats; set -f; pats=($globs); set +f    # patterns of the project, not of the current directory
+    for g in "${pats[@]}"; do for f in "$p"/$g; do
         f="$(readlink -f "$f")"
         if [[ "$f" == *_test.asm ]]; then tests+=("$f"); else srcs+=("$f"); fi
     done; done
@@ -79,7 +80,8 @@ project() {
             for f in "${lib[@]}" "$t"; do printf ' %s' "$(realpath --relative-to="$dir" "$f")"; done
             echo
             local i incs=""
-            for i in $inc; do incs+=" $(realpath -m --relative-to="$dir" "$p/$i")"; done
+            local incl; set -f; incl=($inc); set +f
+            for i in "${incl[@]}"; do incs+=" $(realpath -m --relative-to="$dir" "$p/$i")"; done
             [[ -n "$incs" ]] && echo "include =$incs"
             local k v
             for k in libs pkgs static; do v="$(getkey $k)"; [[ -n "$v" ]] && echo "$k = $v"; done

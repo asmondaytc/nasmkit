@@ -175,7 +175,7 @@ proc sizes, path, type, depth, ctx, ent
     sys_fstatat qword [rbx + NkWalkEntry.dirfd], qword [rbx + NkWalkEntry.name], r12, AT_SYMLINK_NOFOLLOW
     xor ecx, ecx
     .if rax == 0
-        mov rcx, [r12 + st_size]
+        mov rcx, [r12 + Stat.st_size]
     .endif
     .if qword [type] == DT_DIR
         mov r12, rcx

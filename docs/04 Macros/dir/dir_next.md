@@ -35,7 +35,7 @@ dir_next H
 cstr demo, "/tmp/nk_dir_next_demo"
 
 section .bss
-st: resb STAT_SIZE
+st: resb Stat_size
 
 section .text
 global _start
@@ -62,7 +62,7 @@ _start:
     sys_fstatat qword [rbx + NkDir.fd], rax, st, AT_SYMLINK_NOFOLLOW
     or_die "fstatat"
     inc r12
-    add r13, [st + st_size]
+    add r13, [st + Stat.st_size]
     jmp .next
 .end:
     dir_close rbx

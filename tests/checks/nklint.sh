@@ -11,3 +11,5 @@ out=$(tools/nkbuild -f course/03-arithmetic/trap_clobber.asm 2>&1)
 [[ "$out" == *"trap_clobber.asm:13: warning: rax is read here, but \`print_lit\` on line 12 changed it"*"[nklint]"* ]] && ok "nkbuild runs nklint: lesson 3's trap is pointed out at its line" || bad "nkbuild + nklint" "$out"
 out=$(NK_NO_LINT=1 tools/nkbuild -f course/03-arithmetic/trap_clobber.asm 2>&1)
 [[ "$out" != *"[nklint]"* ]] && ok "NK_NO_LINT=1 turns it off" || bad "NK_NO_LINT" "$out"
+out=$(python3 -I tools/nklint "$TMP/no_such_file.asm" 2>&1); st=$?
+[[ $st == 2 && "$out" == "nklint: $TMP/no_such_file.asm: No such file or directory" ]] && ok "nklint: a missing file is a message and exit status 2" || bad "nklint missing file" "$st $out"

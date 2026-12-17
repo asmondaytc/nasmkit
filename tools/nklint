@@ -937,9 +937,13 @@ def main(argv):
     table = macro_table()
     n = 0
     for path, text in sources:
-        lint = Lint(table, path)
         if text is None:
-            text = open(path, errors="replace").read()
+            try:
+                text = open(path, errors="replace").read()
+            except OSError as e:
+                print("nklint: %s: %s" % (path, e.strerror), file=sys.stderr)
+                return 2
+        lint = Lint(table, path)
         for w in lint.run(text.split("\n")):
             print(w, file=sys.stderr)
             n += 1

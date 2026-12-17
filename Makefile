@@ -3,11 +3,15 @@
 #   make lib        build/libnasmkit.a only
 #   make run-NAME   build and run examples/NAME.asm
 #   make clean
-#   make install [PREFIX=~/.local]   the kit -> PREFIX/share/nasmkit,
-#                                    nkbuild/nknew -> PREFIX/bin
+#   make test                        every check (tests/run.sh); make audit: doc programs
+#   make apps                        build the applications in apps/
+#   make install [PREFIX=~/.local]   the kit -> PREFIX/share/nasmkit, the tools
+#                                    (BIN_TOOLS) and programs (APP_CMDS) -> PREFIX/bin
 #   make uninstall [PREFIX=...]
 #   make install-editor              link the Lite XL plugin into your config
 #   make dist                        nasmkit-VERSION.tar.gz of this checkout
+#   make deb                         nasmkit_VERSION-1_amd64.deb (needs dpkg-deb)
+#   make bench, make bench-seek      the speed comparisons
 
 NASM      ?= nasm
 NASMFLAGS := -f elf64 -g -F dwarf -w+error=number-overflow -I include/ -I lib/

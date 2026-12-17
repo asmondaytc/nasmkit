@@ -38,3 +38,8 @@ out=$("$ROOT/tools/nk" test $D/money.asm 2>&1 | cat); rc=${PIPESTATUS[0]}
 [[ "$out" == *"PASS  dollars with cents"*"PASS  dollars below one"*$'hello from printf\n  PASS  printf output comes before the PASS line'*"3 tests: 3 passed, 0 failed"* ]] && ok "a C-library program (main, printf, snprintf) is tested the same way; printf output is flushed before its PASS line, also into a pipe" || bad "test a libc program" "$out"
 tools/nkbuild $D/money.asm >/dev/null 2>&1
 [[ "$("$D/build/money" 98765)" == '$987.65' ]] && ok "the C-library program itself still runs normally" || bad "money program"
+# a project's source patterns are the project's, wherever nk test is run from
+rm -rf "$TMP/nkt_far"; mkdir -p "$TMP/nkt_far/other/src"
+tools/nknew project "$TMP/nkt_far/demo" >/dev/null 2>&1; touch "$TMP/nkt_far/other/src/zzz.asm"
+out=$(cd "$TMP/nkt_far/other" && "$ROOT/tools/nk" test "$TMP/nkt_far/demo" 2>&1)
+[[ "$out" == *"passed, 0 failed"* ]] && ok "nk test PROJECT from another folder: the project's own sources (not the folder's)" || bad "nk test from elsewhere" "$out"

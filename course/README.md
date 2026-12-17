@@ -16,7 +16,7 @@ A program with neither `.expected` nor `.screen` (windows, interactive ones)
 only has to build.
 Build and run one by hand: `nkbuild course/03-arithmetic/ex_arith.asm && ./course/03-arithmetic/build/ex_arith` (or `nk run course/03-arithmetic/ex_arith.asm`, which does both).
 
-The folders follow the lessons: `01-first-program/` to `14-simd/`, and
+The folders follow the lessons: `01-first-program/` to `15-everyday/`, and
 `15-everyday/` for lesson 15 (tests, nklint and the debugger). A test file
 `NAME_test.asm` is a program too: its `.expected` is what its test runner
 prints (`nk test` adds only a `== NAME_test.asm` line on top).
